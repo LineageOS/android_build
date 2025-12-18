@@ -1659,8 +1659,39 @@ $(INTERNAL_VENDOR_RAMDISK_TARGET): PRIVATE_ADDITIONAL_DIR := $(TARGET_RECOVERY_R
 endif
 endif
 
-$(INTERNAL_VENDOR_RAMDISK_TARGET): $(MKBOOTFS) $(INTERNAL_VENDOR_RAMDISK_FILES) | $(COMPRESSION_COMMAND_DEPS)
-	$(MKBOOTFS) -d $(TARGET_OUT) $(TARGET_VENDOR_RAMDISK_OUT) $(PRIVATE_ADDITIONAL_DIR) | $(COMPRESSION_COMMAND) > $@
+# If microcode update is enabled - check for right arch and ucode blobs
+ifeq ($(MICROCODE_UPDATE_ENABLED), true)
+ifneq ($(TARGET_ARCH),x86_64)
+$(error MICROCODE_UPDATE_ENABLED is set but architecture is not x86_64 (arch - $(TARGET_ARCH)).)
+endif
+
+ifeq ($(strip $(BOARD_MICROCODE_BLOBS)),)
+$(error MICROCODE_UPDATE_ENABLED is true, but BOARD_MICROCODE_BLOBS is empty. You must list the microcode files in BoardConfig.mk.)
+endif
+
+MICROCODE_GEN_CPIO := $(call intermediates-dir-for,PACKAGING,microcode_cpio)/microcode.cpio
+
+# create a microcode cpio archive from the provided blobs
+$(MICROCODE_GEN_CPIO): $(BOARD_MICROCODE_BLOBS)
+	@echo "Generating microcode CPIO from blobs..."
+	@rm -rf $(dir $@)/microcode_tmp
+	@mkdir -p $(dir $@)/microcode_tmp/kernel/x86/microcode
+	@cat $^ > $(dir $@)/microcode_tmp/kernel/x86/microcode/GenuineIntel.bin
+	@(cd $(dir $@)/microcode_tmp && find * | cpio -o -H newc) > $@
+	@rm -rf $(dir $@)/microcode_tmp
+
+endif
+
+$(INTERNAL_VENDOR_RAMDISK_TARGET): $(MKBOOTFS) $(INTERNAL_VENDOR_RAMDISK_FILES) $(if $(filter true,$(MICROCODE_UPDATE_ENABLED)),$(MICROCODE_GEN_CPIO)) | $(COMPRESSION_COMMAND_DEPS)
+	$(MKBOOTFS) -d $(TARGET_OUT) $(TARGET_VENDOR_RAMDISK_OUT) $(PRIVATE_ADDITIONAL_DIR) | $(COMPRESSION_COMMAND) > $@.tmp
+# To include microcode in the vendor boot we need to prepend the microcode cpio archive to the already compressed vendor ramdisk
+ifeq ($(MICROCODE_UPDATE_ENABLED), true)
+	@echo "Building vendor ramdisk with prepended microcode for x86_64..."
+	cat $(MICROCODE_GEN_CPIO) $@.tmp > $@
+else
+	mv $@.tmp $@
+endif
+	rm -f $@.tmp
 
 INSTALLED_VENDOR_RAMDISK_TARGET := $(PRODUCT_OUT)/vendor_ramdisk.img
 $(INSTALLED_VENDOR_RAMDISK_TARGET): $(INTERNAL_VENDOR_RAMDISK_TARGET)
