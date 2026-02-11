@@ -963,6 +963,14 @@ benchmarks:
                       preroll=1,
                       postroll=2,
                       ),
+            Benchmark(id="modify_bubbles_code",
+                      title="Modify Bubbles code",
+                      change=AddJavaField("frameworks/base/libs/WindowManager/Shell/bubbles/src/com/android/wm/shell/bubbles/Bubble.java",
+                                    "public"),
+                      modules=["SystemUI"],
+                      preroll=1,
+                      postroll=2,
+                      ),
         ]
 
     def _error(self, message):
