@@ -352,6 +352,22 @@ pub mod parsed_flag {
             }
         }
 
+        match pf.type_() {
+            ProtoFlagType::FLAG_TYPE_INTEGER => {
+                ensure!(pf.has_value_int(), "bad parsed flag: missing value_int for integer flag");
+                ensure!(
+                    pf.state() == ProtoFlagState::DISABLED,
+                    "bad parsed flag: state should not be ENABLED for integer flag"
+                );
+            }
+            ProtoFlagType::FLAG_TYPE_BOOLEAN | ProtoFlagType::FLAG_TYPE_UNSPECIFIED => {
+                ensure!(
+                    !pf.has_value_int(),
+                    "bad parsed flag: value_int should not be set for boolean flag"
+                );
+            }
+        }
+
         Ok(())
     }
 
@@ -1115,6 +1131,135 @@ parsed_flag {
         assert!(
             format!("{error:?}").contains("bad parsed flag: storage backend cannot be UNSPECIFIED")
         );
+
+        // valid input: integer flag
+        let text_proto = r#"
+parsed_flag {
+    package: "com.first"
+    name: "first_int"
+    namespace: "first_int_ns"
+    description: "This is the description of the first int flag."
+    bug: "b/12345678"
+    state: DISABLED
+    permission: READ_ONLY
+    trace {
+        source: "flags.declarations"
+        state: DISABLED
+        permission: READ_ONLY
+    }
+    container: "system"
+    metadata {
+        storage: NONE
+    }
+    type: FLAG_TYPE_INTEGER
+    value_int: 123
+}
+"#;
+        let parsed_flags = try_from_binary_proto_from_text_proto(text_proto).unwrap();
+        assert_eq!(parsed_flags.parsed_flag[0].value_int(), 123);
+
+        // valid input: unspecified boolean flag
+        let text_proto = r#"
+parsed_flag {
+    package: "com.first"
+    name: "first_unspecified"
+    namespace: "first_unspecified_ns"
+    description: "This is the description of the first unspecified flag."
+    bug: "b/12345678"
+    state: DISABLED
+    permission: READ_ONLY
+    trace {
+        source: "flags.declarations"
+        state: DISABLED
+        permission: READ_ONLY
+    }
+    container: "system"
+    metadata {
+        storage: NONE
+    }
+}
+"#;
+        let parsed_flags = try_from_binary_proto_from_text_proto(text_proto).unwrap();
+        assert_eq!(parsed_flags.parsed_flag[0].state(), ProtoFlagState::DISABLED);
+        assert_eq!(parsed_flags.parsed_flag[0].type_(), ProtoFlagType::FLAG_TYPE_UNSPECIFIED);
+
+        // bad input: integer flag without int value
+        let text_proto = r#"
+parsed_flag {
+    package: "com.second"
+    name: "second_int"
+    namespace: "second_int_ns"
+    description: "This is the description of the second int flag."
+    bug: "b/12345678"
+    permission: READ_ONLY
+    trace {
+        source: "flags.declarations"
+        state: DISABLED
+        permission: READ_ONLY
+    }
+    container: "system"
+    metadata {
+        storage: NONE
+    }
+    type: FLAG_TYPE_INTEGER
+}
+"#;
+        let error = try_from_binary_proto_from_text_proto(text_proto).unwrap_err();
+        assert!(format!("{error:?}").contains("bad parsed flag: missing state"));
+
+        // bad input: integer flag with enabled state
+        let text_proto = r#"
+parsed_flag {
+    package: "com.third"
+    name: "third_int"
+    namespace: "third_int_ns"
+    description: "This is the description of the third int flag."
+    bug: "b/12345678"
+    state: ENABLED
+    permission: READ_ONLY
+    trace {
+        source: "flags.declarations"
+        state: DISABLED
+        permission: READ_ONLY
+    }
+    container: "system"
+    metadata {
+        storage: NONE
+    }
+    type: FLAG_TYPE_INTEGER
+    value_int: 123
+}
+"#;
+        let error = try_from_binary_proto_from_text_proto(text_proto).unwrap_err();
+        assert!(format!("{error:?}")
+            .contains("bad parsed flag: state should not be ENABLED for integer flag"));
+
+        // bad input: boolean flag with int value
+        let text_proto = r#"
+parsed_flag {
+    package: "com.first"
+    name: "first_bool"
+    namespace: "first_bool_ns"
+    description: "This is the description of the first bool flag."
+    bug: "b/12345678"
+    state: DISABLED
+    permission: READ_ONLY
+    trace {
+        source: "flags.declarations"
+        state: DISABLED
+        permission: READ_ONLY
+    }
+    container: "system"
+    metadata {
+        storage: NONE
+    }
+    type: FLAG_TYPE_BOOLEAN
+    value_int: 123
+}
+"#;
+        let error = try_from_binary_proto_from_text_proto(text_proto).unwrap_err();
+        assert!(format!("{error:?}")
+            .contains("bad parsed flag: value_int should not be set for boolean flag"));
     }
 
     #[test]
