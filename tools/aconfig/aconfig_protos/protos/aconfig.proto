@@ -125,8 +125,6 @@ message flag_metadata {
   optional flag_purpose purpose = 1;
 
   optional flag_storage_backend storage = 2;
-
-  // TODO(b/315025930): Add field to designate intended target device form factor(s), such as phone, watch or other.
 }
 
 message flag_declarations {
