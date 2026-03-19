@@ -51,6 +51,7 @@ parsed_flag {
     purpose: PURPOSE_UNSPECIFIED
     storage: NONE
   }
+  type: FLAG_TYPE_BOOLEAN
 }
 parsed_flag {
   package: "com.android.aconfig.test"
@@ -72,6 +73,7 @@ parsed_flag {
     purpose: PURPOSE_UNSPECIFIED
     storage: ACONFIGD
   }
+  type: FLAG_TYPE_BOOLEAN
 }
 parsed_flag {
   package: "com.android.aconfig.test"
@@ -98,6 +100,7 @@ parsed_flag {
     purpose: PURPOSE_UNSPECIFIED
     storage: ACONFIGD
   }
+  type: FLAG_TYPE_BOOLEAN
 }
 parsed_flag {
   package: "com.android.aconfig.test"
@@ -124,6 +127,7 @@ parsed_flag {
     purpose: PURPOSE_UNSPECIFIED
     storage: ACONFIGD
   }
+  type: FLAG_TYPE_BOOLEAN
 }
 parsed_flag {
   package: "com.android.aconfig.test"
@@ -150,6 +154,7 @@ parsed_flag {
     purpose: PURPOSE_UNSPECIFIED
     storage: NONE
   }
+  type: FLAG_TYPE_BOOLEAN
 }
 parsed_flag {
   package: "com.android.aconfig.test"
@@ -176,6 +181,7 @@ parsed_flag {
     purpose: PURPOSE_UNSPECIFIED
     storage: NONE
   }
+  type: FLAG_TYPE_BOOLEAN
 }
 parsed_flag {
   package: "com.android.aconfig.test"
@@ -207,6 +213,7 @@ parsed_flag {
     purpose: PURPOSE_BUGFIX
     storage: NONE
   }
+  type: FLAG_TYPE_BOOLEAN
 }
 parsed_flag {
   package: "com.android.aconfig.test"
@@ -233,6 +240,7 @@ parsed_flag {
     purpose: PURPOSE_UNSPECIFIED
     storage: NONE
   }
+  type: FLAG_TYPE_BOOLEAN
 }
 parsed_flag {
   package: "com.android.aconfig.test"
@@ -259,6 +267,7 @@ parsed_flag {
     purpose: PURPOSE_UNSPECIFIED
     storage: ACONFIGD
   }
+  type: FLAG_TYPE_BOOLEAN
 }
 "#;
 

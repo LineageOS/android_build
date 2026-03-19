@@ -34,7 +34,7 @@ use crate::dump::{DumpFormat, DumpPredicate};
 use crate::storage::generate_storage_file;
 use aconfig_protos::{
     ParsedFlagExt, ProtoFlagMetadata, ProtoFlagPermission, ProtoFlagState, ProtoFlagStorageBackend,
-    ProtoParsedFlag, ProtoParsedFlags, ProtoTracepoint,
+    ProtoFlagType, ProtoParsedFlag, ProtoParsedFlags, ProtoTracepoint,
 };
 use aconfig_storage_file::sip_hasher13::SipHasher13;
 use aconfig_storage_file::StorageFileType;
@@ -73,6 +73,7 @@ pub struct OutputFile {
 
 pub const DEFAULT_FLAG_STATE: ProtoFlagState = ProtoFlagState::DISABLED;
 pub const DEFAULT_FLAG_PERMISSION: ProtoFlagPermission = ProtoFlagPermission::READ_WRITE;
+pub const DEFAULT_FLAG_VALUE_INT: i64 = i64::MIN;
 
 pub const PLATFORM_CONTAINERS: [&str; 4] = ["system", "system_ext", "product", "vendor"];
 
@@ -242,6 +243,14 @@ pub fn parse_flags(
             parsed_flag.set_description(flag_declaration.take_description());
             parsed_flag.bug.append(&mut flag_declaration.bug);
             parsed_flag.set_state(DEFAULT_FLAG_STATE);
+            let flag_type = flag_declaration.type_();
+            parsed_flag.set_type(match flag_type {
+                ProtoFlagType::FLAG_TYPE_UNSPECIFIED => ProtoFlagType::FLAG_TYPE_BOOLEAN,
+                _ => flag_type,
+            });
+            if parsed_flag.type_() == ProtoFlagType::FLAG_TYPE_INTEGER {
+                parsed_flag.set_value_int(DEFAULT_FLAG_VALUE_INT);
+            }
             // for fixed read only or forced read only flags, set to read only.
             let flag_permission = if flag_declaration.is_fixed_read_only()
                 || extended_permissions_options.force_read_only
@@ -1162,6 +1171,55 @@ mod tests {
 
         assert_eq!(1, parsed_flags.parsed_flag.len());
         Ok(parsed_flags.parsed_flag.first().unwrap().clone())
+    }
+
+    #[test]
+    #[cfg(enable_int_flag)]
+    fn test_parse_different_type_flags() {
+        let int_flag = r#"
+        package: "com.first"
+        container: "test"
+        flag {
+            name: "first"
+            namespace: "first_ns"
+            description: "This is the description of the first flag."
+            bug: "123"
+            type: FLAG_TYPE_INTEGER
+        }
+        "#;
+        let parsed_flag = get_parsed_flag_proto("test", "com.first", int_flag, None, None).unwrap();
+        assert_eq!(ProtoFlagType::FLAG_TYPE_INTEGER, parsed_flag.type_());
+        assert_eq!(DEFAULT_FLAG_VALUE_INT, parsed_flag.value_int());
+
+        let bool_flag = r#"
+        package: "com.first"
+        container: "test"
+        flag {
+            name: "first"
+            namespace: "first_ns"
+            description: "This is the description of the first flag."
+            bug: "123"
+            type: FLAG_TYPE_BOOLEAN
+        }
+        "#;
+        let parsed_flag =
+            get_parsed_flag_proto("test", "com.first", bool_flag, None, None).unwrap();
+        assert_eq!(ProtoFlagType::FLAG_TYPE_BOOLEAN, parsed_flag.type_());
+
+        let unspecified_flag = r#"
+        package: "com.first"
+        container: "test"
+        flag {
+            name: "first"
+            namespace: "first_ns"
+            description: "This is the description of the first flag."
+            bug: "123"
+        }
+        "#;
+        let parsed_flag =
+            get_parsed_flag_proto("test", "com.first", unspecified_flag, None, None).unwrap();
+        // Since it's unspecified, it should default to boolean.
+        assert_eq!(ProtoFlagType::FLAG_TYPE_BOOLEAN, parsed_flag.type_());
     }
 
     #[test]

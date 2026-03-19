@@ -703,6 +703,8 @@ flag {
         // valid input: int type flag when flag to guard it is enabled
         let flag_declarations = flag_declarations::try_from_text_proto(
             r#"
+package: "com.foo.bar"
+container: "system"
 flag {
     name: "int_flag"
     namespace: "int_flag_ns"
@@ -714,7 +716,7 @@ flag {
 "#,
         )
         .unwrap();
-        let flag_declaration = flag_declarations.flag.iter()[0].unwrap();
+        let flag_declaration = flag_declarations.flag.iter().next().unwrap();
         assert_eq!(flag_declaration.type_(), ProtoFlagType::FLAG_TYPE_INTEGER);
     }
 
