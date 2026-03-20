@@ -122,6 +122,10 @@ function git() {
 # stdin: commit message
 function git_commit() {
     local project="$1"
+    if [[ -z "$(git -C $project status --short)" ]]; then
+        echo "git_commit: repository $project clean, exit early"
+        return
+    fi
 
     pushd "$TOP/$project"
     if [[ "$(git branch --show-current)" != "$BRANCH" ]]; then
@@ -327,17 +331,17 @@ EOF
 function set_prospective_sdk_version_full() {
     local value="$1"
 
-    cat > $TOP/vendor/google_shared/build/release/flag_values/cp2a/RELEASE_PLATFORM_PROSPECTIVE_SDK_VERSION_FULL.textproto <<EOF
+    cat > $TOP/vendor/google_shared/build/release/flag_values/cp3a/RELEASE_PLATFORM_PROSPECTIVE_SDK_VERSION_FULL.textproto <<EOF
 name: "RELEASE_PLATFORM_PROSPECTIVE_SDK_VERSION_FULL"
 value: {
   string_value: "$value"
 }
 EOF
-    trap "rm -f $TOP/vendor/google_shared/build/release/flag_values/cp2a/RELEASE_PLATFORM_PROSPECTIVE_SDK_VERSION_FULL.textproto" EXIT
+    trap "rm -f $TOP/vendor/google_shared/build/release/flag_values/cp3a/RELEASE_PLATFORM_PROSPECTIVE_SDK_VERSION_FULL.textproto" EXIT
 }
 
 # Unset RELEASE_PLATFORM_PROSPECTIVE_SDK_VERSION_FULL
 function clear_prospective_sdk_version_full() {
-    # (build-flag doesn't allow unsetting flag values, so remove it explicitly. FIXME: hard-codes cp2a as next)
-    rm -f $TOP/vendor/google_shared/build/release/flag_values/cp2a/RELEASE_PLATFORM_PROSPECTIVE_SDK_VERSION_FULL.textproto
+    # (build-flag doesn't allow unsetting flag values, so remove it explicitly. FIXME: hard-codes cp3a as next)
+    rm -f $TOP/vendor/google_shared/build/release/flag_values/cp3a/RELEASE_PLATFORM_PROSPECTIVE_SDK_VERSION_FULL.textproto
 }

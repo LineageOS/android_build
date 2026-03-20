@@ -19,23 +19,10 @@ if [[ "$(readlink $TOP/prebuilts/sdk/latest)" == "$MAJOR.$MINOR" ]]; then
     return
 fi
 
-# introduce new SDK extension
-apply_patches \
-    packages/modules/SdkExtensions \
-    "$BUNDLED_PATCHES"/packages/modules/SdkExtensions/0001-derive_sdk-introduce-C-extension.patch \
-    "$BUNDLED_PATCHES"/packages/modules/SdkExtensions/0002-SdkExtensions-introduce-C-extension.patch \
-    "$BUNDLED_PATCHES"/packages/modules/SdkExtensions/0003-sdk-extensions-info.xml-add-the-C-SDK-extensions-C-e.patch
-apply_patches \
-    packages/modules/common \
-    "$BUNDLED_PATCHES"/packages/modules/common/0001-sdk.proto-add-C-modules-none.patch
-apply_patches \
-    frameworks/libs/modules-utils \
-    "$BUNDLED_PATCHES"/frameworks/libs/modules-utils/0001-Add-isAtLeastC.patch
-
-# update Build.java and aapt
+# add Build.VERSION_CODES_FULL.CINNAMON_BUN_1
 apply_patches \
     frameworks/base \
-    "$BUNDLED_PATCHES"/frameworks/base/0001-C-is-37.patch
+    "$BUNDLED_PATCHES"/frameworks/base/0001-Add-Build.VERSION_CODES_FULL.CINNAMON_BUN_1.patch
 
 # set SDK extension versions (or $SDK_EXT_VERSION won't appear in api-versions.xml)
 for release_config in next trunk trunk_staging; do
