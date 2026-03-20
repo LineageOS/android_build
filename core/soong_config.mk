@@ -257,6 +257,9 @@ $(call add_json_bool, UseSoongSystemImage,               $(filter true,$(USE_SOO
 $(call add_json_str,  ProductSoongDefinedSystemImage,    $(PRODUCT_SOONG_DEFINED_SYSTEM_IMAGE))
 
 $(call add_json_bool, UseBuildTimeDexopt,                $(filter true,$(USE_BUILD_TIME_DEXOPT)))
+$(call add_json_str,  ProductSystemPrebuiltModule,       $(PRODUCT_SYSTEM_PREBUILT_MODULE))
+$(call add_json_str,  ProductSystemExtPrebuiltModule,    $(PRODUCT_SYSTEM_EXT_PREBUILT_MODULE))
+$(call add_json_str,  ProductDex2oatPrebuiltModule,      $(PRODUCT_DEX2OAT_PREBUILT_MODULE))
 
 $(call add_json_map, VendorVars)
 $(foreach namespace,$(sort $(SOONG_CONFIG_NAMESPACES)),\
