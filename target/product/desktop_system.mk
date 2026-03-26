@@ -34,7 +34,6 @@ PRODUCT_PACKAGES += \
     LiveWallpapersPicker \
     PartnerBookmarksProvider \
     preinstalled-packages-platform-desktop-system.xml \
-    Stk \
     Tag
 
 # OTA support
