@@ -37,5 +37,11 @@
     <install-in-user-type package="com.android.wallpaper.livepicker">
         <install-in user-type="FULL" />
     </install-in-user-type>
+
+    <!-- Partner Bookmarks Provider (PartnerBookmarksProvider) -->
+    <install-in-user-type package="com.android.providers.partnerbookmarks">
+        <install-in user-type="FULL" />
+        <install-in user-type="PROFILE" />
+    </install-in-user-type>
 </config>
 
