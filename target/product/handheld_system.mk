@@ -17,7 +17,7 @@
 # This makefile contains the system partition contents for
 # a generic phone or tablet device. Only add something here if
 # it definitely doesn't belong on other types of devices (if it
-# does, use base_vendor.mk).
+# does, use base_system.mk).
 $(call inherit-product, $(SRC_TARGET_DIR)/product/media_system.mk)
 $(call inherit-product-if-exists, frameworks/base/data/fonts/fonts.mk)
 $(call inherit-product-if-exists, external/google-fonts/dancing-script/fonts.mk)
@@ -33,6 +33,11 @@ $(call inherit-product-if-exists, external/hyphenation-patterns/patterns.mk)
 $(call inherit-product-if-exists, frameworks/base/data/keyboards/keyboards.mk)
 $(call inherit-product-if-exists, frameworks/webview/chromium/chromium.mk)
 
+# When adding a module to this block, you must also add it to the deps of the
+# `system_image_defaults` module in target/product/generic/Android.bp.
+# See tools/filelistdiff/README.md for more details.
+#
+# LINT.IfChange
 PRODUCT_PACKAGES += \
     android.software.window_magnification.prebuilt.xml \
     BasicDreams \
@@ -124,7 +129,4 @@ endif
 
 PRODUCT_PACKAGES += framework-audio_effects.xml
 
-PRODUCT_VENDOR_PROPERTIES += \
-    ro.carrier?=unknown \
-    ro.config.notification_sound?=OnTheHunt.ogg \
-    ro.config.alarm_alert?=Alarm_Classic.ogg
+# LINT.ThenChange(/target/product/generic/Android.bp)

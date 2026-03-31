@@ -81,6 +81,7 @@ gsi_symlinks = [
     },
 ]
 
+// Inherits gsi_<partition>.mk -> media_<partition>.mk
 android_filesystem_defaults {
     name: "android_gsi_defaults",
     defaults: [
@@ -91,6 +92,14 @@ android_filesystem_defaults {
     symlinks: gsi_symlinks,
     dirs: ["cache"],
     deps: [
+        ///////////////////////////////////////////
+        // base_system
+        //
+        // These modules are not installed in non-GSI targets because they are
+        // overridden by product modules.
+        ///////////////////////////////////////////
+        "charger",
+
         ///////////////////////////////////////////
         // gsi_system_ext
         ///////////////////////////////////////////
@@ -137,7 +146,6 @@ android_filesystem_defaults {
         "messaging",
         "apns-full-conf.xml",
         "frameworks-base-overlays",
-        "preinstalled-packages-base-product.xml",
 
         ///////////////////////////////////////////
         // PRODUCT_PACKAGES_SHIPPING_API_LEVEL_33
@@ -187,6 +195,7 @@ android_system_image {
 }
 
 // system.img for aosp_{arch} targets
+// Inherits telephony_<partition>.mk and handheld_<partition>.mk -> media_<partition>.mk
 android_system_image {
     name: "aosp_system_image",
     defaults: ["android_gsi_defaults"],

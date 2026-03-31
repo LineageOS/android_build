@@ -16,8 +16,9 @@
 
 # Base modules and settings for the system partition.
 #
-# When adding a module to this list, you must also add it to the deps of the system_image_defaults
-# module in target/product/generic/Android.bp. See tools/filelistdiff/README.md for more details.
+# When adding a module to this block, you must also add it to the deps of the
+# `system_image_defaults` module in target/product/generic/Android.bp.
+# See tools/filelistdiff/README.md for more details.
 #
 # LINT.IfChange
 PRODUCT_PACKAGES += \
@@ -309,7 +310,6 @@ PRODUCT_PACKAGES += \
     watchdogd \
     wifi.rc \
     wm \
-# LINT.ThenChange(/target/product/generic/Android.bp)
 
 ifeq ($(RELEASE_CROSS_DEVICE_SYNC),true)
   PRODUCT_PACKAGES += \
@@ -495,6 +495,8 @@ PRODUCT_PACKAGES += \
     libGLESv1_CM_angle \
     libGLESv2_angle
 
+# LINT.ThenChange(/target/product/generic/Android.bp)
+
 # For testing purposes
 ifeq ($(FORCE_AUDIO_SILENT), true)
     PRODUCT_SYSTEM_PROPERTIES += ro.audio.silent=1
@@ -572,6 +574,11 @@ ifneq ($(RELEASE_ADBD_OPEN_VSOCK_PORT),)
 PRODUCT_SYSTEM_PROPERTIES += service.adb.listen_addrs?=vsock:8382
 endif
 
+# When adding a module to this block, you must also add it to the deps of the
+# `system_image_defaults` module in target/product/generic/Android.bp.
+# See tools/filelistdiff/README.md for more details.
+# LINT.IfChange
+
 # Include kernel configs.
 PRODUCT_PACKAGES += \
     approved-ogki-builds.xml \
@@ -614,6 +621,8 @@ PRODUCT_PACKAGES_DEBUG := \
     unwind_info \
     unwind_reg_info \
     unwind_symbols \
+
+# LINT.ThenChange(/target/product/generic/Android.bp)
 
 # The set of packages whose code can be loaded by the system server.
 PRODUCT_SYSTEM_SERVER_APPS += \

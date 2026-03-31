@@ -20,6 +20,11 @@
 # base_system_ext.mk.
 $(call inherit-product, $(SRC_TARGET_DIR)/product/base_system_ext.mk)
 
+# When adding a module to this block, you must also add it to the deps of the
+# `system_ext_image_defaults` module in target/product/generic/Android.bp.
+# See tools/filelistdiff/README.md for more details.
+#
+# LINT.IfChange
 PRODUCT_PACKAGES += \
     StatementService \
     preinstalled-packages-media-system-ext.xml \
@@ -35,3 +40,4 @@ PRODUCT_PACKAGES += \
     com.android.extensions.computercontrol \
 
 endif
+# LINT.ThenChange(/target/product/generic/Android.bp)

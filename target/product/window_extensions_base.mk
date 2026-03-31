@@ -25,9 +25,17 @@
 # Activity Embedding feature for all apps.
 
 # /system_ext packages
+#
+# When adding a module to this block, you must also add it to the deps of the
+# `system_ext_image_defaults` module in target/product/generic/Android.bp.
+# See tools/filelistdiff/README.md for more details.
+#
+# LINT.IfChange
 PRODUCT_PACKAGES += \
     androidx.window.extensions \
     androidx.window.sidecar
+
+# LINT.ThenChange(/target/product/generic/Android.bp)
 
 # properties
 PRODUCT_PRODUCT_PROPERTIES += \

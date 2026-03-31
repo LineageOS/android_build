@@ -21,8 +21,16 @@
 $(call inherit-product, $(SRC_TARGET_DIR)/product/base_product.mk)
 
 # /product packages
+#
+# When adding a module to this block, you must also add it to the deps of the
+# `product_image_defaults` module in target/product/generic/Android.bp.
+# See tools/filelistdiff/README.md for more details.
+#
+# LINT.IfChange
 PRODUCT_PACKAGES += \
     webview \
 
 # Allowlist for packages included in media_product.mk
 PRODUCT_PACKAGES += preinstalled-packages-media-product.xml
+
+# LINT.ThenChange(/target/product/generic/Android.bp)

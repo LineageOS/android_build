@@ -401,11 +401,6 @@ android_filesystem_defaults {
         ///////////////////////////////////////////
         "androidx.window.extensions",
         "androidx.window.sidecar",
-
-        ///////////////////////////////////////////
-        // base_system
-        ///////////////////////////////////////////
-        "charger",
     ] + select(release_flag("RELEASE_REMOVE_APPFUNCTION_SIDECAR"), {
         true: [],
         default: [
@@ -429,15 +424,8 @@ android_filesystem_defaults {
     name: "product_image_defaults",
     deps: [
         ///////////////////////////////////////////
-        // media_product
-        ///////////////////////////////////////////
-        "webview",
-        "preinstalled-packages-media-product.xml",
-        ///////////////////////////////////////////
         // base_product
         ///////////////////////////////////////////
-
-        // Base modules and settings for the product partition.
         "build_flag_product",
         "fs_config_dirs_product",
         "fs_config_files_product",
@@ -449,6 +437,13 @@ android_filesystem_defaults {
         "selinux_policy_product",
         "product-build.prop",
         "com.android.hardware.biometrics.fingerprint.virtual",
+        "preinstalled-packages-base-product.xml",
+
+        ///////////////////////////////////////////
+        // media_product
+        ///////////////////////////////////////////
+        "webview",
+        "preinstalled-packages-media-product.xml",
 
         // AUDIO
         "frameworks_sounds",
