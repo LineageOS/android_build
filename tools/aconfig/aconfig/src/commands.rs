@@ -266,6 +266,9 @@ pub fn parse_flags(
             tracepoint.set_source(input.source.clone());
             tracepoint.set_state(DEFAULT_FLAG_STATE);
             tracepoint.set_permission(flag_permission);
+            if parsed_flag.type_() == ProtoFlagType::FLAG_TYPE_INTEGER {
+                tracepoint.set_value_int(DEFAULT_FLAG_VALUE_INT);
+            }
             parsed_flag.trace.push(tracepoint);
 
             let mut metadata = ProtoFlagMetadata::new();
@@ -322,7 +325,15 @@ pub fn parse_flags(
                 flag_value.set_permission(ProtoFlagPermission::READ_ONLY);
             }
 
-            parsed_flag.set_state(flag_value.state());
+            match parsed_flag.type_() {
+                ProtoFlagType::FLAG_TYPE_INTEGER => {
+                    assert!(flag_value.has_value_int());
+                    parsed_flag.set_value_int(flag_value.value_int());
+                }
+                ProtoFlagType::FLAG_TYPE_BOOLEAN | ProtoFlagType::FLAG_TYPE_UNSPECIFIED => {
+                    parsed_flag.set_state(flag_value.state());
+                }
+            }
             if parsed_flag.permission() != flag_value.permission() {
                 parsed_flag.set_permission(flag_value.permission());
                 assign_storage_backend(parsed_flag, &beta_namespaces)?;
@@ -331,6 +342,9 @@ pub fn parse_flags(
             tracepoint.set_source(input.source.clone());
             tracepoint.set_state(flag_value.state());
             tracepoint.set_permission(flag_value.permission());
+            if parsed_flag.type_() == ProtoFlagType::FLAG_TYPE_INTEGER {
+                tracepoint.set_value_int(flag_value.value_int());
+            }
             parsed_flag.trace.push(tracepoint);
         }
     }
@@ -1128,6 +1142,58 @@ mod tests {
         assert_eq!(1, parsed_flags.parsed_flag.len());
         let parsed_flag = parsed_flags.parsed_flag.first().unwrap();
         assert_eq!(ProtoFlagPurpose::PURPOSE_FEATURE, parsed_flag.metadata.purpose());
+    }
+
+    #[test]
+    #[cfg(enable_int_flag)]
+    fn test_parse_flags_override_integer() {
+        let first_flag = r#"
+        package: "com.first"
+        container: "com.first.container"
+        flag {
+            name: "first"
+            namespace: "first_ns"
+            description: "This is the description of the first flag."
+            bug: "123"
+            type: FLAG_TYPE_INTEGER
+        }
+        "#;
+        let declaration =
+            vec![Input { source: "memory".to_string(), reader: Box::new(first_flag.as_bytes()) }];
+
+        let first_flag_value = r#"
+        flag_value {
+            package: "com.first"
+            name: "first"
+            state: DISABLED
+            permission: READ_WRITE
+            value_int: 12345
+        }
+        "#;
+        let value = vec![Input {
+            source: "memory".to_string(),
+            reader: Box::new(first_flag_value.as_bytes()),
+        }];
+        let extended_permissions_options = ExtendedPermissionsOptions {
+            default_permission: ProtoFlagPermission::READ_WRITE,
+            allow_read_write: true,
+            force_read_only: false,
+        };
+        let flags_bytes = crate::commands::parse_flags(
+            "com.first",
+            "com.first.container",
+            declaration,
+            value,
+            None,
+            extended_permissions_options,
+        )
+        .unwrap();
+        let parsed_flags =
+            aconfig_protos::parsed_flags::try_from_binary_proto(&flags_bytes).unwrap();
+        assert_eq!(1, parsed_flags.parsed_flag.len());
+        let parsed_flag = parsed_flags.parsed_flag.first().unwrap();
+        assert_eq!(12345, parsed_flag.value_int());
+        assert_eq!(ProtoFlagType::FLAG_TYPE_INTEGER, parsed_flag.type_());
     }
 
     fn get_parsed_flag_proto(

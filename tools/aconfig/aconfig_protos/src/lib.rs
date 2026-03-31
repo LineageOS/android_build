@@ -218,6 +218,15 @@ pub mod flag_value {
             fv.name()
         );
 
+        let values_check = [fv.state() == ProtoFlagState::ENABLED, fv.has_value_int()];
+
+        let active_count = values_check.into_iter().filter(|&c| c).count();
+
+        ensure!(
+            active_count <= 1,
+            "bad flag value: too many fields set, expected at most one of (ENABLED state, value_int)"
+        );
+
         Ok(())
     }
 }
@@ -822,6 +831,53 @@ flag_value {
         .unwrap_err();
         assert_eq!(error.to_string(), "bad flag value: missing permission");
         assert!(format!("{error:?}").contains("bad flag value: missing permission"));
+
+        // valid input: valid flag values of all types.
+        let flag_values = flag_values::try_from_text_proto(
+            r#"
+flag_value {
+    package: "com.first"
+    name: "first"
+    permission: READ_ONLY
+    state: DISABLED
+    value_int: 123
+}
+flag_value {
+    package: "com.second"
+    name: "second"
+    state: ENABLED
+    permission: READ_ONLY
+}
+"#,
+        )
+        .unwrap();
+        let first = flag_values.flag_value.iter().find(|fv| fv.name() == "first").unwrap();
+        assert_eq!(first.value_int(), 123);
+        assert_eq!(first.state(), ProtoFlagState::DISABLED);
+
+        let second = flag_values.flag_value.iter().find(|fv| fv.name() == "second").unwrap();
+        assert_eq!(second.state(), ProtoFlagState::ENABLED);
+        assert!(!second.has_value_int());
+
+        // wrong input: integer flag value with enabled state
+        let error = flag_values::try_from_text_proto(
+            r#"flag_value {
+    package: "com.first"
+    name: "first"
+    state: ENABLED
+    permission: READ_ONLY
+    value_int: 123
+}
+"#,
+        )
+        .unwrap_err();
+        assert_eq!(
+            error.to_string(),
+            "bad flag value: too many fields set, expected at most one of (ENABLED state, value_int)"
+        );
+        assert!(format!("{error:?}")
+            .contains("bad flag value: too many fields set, expected at most one of (ENABLED state, value_int)"
+));
     }
 
     fn try_from_binary_proto_from_text_proto(text_proto: &str) -> Result<ProtoParsedFlags> {
