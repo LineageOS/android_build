@@ -28,3 +28,10 @@ PRODUCT_PACKAGES += \
 ifneq ($(PRODUCT_IS_ATV),true)
     $(call inherit-product, $(SRC_TARGET_DIR)/product/window_extensions_base.mk)
 endif
+
+# Computer Control Extensions
+ifeq ($(RELEASE_PACKAGE_COMPUTER_CONTROL),true)
+PRODUCT_PACKAGES += \
+    com.android.extensions.computercontrol \
+
+endif
