@@ -417,6 +417,11 @@ android_filesystem_defaults {
         default: [
             "wificond",
         ],
+    }) + select(release_flag("RELEASE_PACKAGE_COMPUTER_CONTROL"), {
+        true: [
+            "com.android.extensions.computercontrol",
+        ],
+        default: [],
     }),
 }
 
