@@ -390,6 +390,26 @@ def GetApexKeys(keys_info, key_map):
   return keys_info
 
 
+def GetVirtApexPath(input_tf_zip: zipfile.ZipFile):
+  """Gets the path of the virt APEX file (e.g., com.android.virt.apex
+  or com.google.android.virt.apex) in the target files zip.
+
+  Args:
+    input_tf_zip: The input target_files ZipFile object.
+
+  Returns:
+    The path to the virt APEX file within the zip, or None if not found.
+  """
+  namelist = input_tf_zip.namelist()
+  apex_gen = (f for f in namelist if IsApexFile(f))
+
+  # Matches com.android.virt.apex or com.google.android.virt.apex
+  virt_apex_re = re.compile(r"^.*com\.([^\.]+\.)?android\.virt\.apex$")
+  virt_apex_path = next(
+    (a for a in apex_gen if virt_apex_re.match(a)), None)
+  return virt_apex_path
+
+
 def GetMicrodroidVbmetaKey(virt_apex_path, avbtool_path):
   """Extracts the AVB public key from microdroid_vbmeta.img within a virt apex.
 
@@ -899,11 +919,7 @@ def ProcessTargetFileEntries(input_tf_zip: zipfile.ZipFile, output_tf_dir: str, 
     elif filename == "PREBUILT_IMAGES/pvmfw.img":
       # Find the path of the virt APEX in the target files.
       copy_pvmfw_verbatim = True
-      namelist = input_tf_zip.namelist()
-      apex_gen = (f for f in namelist if IsApexFile(f))
-      virt_apex_re = re.compile(r"^.*com\.([^\.]+\.)?android\.virt\.apex$")
-      virt_apex_path = next(
-        (a for a in apex_gen if virt_apex_re.match(a)), None)
+      virt_apex_path = GetVirtApexPath(input_tf_zip)
       if not virt_apex_path:
         print("Skip updating public key in %s: virt APEX not found" % filename)
       else:
@@ -1007,28 +1023,35 @@ def ProcessTargetFileEntries(input_tf_zip: zipfile.ZipFile, output_tf_dir: str, 
             misc_info, extra_args)
         WriteOutputFile(output_tf_dir, image.name, filename)
     elif fnmatch.fnmatch(filename, "SYSTEM_EXT/etc/vm/trusty_vm/trusty_*.elf"):
-      payload_key = OPTIONS.extra_apex_payload_keys.get("com.google.android.virt.apex") or \
-                    OPTIONS.extra_apex_payload_keys.get("com.android.virt.apex")
-      assert payload_key is not None, \
-          ("No payload key found for com.google.android.virt.apex or "
-           "com.android.virt.apex in OPTIONS.extra_apex_payload_keys "
-           "for Trusty VM: {}".format(filename))
-
-      if payload_key == 'PRESIGNED':
-        # TODO(b/491364851): Ensure Trusty VM is signed with microdroid vbmeta key
-        print("Skip re-signing %s: virt APEX is PRESIGNED" % filename)
+      virt_apex_path = GetVirtApexPath(input_tf_zip)
+      if not virt_apex_path:
+        print("Skip re-signing %s: virt APEX not found" % filename)
       else:
-        with tempfile.NamedTemporaryFile() as image:
-          image.write(data)
-          image.flush()
+        virt_apex = GetApexFilename(virt_apex_path)
+        payload_key, _, _ = apex_keys[virt_apex]
 
-          # TODO(b/491073829): Enable re-signing of Trusty VMs on SYSTEM_EXT
-          # partition once the CF auto issue is resolved.
-          WriteOutputFile(output_tf_dir, image.name, filename)
+        assert payload_key is not None, \
+            ("No payload key found for {} for Trusty VM: {}"
+            .format(virt_apex, filename))
+
+        if payload_key == 'PRESIGNED':
+          # TODO(b/491364851): Ensure Trusty VM is signed with microdroid vbmeta key
+          print("Skip re-signing %s: virt APEX is PRESIGNED" % filename)
+        else:
+          with tempfile.NamedTemporaryFile() as image:
+            image.write(data)
+            image.flush()
+
+            # TODO(b/491073829): Enable re-signing of Trusty VMs on SYSTEM_EXT
+            # partition once the CF auto issue is resolved.
+            WriteOutputFile(output_tf_dir, image.name, filename)
     elif fnmatch.fnmatch(filename, "VENDOR/etc/vm/trusty_vm/trusty_*.elf"):
-      vendor_trusty_vm_key = OPTIONS.avb_keys.get("vendor_trusty_vm") or \
-          OPTIONS.extra_apex_payload_keys.get("com.google.android.virt.apex") or \
-          OPTIONS.extra_apex_payload_keys.get("com.android.virt.apex")
+      vendor_trusty_vm_key = OPTIONS.avb_keys.get("vendor_trusty_vm")
+      if not vendor_trusty_vm_key:
+        virt_apex_path = GetVirtApexPath(input_tf_zip)
+        if virt_apex_path:
+          virt_apex = GetApexFilename(virt_apex_path)
+          vendor_trusty_vm_key, _, _ = apex_keys[virt_apex]
 
       assert vendor_trusty_vm_key is not None, \
           ("No key found for vendor_trusty_vm or com.google.android.virt.apex "
