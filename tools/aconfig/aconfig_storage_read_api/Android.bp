@@ -179,7 +179,7 @@ rust_ffi_shared {
         "libaconfig_storage_file",
         "libaconfig_storage_read_api",
         "libanyhow",
-        "libjni",
+        "libjni_legacy",
     ],
     prefer_rlib: true,
 }
