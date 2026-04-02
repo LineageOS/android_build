@@ -36,8 +36,10 @@ endif
 
 # Computer Control Extensions
 ifeq ($(RELEASE_PACKAGE_COMPUTER_CONTROL),true)
-PRODUCT_PACKAGES += \
-    com.android.extensions.computercontrol \
+    ifneq ($(PRODUCT_IS_ATV),true)
+        PRODUCT_PACKAGES += \
+            com.android.extensions.computercontrol \
 
+    endif
 endif
 # LINT.ThenChange(/target/product/generic/Android.bp)
