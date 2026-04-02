@@ -135,6 +135,7 @@ case "$command" in
         source "$(dirname "$0")"/finalize-platform-sdk.sh
         source "$(dirname "$0")"/finalize-ndk.sh
         source "$(dirname "$0")"/finalize-release-configs.sh
+        generate_report
         ;;
 
     re-finalize-platform-sdk-with-deps)

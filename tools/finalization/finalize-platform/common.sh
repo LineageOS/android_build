@@ -345,3 +345,30 @@ function clear_prospective_sdk_version_full() {
     # (build-flag doesn't allow unsetting flag values, so remove it explicitly. FIXME: hard-codes cp3a as next)
     rm -f $TOP/vendor/google_shared/build/release/flag_values/cp3a/RELEASE_PLATFORM_PROSPECTIVE_SDK_VERSION_FULL.textproto
 }
+
+function generate_report() {
+    report="$DIST_DIR/logs/finalization-report.txt"
+    rm -f "$report"
+    mkdir -p "$DIST_DIR/logs"
+
+    pushd "$TOP/prebuilts/sdk"
+    old="$(git show goog/main:latest)"
+
+    echo "### flag(s) added ###" >> "$report"
+    diff $old/finalized-flags.txt latest/finalized-flags.txt | grep -e '^> ' | cut -c3- >> "$report"
+    echo >> "$report"
+
+    echo "### flag(s) removed ###" >> "$report"
+    diff $old/finalized-flags.txt latest/finalized-flags.txt | grep -e '^< ' | cut -c3- >> "$report"
+    echo >> "$report"
+
+    for surface in public system system-server module-lib; do
+        echo "### $surface/data/api-versions.xml diff ###" >> "$report"
+        # diff returns non-zero if a diff was found, which clashes with set -e,
+        # use "diff ... || true" to discard the non-zero return value
+        diff $old/$surface/data/api-versions.xml latest/$surface/data/api-versions.xml >> "$report" || true
+        echo >> "$report"
+    done
+
+    popd
+}
