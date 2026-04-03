@@ -22,6 +22,7 @@ rust_binary_host {
     crate_root: "src/main.rs",
     srcs: [
         "src/*.rs",
+        ":non_api_flags_list",
     ],
     use_expansive_default_srcs: false,
 }
