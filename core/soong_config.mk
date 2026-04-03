@@ -696,6 +696,7 @@ $(call add_json_map, PartitionVarsForSoongMigrationOnlyDoNotUse)
   # Used to create dist rules defined in product config.
   $(call add_json_list, AllDistGoalOutputPairs, $(_all_dist_goal_output_pairs))
   $(call add_json_list, AllDistSrcDstPairs, $(_all_dist_src_dst_pairs))
+  $(call add_json_list, AdditionalUpdatePackageFiles, $(PRODUCT_ADDITIONAL_UPDATE_PACKAGE_FILES))
 
 $(call end_json_map)
 
