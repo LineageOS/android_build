@@ -54,7 +54,7 @@ This tool:
 #[clap(about=ABOUT)]
 struct Cli {
     #[arg(long)]
-    exception_list: Option<PathBuf>,
+    exception_list: PathBuf,
 
     #[arg(long)]
     cache: PathBuf,
@@ -79,11 +79,7 @@ fn main() -> Result<()> {
         release_config = "cp2a".to_string();
     }
 
-    // TODO(b/445461092): Investigate if this should be passed in from Soong
-    // as an arg (all the time).
-    let exception_list_path = args.exception_list.unwrap_or(PathBuf::from(
-        "build/make/tools/aconfig/exported_flag_check/non_api_flags_list.txt",
-    ));
+    let exception_list_path = args.exception_list;
 
     let file = File::open(exception_list_path).with_context(|| "open {exception_list_path}")?;
     let all_exception_flags = exception_flags::read_exception_flags(file)?;
