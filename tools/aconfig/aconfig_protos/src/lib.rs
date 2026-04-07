@@ -280,11 +280,26 @@ pub mod tracepoint {
     use anyhow::ensure;
 
     /// Ensure the proto instance is valid by checking its fields
-    pub fn verify_fields(tp: &ProtoTracepoint) -> Result<()> {
+    pub fn verify_fields(tp: &ProtoTracepoint, flag_type: ProtoFlagType) -> Result<()> {
         ensure_required_fields!("tracepoint", tp, "source", "state", "permission");
 
         ensure!(!tp.source().is_empty(), "bad tracepoint: empty source");
 
+        match flag_type {
+            ProtoFlagType::FLAG_TYPE_INTEGER => {
+                ensure!(tp.has_value_int(), "bad tracepoint: missing value_int for integer flag");
+                ensure!(
+                    tp.state() == ProtoFlagState::DISABLED,
+                    "bad tracepoint: state should not be ENABLED for integer flag"
+                );
+            }
+            ProtoFlagType::FLAG_TYPE_BOOLEAN | ProtoFlagType::FLAG_TYPE_UNSPECIFIED => {
+                ensure!(
+                    !tp.has_value_int(),
+                    "bad tracepoint: value_int should not be set for boolean flag"
+                );
+            }
+        }
         Ok(())
     }
 }
@@ -332,7 +347,7 @@ pub mod parsed_flag {
         ensure!(!pf.description().is_empty(), "bad parsed flag: empty description");
         ensure!(!pf.trace.is_empty(), "bad parsed flag: empty trace");
         for tp in pf.trace.iter() {
-            super::tracepoint::verify_fields(tp)?;
+            super::tracepoint::verify_fields(tp, pf.type_())?;
         }
         ensure!(pf.bug.len() == 1, "bad flag declaration: exactly one bug required");
         if pf.is_fixed_read_only() {
@@ -1202,6 +1217,7 @@ parsed_flag {
         source: "flags.declarations"
         state: DISABLED
         permission: READ_ONLY
+        value_int: 123
     }
     container: "system"
     metadata {
@@ -1250,8 +1266,8 @@ parsed_flag {
     permission: READ_ONLY
     trace {
         source: "flags.declarations"
-        state: DISABLED
         permission: READ_ONLY
+        value_int: 123
     }
     container: "system"
     metadata {
@@ -1277,6 +1293,7 @@ parsed_flag {
         source: "flags.declarations"
         state: DISABLED
         permission: READ_ONLY
+        value_int: 123
     }
     container: "system"
     metadata {
@@ -1316,6 +1333,94 @@ parsed_flag {
         let error = try_from_binary_proto_from_text_proto(text_proto).unwrap_err();
         assert!(format!("{error:?}")
             .contains("bad parsed flag: value_int should not be set for boolean flag"));
+
+        // valid input
+        let text_proto = r#"
+parsed_flag {
+    package: "com.first"
+    name: "first"
+    namespace: "first_ns"
+    description: "This is the description of the first flag."
+    bug: "SOME_BUG"
+    state: DISABLED
+    type: FLAG_TYPE_INTEGER
+    permission: READ_ONLY
+    value_int: 000
+    trace {
+        source: "flags.declarations"
+        state: DISABLED
+        permission: READ_ONLY
+        value_int: 123
+    }
+    container: "system"
+    metadata {
+        storage: NONE
+    }
+}
+"#;
+        let parsed_flags = try_from_binary_proto_from_text_proto(text_proto).unwrap();
+        assert_eq!(parsed_flags.parsed_flag.len(), 1);
+        let first = parsed_flags.parsed_flag.iter().find(|fv| fv.name() == "first").unwrap();
+        assert_eq!(first.state(), ProtoFlagState::DISABLED);
+        assert_eq!(first.type_(), ProtoFlagType::FLAG_TYPE_INTEGER);
+        assert_eq!(first.value_int(), 000);
+        assert_eq!(1, first.trace.len());
+        assert_eq!(first.trace[0].state(), ProtoFlagState::DISABLED);
+        assert_eq!(first.trace[0].value_int(), 123);
+
+        // bad input: boolean flag tracepoint with value_int
+        let text_proto = r#"
+parsed_flag {
+    package: "com.first"
+    name: "first"
+    namespace: "first_ns"
+    description: "This is the description of the first flag."
+    state: DISABLED
+    permission: READ_ONLY
+    trace {
+        source: "flags.declarations"
+        state: DISABLED
+        permission: READ_ONLY
+        value_int: 123
+    }
+    container: "system"
+}
+"#;
+        let error = try_from_binary_proto_from_text_proto(text_proto).unwrap_err();
+        assert_eq!(
+            error.to_string(),
+            "bad tracepoint: value_int should not be set for boolean flag"
+        );
+        assert!(format!("{error:?}")
+            .contains("bad tracepoint: value_int should not be set for boolean flag"));
+
+        // bad input: integer tracepoint with ENABLED state
+        let text_proto = r#"
+parsed_flag {
+    package: "com.first"
+    name: "first"
+    namespace: "first_ns"
+    description: "This is the description of the first flag."
+    state: DISABLED
+    permission: READ_ONLY
+    trace {
+        source: "flags.declarations"
+        state: ENABLED
+        permission: READ_ONLY
+        value_int: 123
+    }
+    container: "system"
+    type: FLAG_TYPE_INTEGER
+    value_int: 123
+}
+"#;
+        let error = try_from_binary_proto_from_text_proto(text_proto).unwrap_err();
+        assert_eq!(
+            error.to_string(),
+            "bad tracepoint: state should not be ENABLED for integer flag"
+        );
+        assert!(format!("{error:?}")
+            .contains("bad tracepoint: state should not be ENABLED for integer flag"));
     }
 
     #[test]
