@@ -45,7 +45,6 @@ EXCLUDED_COLUMNS = [
     "prebuilt_src_file",
     "is_static_lib",
     "built_files",
-    "static_deps",
     "static_dep_files",
     "is_primary_arch",
     "base_module_type",
@@ -69,23 +68,37 @@ EXCLUDED_MODULE_TYPE_RE = [
     r"prebuilt_firmware",
     r"genrule",
     r"carrier_settings_prebuilt_etc",
+    r"android_robolectric_test",
+    r"runtime_resource_overlay",
     r".*__bottomUpMutatorModule$"
 ]
 
+# 4. Dependency patterns to ignore (supports Regular Expressions)
+DEPS_IGNORE_RE = [
+    r"libc\+\+_static",
+    r"libc\+\+demangle",
+    r"libm",
+    r"libc",
+    r"ndk_libc\+\+abi",
+    r"libunwind",
+    r"libdl",
+    r"libclang_rt\..*",
+    r"libwinpthread"
+]
+
 # Pre-compile regex patterns for performance
-RE_PATTERNS = [re.compile(p) for p in EXCLUDED_MODULE_TYPE_RE]
+TYPE_PATTERNS = [re.compile(p) for p in EXCLUDED_MODULE_TYPE_RE]
+DEPS_PATTERNS = [re.compile(p) for p in DEPS_IGNORE_RE]
 
 class Logger:
     """Helper class to write output to both console (with color) and a log file."""
     def __init__(self, filename):
         self.terminal = sys.stdout
         self.log = open(filename, "w")
-        # Regex to strip ANSI color codes for plain text file writing
         self.ansi_escape = re.compile(r'\x1B(?:[@-Z\\-_]|\[[0-?]*[ -/]*[@-~])')
 
     def write(self, message):
         self.terminal.write(message)
-        # Remove color codes before writing to the text file to avoid garbage characters
         clean_message = self.ansi_escape.sub('', message)
         self.log.write(clean_message)
 
@@ -94,24 +107,33 @@ class Logger:
         self.log.flush()
 
 def normalize_value(val):
-    """Standardize scalar values for comparison (Booleans, NULLs, Strings)."""
+    """Standardize scalar values and strip 'prebuilt_' prefix."""
     if val is None or val == "" or str(val).lower() == "none":
         return ""
     s_val = str(val).strip().lower()
+    if s_val.startswith("prebuilt_"):
+        s_val = s_val[len("prebuilt_"):]
     if s_val in ["1", "true"]: return "true"
     if s_val in ["0", "false"]: return "false"
     return s_val
 
+def is_ignored_dep(dep_name):
+    """Check if a dependency matches any of the ignore regex patterns."""
+    norm_name = normalize_value(dep_name)
+    if not norm_name:
+        return True
+    return any(p.match(norm_name) for p in DEPS_PATTERNS)
+
 def is_equal(db_val, json_val):
-    """
-    Comparison logic for List vs String with normalization and deduplication.
-    Splits DB string by whitespace or commas to match JSON array structures.
-    """
+    """Comparison logic for List vs String with normalization and regex filtering."""
     if isinstance(json_val, list):
-        # Support splitting DB string by spaces OR commas (e.g., 'A B' or 'A,B')
         db_list = re.split(r'[,\s]+', str(db_val)) if db_val else []
-        norm_db_list = sorted(list(set([normalize_value(x) for x in db_list if x])))
-        norm_json_list = sorted(list(set([normalize_value(x) for x in json_val if x])))
+        norm_db_list = sorted(list(set([
+            normalize_value(x) for x in db_list if x and not is_ignored_dep(x)
+        ])))
+        norm_json_list = sorted(list(set([
+            normalize_value(x) for x in json_val if x and not is_ignored_dep(x)
+        ])))
         return norm_db_list == norm_json_list
     return normalize_value(db_val) == normalize_value(json_val)
 
@@ -119,47 +141,31 @@ def should_skip_type(module_type):
     """Check if the module_type matches any exclusion regex patterns."""
     if not module_type:
         return False
-    return any(pattern.match(module_type) for pattern in RE_PATTERNS)
+    return any(p.match(module_type) for p in TYPE_PATTERNS)
 
 def diff_data(db_rows, json_list, missing_log_file):
     """Core diff logic with composite key and comprehensive statistics."""
-    # Index JSON data by composite key: name + path + variant
     json_map = {}
     for item in json_list:
-        name = item.get('name')
-        path = item.get('path', '')
-        variant = item.get('variant', '')
+        name, path, variant = item.get('name'), item.get('path', ''), item.get('variant', '')
         if name:
             key = f"{name}:{path}:{variant}"
             json_map[key] = item
 
     total_db_count = len(db_rows)
-    processed_count = 0
-    diff_count = 0
-    missing_in_json = 0
-    skipped_by_type = 0
+    processed_count = diff_count = missing_in_json = skipped_by_type = 0
     missing_keys = []
-
-    print("-" * 60)
-    print(f"Comparison Config: Key=name:package:variant")
-    print(f"Initial DB Records: {total_db_count}")
-    print("-" * 60)
 
     for db_row in db_rows:
         module_name = db_row.get('name')
-        module_package = db_row.get('package', '')
-        module_variant = db_row.get('variant', '')
         module_type = db_row.get('module_type')
-
-        if not module_name:
-            continue
-
+        if not module_name: continue
         if should_skip_type(module_type):
             skipped_by_type += 1
             continue
 
         processed_count += 1
-        lookup_key = f"{module_name}:{module_package}:{module_variant}"
+        lookup_key = f"{module_name}:{db_row.get('package', '')}:{db_row.get('variant', '')}"
         json_item = json_map.get(lookup_key)
 
         if not json_item:
@@ -169,28 +175,20 @@ def diff_data(db_rows, json_list, missing_log_file):
 
         row_diffs = []
         for db_key, db_val in db_row.items():
-            if db_key in EXCLUDED_COLUMNS:
-                continue
+            if db_key in EXCLUDED_COLUMNS: continue
 
-            # Multi-mapping Logic: Fetch all mapped JSON keys and merge them
             json_keys = COLUMN_MAPPING.get(db_key, [db_key])
             combined_json_val = []
-
             for jk in json_keys:
                 val = json_item.get(jk)
                 if val:
-                    if isinstance(val, list):
-                        combined_json_val.extend(val)
-                    else:
-                        combined_json_val.append(val)
+                    if isinstance(val, list): combined_json_val.extend(val)
+                    else: combined_json_val.append(val)
 
             display_json_key = " + ".join(json_keys)
-
-            # Determine if we should compare as a list or a scalar
             is_json_list = len(json_keys) > 1 or (
                 len(json_keys) == 1 and isinstance(json_item.get(json_keys[0]), list)
             )
-
             compare_json = combined_json_val if is_json_list else (
                 combined_json_val[0] if combined_json_val else ""
             )
@@ -200,18 +198,14 @@ def diff_data(db_rows, json_list, missing_log_file):
                                  f"DB='{db_val}', JSON={compare_json}")
 
         if row_diffs:
-            # Highlight [Mismatch] in RED for terminal visibility
             print(f"{RED}[Mismatch]{RESET} Key: {lookup_key} (Type: {module_type})")
-            for d in row_diffs:
-                print(d)
+            for d in row_diffs: print(d)
             diff_count += 1
 
-    # Log modules that exist in DB but are missing in JSON to a separate file
     with open(missing_log_file, "w") as f:
         f.write(f"Modules in DB but missing (Total: {missing_in_json})\n")
         f.write("-" * 60 + "\n")
-        for key in missing_keys:
-            f.write(key + "\n")
+        for key in missing_keys: f.write(key + "\n")
 
     print("-" * 60)
     print("Final Statistics:")
@@ -225,41 +219,31 @@ def diff_data(db_rows, json_list, missing_log_file):
 
 def main():
     product = os.environ.get("TARGET_PRODUCT", "generic")
-    report_file = f"diff_report_{product}.txt"
-    missing_file = f"missing_in_json_{product}.txt"
-
+    report_file, missing_file = f"diff_report_{product}.txt", f"missing_in_json_{product}.txt"
     sys.stdout = Logger(report_file)
 
     db_path = f"out/soong/compliance-metadata/{product}/compliance-metadata.db"
     zip_path = f"out/soong/soong_api/{product}/soong_api.zip"
 
     if not os.path.exists(db_path) or not os.path.exists(zip_path):
-        print(f"[-] Error: Data files missing for {product}.")
+        print(f"[-] Error: Data files missing.")
         return
 
-    # Load modules from the compliance SQLite database
-    print(f"[+] Loading DB: {db_path}")
     conn = sqlite3.connect(db_path)
     conn.row_factory = sqlite3.Row
     db_data = [dict(r) for r in conn.execute("SELECT * FROM modules").fetchall()]
     conn.close()
 
-    # Load and combine all JSON metadata from the Soong API ZIP
-    print(f"[+] Loading ZIP: {zip_path}")
     json_data = []
     with zipfile.ZipFile(zip_path, 'r') as z:
         for f_name in [n for n in z.namelist() if n.endswith('.json')]:
             with z.open(f_name) as f:
                 d = json.load(f)
-                if isinstance(d, list):
-                    json_data.extend(d)
-                else:
-                    json_data.append(d)
+                if isinstance(d, list): json_data.extend(d)
+                else: json_data.append(d)
 
     diff_data(db_data, json_data, missing_file)
-    print(f"\n[+] Diff complete.")
-    print(f"[+] Report: {report_file}")
-    print(f"[+] Missing Modules Log: {missing_file}")
+    print(f"\n[+] Diff complete.\n[+] Report: {report_file}\n[+] Missing Log: {missing_file}")
 
 if __name__ == "__main__":
     main()
