@@ -277,7 +277,7 @@ mod tests {
     #[test]
     fn test_dump_parsed_flags_custom_format() {
         macro_rules! assert_dump_parsed_flags_custom_format_contains {
-            ($format:expr, $expected:expr) => {
+            ($format:expr_2021, $expected:expr_2021) => {
                 let parsed_flags = parse_test_flags();
                 let bytes = dump_parsed_flags(
                     parsed_flags.parsed_flag.into_iter(),
@@ -299,7 +299,7 @@ mod tests {
     #[test]
     fn test_dump_custom_format() {
         macro_rules! assert_custom_format {
-            ($format:expr, $expected:expr) => {
+            ($format:expr_2021, $expected:expr_2021) => {
                 let flag = parse_enabled_ro_flag();
                 let mut bytes = vec![];
                 dump_custom_format(&flag, $format, &mut bytes);
@@ -334,7 +334,7 @@ mod tests {
     #[test]
     fn test_create_filter_predicate() {
         macro_rules! assert_create_filter_predicate {
-            ($filter:expr, $expected:expr) => {
+            ($filter:expr_2021, $expected:expr_2021) => {
                 let parsed_flags = parse_test_flags();
                 let predicate = create_filter_predicate($filter).unwrap();
                 let mut filtered_flags: Vec<String> = parsed_flags
