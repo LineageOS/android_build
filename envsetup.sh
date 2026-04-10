@@ -878,6 +878,16 @@ function fastboot() {
     run_tool_with_logging "FASTBOOT" $FASTBOOT "${@}"
 }
 
+function acloud() {
+    local ACLOUD=$(command which acloud)
+    if [ -z "$ACLOUD" ]; then
+        echo "Command acloud not found; try lunch (and building) first?"
+        return 1
+    fi
+    # Support tool event logging for acloud command.
+    run_tool_with_logging "ACLOUD" $ACLOUD "${@}"
+}
+
 function flashall()
 {
     local T=$(gettop)
