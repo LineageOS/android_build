@@ -692,6 +692,10 @@ class SignApk {
             // Align .so contents to memory page boundary to enable memory-mapped
             // execution.
             return 16384;
+        } else if (entryName.equals("apex_payload.img")) {
+            // Apex payload image needs to be aligned to 16k to enable file-backed mounting on 16k
+            // kernel.
+            return 16384;
         } else {
             return defaultAlignment;
         }
