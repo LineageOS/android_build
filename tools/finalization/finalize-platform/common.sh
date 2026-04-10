@@ -35,7 +35,7 @@ function error() {
 }
 
 # Calculate the top of the android source tree
-TOP="${ANDROID_BUILD_TOP:-$(dirname "${BASH_SOURCE[0]}")/../../../../..}"
+TOP="${ANDROID_BUILD_TOP:-$(readlink -f $(dirname "${BASH_SOURCE[0]}")/../../../../..)}"
 export ANDROID_BUILD_TOP="$TOP"
 
 # The build server sets DIST_DIR, use a sane default for local builds
