@@ -1034,16 +1034,17 @@ def ProcessTargetFileEntries(input_tf_zip: zipfile.ZipFile, output_tf_dir: str, 
           ("No key found for vendor_trusty_vm or com.google.android.virt.apex "
            "or com.android.virt.apex for Trusty VM: {}".format(filename))
 
-      if vendor_trusty_vm_key == 'PRESIGNED':
-        # TODO(b/491364851): Ensure Trusty VM is signed with microdroid vbmeta key
-        print("Skip re-signing %s: virt APEX is PRESIGNED" % filename)
-      else:
-        with tempfile.NamedTemporaryFile() as image:
-          image.write(data)
-          image.flush()
-          ResignTrustyVM(image, vendor_trusty_vm_key, "SHA256_RSA4096",
-              misc_info)
-          WriteOutputFile(output_tf_dir, image.name, filename)
+      assert vendor_trusty_vm_key != 'PRESIGNED', (
+          "Cannot re-sign vendor Trusty VM ({}) when the key is PRESIGNED. "
+          "Please provide a key via --avb_vendor_trusty_vm_key to resolve this."
+        ).format(filename)
+
+      with tempfile.NamedTemporaryFile() as image:
+        image.write(data)
+        image.flush()
+        ResignTrustyVM(image, vendor_trusty_vm_key, "SHA256_RSA4096",
+            misc_info)
+        WriteOutputFile(output_tf_dir, image.name, filename)
     # A non-APK file; copy it verbatim.
     else:
       WriteOutputData(output_tf_dir, out_info, data)
