@@ -46,6 +46,10 @@ fn invoke_updatable_aflags() {
     if !output_str.is_empty() {
         println!("{output_str}");
     }
+
+    if !output.status.success() {
+        std::process::exit(output.status.code().unwrap_or(1));
+    }
 }
 
 fn main() -> Result<()> {
