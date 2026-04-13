@@ -445,6 +445,29 @@ def GetMicrodroidVbmetaKey(virt_apex_path, avbtool_path):
       return f.read()
 
 
+def GetTrustyVmPublicKey(trusty_vm_path, avbtool_path):
+  """Extracts the AVB public key from a Trusty VM ELF file.
+
+  Args:
+    trusty_vm_path: The path to the trusty_*.elf file.
+    avbtool_path: The path to the avbtool executable.
+
+  Returns:
+    The AVB public key (bytes).
+
+  Raises:
+    common.ExternalError: If the trusty_vm_signing_tool fails.
+  """
+  with tempfile.NamedTemporaryFile() as trusty_pubkey:
+    cmd = ["trusty_vm_signing_tool",
+           "--avbtool", avbtool_path,
+           "--elf-file", trusty_vm_path,
+           "--output-pubkey", trusty_pubkey.name]
+    common.RunAndCheckOutput(cmd)
+    trusty_pubkey.seek(0)
+    return trusty_pubkey.read()
+
+
 def GetApkFileInfo(filename, compressed_extension, skipped_prefixes):
   """Returns the APK info based on the given filename.
 
@@ -1035,8 +1058,9 @@ def ProcessTargetFileEntries(input_tf_zip: zipfile.ZipFile, output_tf_dir: str, 
             .format(virt_apex, filename))
 
         if payload_key == 'PRESIGNED':
-          # TODO(b/491364851): Ensure Trusty VM is signed with microdroid vbmeta key
-          print("Skip re-signing %s: virt APEX is PRESIGNED" % filename)
+          VerifyTrustyVmKeyAgainstMicrodroid(
+              input_tf_zip, virt_apex_path, filename, data,
+              misc_info['avb_avbtool'])
         else:
           with tempfile.NamedTemporaryFile() as image:
             image.write(data)
@@ -1137,6 +1161,54 @@ def ProcessTargetFiles(input_tf_zip: zipfile.ZipFile, output_tf_dir: str, misc_i
 
   # Write back misc_info with the latest values.
   ReplaceMiscInfoTxt(input_tf_zip, output_tf_dir, misc_info)
+
+def VerifyTrustyVmKeyAgainstMicrodroid(
+    input_tf_zip: zipfile.ZipFile,
+    virt_apex_path: str,
+    filename: str,
+    data: bytes,
+    avbtool_path: str
+) -> None:
+  """Verifies the Trusty VM ELF key matches the microdroid vbmeta key.
+
+  Args:
+    input_tf_zip: Open ZipFile object for the target files archive.
+    virt_apex_path: Path to the virt APEX within the zip.
+    filename: The name of the Trusty VM ELF file being verified.
+    data: The content of the Trusty VM ELF file.
+    avbtool_path: The path to the avbtool executable.
+
+  Raises:
+    AssertionError: If microdroid_pubkey or trusty_vm_pubkey cannot be extracted.
+    common.ExternalError: If the Trusty VM public key does not match the
+        key from the microdroid vbmeta image.
+    """
+
+  # Extract Microdroid Vbmeta Public Key
+  with tempfile.NamedTemporaryFile() as virt_apex_temp_file:
+    virt_apex_temp_file.write(input_tf_zip.read(virt_apex_path))
+    virt_apex_temp_file.flush()
+    microdroid_pubkey = GetMicrodroidVbmetaKey(virt_apex_temp_file.name, avbtool_path)
+
+  assert microdroid_pubkey is not None, \
+      "Failed to extract microdroid_pubkey from {}".format(filename)
+
+  # Extract Trusty VM Public Key
+  with tempfile.NamedTemporaryFile() as trusty_vm_temp_file:
+    trusty_vm_temp_file.write(data)
+    trusty_vm_temp_file.flush()
+    trusty_vm_pubkey = GetTrustyVmPublicKey(trusty_vm_temp_file.name, avbtool_path)
+
+  assert trusty_vm_pubkey is not None, \
+      "Failed to extract Trusty VM public key from {}".format(filename)
+
+  # Compare Keys
+  if microdroid_pubkey != trusty_vm_pubkey:
+    raise common.ExternalError(
+        "Trusty VM (%s) public key does not match "
+        "microdroid_vbmeta key from %s" % (filename, virt_apex_path)
+    )
+  print("Verified %s: Trusty VM key matches microdroid vbmeta key" % filename)
 
 def ResignTrustyVM(image, new_key, new_algorithm, misc_info, extra_args=None):
     avbtool = misc_info["avb_avbtool"]
