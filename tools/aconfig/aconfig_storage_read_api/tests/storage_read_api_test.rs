@@ -11,7 +11,7 @@ mod aconfig_storage_rust_test {
 
     fn create_test_storage_files(version: u32) -> String {
         let mut rng = rand::thread_rng();
-        let number: u32 = rng.gen();
+        let number: u32 = rng.r#gen();
         let storage_dir = String::from("/tmp/") + &number.to_string();
         if std::fs::metadata(&storage_dir).is_ok() {
             fs::remove_dir_all(&storage_dir).unwrap();

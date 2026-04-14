@@ -31,7 +31,7 @@ fn get_package_read_context_java(
 }
 
 /// Get package read context JNI
-#[no_mangle]
+#[unsafe(no_mangle)]
 #[allow(unused)]
 pub extern "system" fn Java_android_aconfig_storage_AconfigStorageReadAPI_getPackageReadContextImpl<
     'local,
@@ -88,7 +88,7 @@ fn get_flag_read_context_java(
 }
 
 /// Get flag read context JNI
-#[no_mangle]
+#[unsafe(no_mangle)]
 #[allow(unused)]
 pub extern "system" fn Java_android_aconfig_storage_AconfigStorageReadAPI_getFlagReadContextImpl<
     'local,
@@ -142,7 +142,7 @@ fn get_boolean_flag_value_java(
 }
 
 /// Get flag value JNI
-#[no_mangle]
+#[unsafe(no_mangle)]
 #[allow(unused)]
 pub extern "system" fn Java_android_aconfig_storage_AconfigStorageReadAPI_getBooleanFlagValue<
     'local,
@@ -162,7 +162,7 @@ pub extern "system" fn Java_android_aconfig_storage_AconfigStorageReadAPI_getBoo
 }
 
 /// Get flag value JNI
-#[no_mangle]
+#[unsafe(no_mangle)]
 #[allow(unused)]
 pub extern "system" fn Java_android_aconfig_storage_AconfigStorageReadAPI_hash<'local>(
     mut env: JNIEnv<'local>,

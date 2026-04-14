@@ -113,7 +113,7 @@ where
 }
 
 macro_rules! ensure_required_fields {
-    ($type:expr, $struct:expr, $($field:expr),+) => {
+    ($type:expr_2021, $struct:expr_2021, $($field:expr_2021),+) => {
         $(
         paste! {
             ensure!($struct.[<has_ $field>](), "bad {}: missing {}", $type, $field);
