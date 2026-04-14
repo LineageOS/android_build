@@ -668,6 +668,9 @@ ifneq (,$(RELEASE_AISEAL_FRAMEWORK))
         AppSearchAiSealConfig
 endif
 
+PRODUCT_PRODUCT_PROPERTIES +=  \
+    android.transparency.roots_url=https://android.googleapis.com/attestation/root
+
 $(call inherit-product, $(SRC_TARGET_DIR)/product/runtime_libart.mk)
 
 # Ensure all trunk-stable flags are available.
