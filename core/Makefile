@@ -8103,8 +8103,9 @@ $(PACKED_IMAGE_ARCHIVE_TARGET): $(PACK_IMAGE_TARGET) | $(GZIP)
 
 $(call dist-for-goals,dist_files,$(PACKED_IMAGE_ARCHIVE_TARGET))
 
-.PHONY: pack-image
+.PHONY: pack-image pack-image-archive
 pack-image: $(PACK_IMAGE_TARGET)
+pack-image-archive: $(PACKED_IMAGE_ARCHIVE_TARGET)
 
 endif # PACK_DESKTOP_FILESYSTEM_IMAGES
 
@@ -8141,8 +8142,9 @@ $(PACKED_RECOVERY_IMAGE_ARCHIVE_TARGET_ZIP): $(PACK_RECOVERY_IMAGE_TARGET) $(SOO
 
 $(call dist-for-goals,dist_files,$(PACKED_RECOVERY_IMAGE_ARCHIVE_TARGET_ZIP):recovery_util/recovery.zip)
 
-.PHONY: pack-recovery-image
+.PHONY: pack-recovery-image pack-recovery-image-archive
 pack-recovery-image: $(PACK_RECOVERY_IMAGE_TARGET)
+pack-recovery-image-archive: $(PACKED_RECOVERY_IMAGE_ARCHIVE_TARGET)
 
 RECOVERY_SWAP_KERNEL_TARGET := $(PRODUCT_OUT)/recovery-kernel-swap
 
