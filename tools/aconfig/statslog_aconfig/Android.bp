@@ -30,64 +30,6 @@ java_library {
 }
 
 genrule {
-    name: "statslog_aconfig_header.rs",
-    tools: ["stats-log-api-gen"],
-    cmd: "$(location stats-log-api-gen) --module aconfig --rustHeaderCrate statslog_aconfig_rust_header --rustHeader $(genDir)/statslog_aconfig_header.rs",
-    out: ["statslog_aconfig_header.rs"],
-}
-
-rust_library {
-    name: "libstatslog_aconfig_rust_header",
-    crate_name: "statslog_aconfig_rust_header",
-    srcs: [
-        "statslog_header_wrapper.rs",
-        ":statslog_aconfig_header.rs",
-    ],
-    rustlibs: [
-        "libstatspull_bindgen",
-        "libthiserror",
-    ],
-    flags: [
-        "-A clippy::needless-lifetimes",
-    ],
-    apex_available: [
-        "//apex_available:platform",
-        "//apex_available:anyapex",
-    ],
-    min_sdk_version: "29",
-}
-
-genrule {
-    name: "statslog_aconfig.rs",
-    tools: ["stats-log-api-gen"],
-    cmd: "$(location stats-log-api-gen) --module aconfig --rustHeaderCrate statslog_aconfig_rust_header --rust $(genDir)/statslog_aconfig.rs",
-    out: [
-        "statslog_aconfig.rs",
-    ],
-}
-
-rust_library {
-    name: "libstatslog_aconfig_rust",
-    crate_name: "statslog_aconfig_rust",
-    srcs: [
-        "statslog_wrapper.rs",
-        ":statslog_aconfig.rs",
-    ],
-    rustlibs: [
-        "libstatslog_aconfig_rust_header",
-        "libstatspull_bindgen",
-    ],
-    flags: [
-        "-A clippy::needless-lifetimes",
-    ],
-    apex_available: [
-        "//apex_available:platform",
-        "//apex_available:anyapex",
-    ],
-    min_sdk_version: "29",
-}
-
-genrule {
     name: "statslog-aconfig-java-gen-platform",
     tools: ["stats-log-api-gen"],
     cmd: "$(location stats-log-api-gen) --java $(out) --module aconfig " +
