@@ -220,6 +220,7 @@ PRODUCT_PACKAGES += \
     libvintf_jni \
     libvulkan \
     libwilhelm \
+    libwrapfd \
     llkd \
     llndk_libs \
     lmkd \
