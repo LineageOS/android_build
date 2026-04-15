@@ -62,15 +62,6 @@ ifdef TARGET_RECOVERY_UI_LIB
   $(call soong_config_set_string_list, recovery, target_recovery_ui_lib, $(TARGET_RECOVERY_UI_LIB))
 endif
 
-ifeq ($(TRUSTY_SYSTEM_VM), enabled_with_placeholder_trusted_hal)
-  $(call soong_config_set_bool, trusty_system_vm, placeholder_trusted_hal, true)
-endif
-
-ifeq ($(findstring enabled, $(TRUSTY_SYSTEM_VM)), enabled)
-  $(call soong_config_set_bool, trusty_system_vm, enabled, true)
-  $(call soong_config_set, trusty_system_vm, buildtype, $(TARGET_BUILD_VARIANT))
-endif
-
 # For Sanitizers
 $(call soong_config_set_bool,ANDROID,ASAN_ENABLED,$(if $(filter address,$(SANITIZE_TARGET)),true,false))
 $(call soong_config_set_bool,ANDROID,HWASAN_ENABLED,$(if $(filter hwaddress,$(SANITIZE_TARGET)),true,false))
