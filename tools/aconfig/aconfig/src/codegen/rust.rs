@@ -19,7 +19,8 @@ use serde::Serialize;
 use tinytemplate::TinyTemplate;
 
 use aconfig_protos::{
-    ParsedFlagExt, ProtoFlagPermission, ProtoFlagState, ProtoFlagStorageBackend, ProtoParsedFlag,
+    ParsedFlagExt, ProtoFlagPermission, ProtoFlagState, ProtoFlagStorageBackend, ProtoFlagType,
+    ProtoParsedFlag,
 };
 
 use std::collections::HashMap;
@@ -78,6 +79,36 @@ struct TemplateContext {
     pub package_fingerprint: u64,
 }
 
+// Encapsulates type-specific information required for rust code generation.
+// This allows the template to uniformly handle different flag types (e.g., boolean vs. integer)
+// by providing the specific Rust types, API functions, and struct field names needed for each type.
+// Note that the string values in this struct are not arbitrary. They are injected into the rust
+// templates and must correspond to identifiers (variable names, function names, etc.) that are
+// expected by the template logic.
+// When modifying an identifier in a rust template that is sourced from this struct, corresponding
+// string literal also needs to be updated.
+#[derive(Serialize)]
+struct FlagTypeInfo {
+    pub rust_type: &'static str,
+    pub get_value_fn: &'static str,
+    pub override_map: &'static str,
+    pub start_index_field: &'static str,
+}
+
+static BOOL_TYPE_INFO: FlagTypeInfo = FlagTypeInfo {
+    rust_type: "bool",
+    get_value_fn: "get_boolean_flag_value",
+    override_map: "bool_overrides",
+    start_index_field: "boolean_start_index",
+};
+
+static INT_TYPE_INFO: FlagTypeInfo = FlagTypeInfo {
+    rust_type: "i64",
+    get_value_fn: "get_int64_flag_value",
+    override_map: "i64_overrides",
+    start_index_field: "int_start_index",
+};
+
 #[derive(Serialize)]
 struct TemplateParsedFlag {
     pub readwrite: bool,
@@ -87,6 +118,7 @@ struct TemplateParsedFlag {
     pub flag_offset: u16,
     pub device_config_namespace: String,
     pub device_config_flag: String,
+    pub type_info: &'static FlagTypeInfo,
 }
 
 impl TemplateParsedFlag {
@@ -97,11 +129,22 @@ impl TemplateParsedFlag {
             "device config storage backend cannot be used in native codegen for flag {}",
             pf.fully_qualified_name()
         );
+        let type_info = match pf.type_() {
+            ProtoFlagType::FLAG_TYPE_BOOLEAN | ProtoFlagType::FLAG_TYPE_UNSPECIFIED => {
+                &BOOL_TYPE_INFO
+            }
+            ProtoFlagType::FLAG_TYPE_INTEGER => &INT_TYPE_INFO,
+        };
         Ok(Self {
             readwrite: pf.permission() == ProtoFlagPermission::READ_WRITE,
-            default_value: match pf.state() {
-                ProtoFlagState::ENABLED => "true".to_string(),
-                ProtoFlagState::DISABLED => "false".to_string(),
+            default_value: match pf.type_() {
+                ProtoFlagType::FLAG_TYPE_BOOLEAN | ProtoFlagType::FLAG_TYPE_UNSPECIFIED => {
+                    match pf.state() {
+                        ProtoFlagState::ENABLED => "true".to_string(),
+                        ProtoFlagState::DISABLED => "false".to_string(),
+                    }
+                }
+                ProtoFlagType::FLAG_TYPE_INTEGER => pf.value_int().to_string(),
             },
             name: pf.name().to_string(),
             container: pf.container().to_string(),
@@ -109,6 +152,7 @@ impl TemplateParsedFlag {
             device_config_namespace: pf.namespace().to_string(),
             device_config_flag: codegen::create_device_config_ident(package, pf.name())
                 .expect("values checked at flag parse time"),
+            type_info,
         })
     }
 }
