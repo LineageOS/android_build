@@ -39,11 +39,6 @@ pub mod auto_generated {
     pub fn aflags_list_mainline_beta() -> bool {
         aconfig_flags_rust::aflags_list_mainline_beta()
     }
-
-    /// Returns the value for the aconfig_telemetry_platform flag.
-    pub fn aconfig_telemetry_platform() -> bool {
-        aconfig_flags_rust::aconfig_telemetry_platform()
-    }
 }
 
 /// Module used when building with cargo
@@ -57,12 +52,6 @@ pub mod auto_generated {
 
     /// Returns the value for the aflags_list_mainline_beta flag.
     pub fn aflags_list_mainline_beta() -> bool {
-        // Used only to enable typechecking and testing with cargo
-        true
-    }
-
-    /// Returns the value for the aconfig_telemetry_platform flag.
-    pub fn aconfig_telemetry_platform() -> bool {
         // Used only to enable typechecking and testing with cargo
         true
     }
