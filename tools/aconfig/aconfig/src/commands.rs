@@ -73,7 +73,7 @@ pub struct OutputFile {
 
 pub const DEFAULT_FLAG_STATE: ProtoFlagState = ProtoFlagState::DISABLED;
 pub const DEFAULT_FLAG_PERMISSION: ProtoFlagPermission = ProtoFlagPermission::READ_WRITE;
-pub const DEFAULT_FLAG_VALUE_INT: i64 = i64::MIN;
+pub const DEFAULT_FLAG_VALUE_INT: i64 = i64::MAX;
 
 pub const PLATFORM_CONTAINERS: [&str; 4] = ["system", "system_ext", "product", "vendor"];
 
