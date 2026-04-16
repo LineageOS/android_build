@@ -83,9 +83,9 @@ PROJECTS+=(prebuilts/sdk)
 PROJECTS+=(tools/platform-compat)
 PROJECTS+=(vendor/google/release)
 PROJECTS+=(vendor/google_shared/build/release)
-PROJECTS+=($(cd $TOP && find prebuilts/module_sdk -mindepth 1 -maxdepth 1 -type d))
+PROJECTS+=($(cd $TOP && find -L prebuilts/module_sdk -mindepth 1 -maxdepth 1 -type d))
 
-for project in $(cd $BUNDLED_PATCHES && find * -type f | xargs dirname | sort -u); do
+for project in $(cd $BUNDLED_PATCHES && find -L * -type f | xargs dirname | sort -u); do
     if [[ ! " ${PROJECTS[*]} " =~ " ${project} " ]]; then
         error "$project has bundled patches but is not part of PROJECTS"
         exit 1
@@ -222,18 +222,18 @@ function apply_patches_from_patchdir() {
         return
     fi
 
-    if [[ $(find "$patch_dir" -type f | wc -l) -eq 0 ]]; then
+    if [[ $(find -L "$patch_dir" -type f | wc -l) -eq 0 ]]; then
         info "nothing to do: no patches found in $patch_dir"
         return
     fi
 
-    for absolute_project_path in $(find "$patch_dir" -type f | xargs dirname | sort -u); do
+    for absolute_project_path in $(find -L "$patch_dir" -type f | xargs dirname | sort -u); do
         relative_project_path="${absolute_project_path#$patch_dir/}"
         # Hack to remove stray patches/ folder. NOOP if there isn't one
         project="${relative_project_path#patches/}"
         apply_patches \
             "$project" \
-            $(find "$absolute_project_path" -name "*.patch" | sort)
+            $(find -L "$absolute_project_path" -name "*.patch" | sort)
     done
 }
 
@@ -257,7 +257,7 @@ function setup_build_server() {
     if [[ -d "${prebuilt_cached}" ]]; then
       pushd ${prebuilt_cached}
       echo "These are the files passed in from previous builds:"
-      find $(pwd) -type f
+      find -L $(pwd) -type f
       popd
     else
       echo "No prebuilt_cached directory found at: ${prebuilt_cached}"
