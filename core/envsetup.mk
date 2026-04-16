@@ -176,15 +176,21 @@ ifneq (,$(findstring x86_64,$(UNAME)))
   HOST_ARCH := x86_64
   HOST_2ND_ARCH := x86
   HOST_IS_64_BIT := true
-else
-ifneq (,$(findstring i686,$(UNAME))$(findstring x86,$(UNAME)))
+else ifneq (,$(findstring Linux aarch64,$(UNAME)))
+  HOST_ARCH := arm64
+  HOST_2ND_ARCH :=
+  HOST_IS_64_BIT := true
+else ifneq (,$(findstring i686,$(UNAME))$(findstring x86,$(UNAME)))
 $(error Building on a 32-bit x86 host is not supported: $(UNAME)!)
-endif
 endif
 
 ifeq ($(HOST_OS),darwin)
   # Mac no longer supports 32-bit executables
   HOST_2ND_ARCH :=
+endif
+
+ifeq ($(HOST_ARCH),)
+$(error Unable to determine HOST_ARCH from uname -sm: $(UNAME)!)
 endif
 
 HOST_2ND_ARCH_VAR_PREFIX := 2ND_
@@ -228,10 +234,6 @@ endif
 
 BUILD_ARCH := $(HOST_ARCH)
 BUILD_2ND_ARCH := $(HOST_2ND_ARCH)
-
-ifeq ($(HOST_ARCH),)
-$(error Unable to determine HOST_ARCH from uname -sm: $(UNAME)!)
-endif
 
 # the host build defaults to release, and it must be release or debug
 ifeq ($(HOST_BUILD_TYPE),)
