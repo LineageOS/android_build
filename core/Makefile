@@ -8173,6 +8173,43 @@ pack-recovery-image-archive: $(PACKED_RECOVERY_IMAGE_ARCHIVE_TARGET)
 
 RECOVERY_SWAP_KERNEL_TARGET := $(PRODUCT_OUT)/recovery-kernel-swap
 
+# -----------------------------------------------------------------
+# Desktop pack insecure recovery image hook.
+ifdef BOARD_AVB_DEBUG_KEY_PATH
+PACK_INSECURE_VENDOR_BOOT_TARGET := $(PRODUCT_OUT)/vendor_boot-insecure.img
+$(PACK_INSECURE_VENDOR_BOOT_TARGET): $(INSTALLED_VENDOR_BOOTIMAGE_TARGET) $(UNPACK_BOOTIMG) $(MKBOOTIMG) $(AVBTOOL)
+	$(hide) rm -rf $(dir $@)vendor_boot_insecure_unpack
+	$(hide) mkdir -p $(dir $@)vendor_boot_insecure_unpack
+	$(hide) $(UNPACK_BOOTIMG) --boot_img $< --out $(dir $@)vendor_boot_insecure_unpack --format=mkbootimg -0 > $(dir $@)vendor_boot_insecure_unpack/mkbootimg_args
+	$(hide) sed -i -z '/^--vendor_cmdline$$/ { n; s/^/androidboot.insecure=1 / }' $(dir $@)vendor_boot_insecure_unpack/mkbootimg_args
+	$(hide) xargs -0 $(MKBOOTIMG) --vendor_boot $@ < $(dir $@)vendor_boot_insecure_unpack/mkbootimg_args
+	$(hide) $(AVBTOOL) add_hash_footer --image $@ --partition_name vendor_boot --partition_size $(BOARD_VENDOR_BOOTIMAGE_PARTITION_SIZE)
+
+PACK_INSECURE_VBMETA_TARGET := $(PRODUCT_OUT)/vbmeta-insecure.img
+$(PACK_INSECURE_VBMETA_TARGET): $(INSTALLED_VBMETAIMAGE_TARGET) $(PACK_INSECURE_VENDOR_BOOT_TARGET) $(AVBTOOL) $(BOARD_AVB_DEBUG_KEY_PATH)
+	$(hide) $(AVBTOOL) update_partition_descriptor --image $< \
+		--partition_image $(PACK_INSECURE_VENDOR_BOOT_TARGET) \
+		--output $@ \
+		--key $(BOARD_AVB_DEBUG_KEY_PATH) \
+		--algorithm $(BOARD_AVB_ALGORITHM)
+
+PACK_INSECURE_RECOVERY_IMAGE_TARGET := $(PRODUCT_OUT)/android-desktop_insecure_recovery_image.bin
+$(PACK_INSECURE_RECOVERY_IMAGE_TARGET): $(PACK_RECOVERY_IMAGE_TARGET) $(PACK_INSECURE_VENDOR_BOOT_TARGET) $(PACK_INSECURE_VBMETA_TARGET) $(UPDATE_PARTITION_SCRIPT) $(SGDISK)
+	$(hide) cp $< $@
+	$(hide) SGDISK=$(SGDISK) $(UPDATE_PARTITION_SCRIPT) vendor_boot_a $@ $(PACK_INSECURE_VENDOR_BOOT_TARGET)
+	$(hide) SGDISK=$(SGDISK) $(UPDATE_PARTITION_SCRIPT) vbmeta_a $@ $(PACK_INSECURE_VBMETA_TARGET)
+
+PACKED_INSECURE_RECOVERY_IMAGE_ARCHIVE_TARGET := $(PACK_INSECURE_RECOVERY_IMAGE_TARGET).zst
+
+$(PACKED_INSECURE_RECOVERY_IMAGE_ARCHIVE_TARGET): $(PACK_INSECURE_RECOVERY_IMAGE_TARGET) $(ZSTD)
+	$(ZSTD) -T0 -fk $(PACK_INSECURE_RECOVERY_IMAGE_TARGET)
+
+$(call dist-for-goals,dist_files,$(PACKED_INSECURE_RECOVERY_IMAGE_ARCHIVE_TARGET))
+
+.PHONY: pack-insecure-recovery-image
+pack-insecure-recovery-image: $(PACK_INSECURE_RECOVERY_IMAGE_TARGET)
+endif # BOARD_AVB_DEBUG_KEY_PATH
+
 
 endif # BOARD_USES_DESKTOP_RECOVERY_IMAGE
 
