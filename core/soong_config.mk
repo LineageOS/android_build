@@ -347,6 +347,7 @@ $(call add_json_bool, CheckVendorSeappViolations, $(filter true,$(CHECK_VENDOR_S
 $(call add_json_bool, BuildIgnoreApexContributionContents, $(PRODUCT_BUILD_IGNORE_APEX_CONTRIBUTION_CONTENTS))
 
 $(call add_json_bool, BuildFromSourceStub, $(findstring true,$(PRODUCT_BUILD_FROM_SOURCE_STUB) $(BUILD_FROM_SOURCE_STUB)))
+$(call add_json_bool, DroidstubsFromSourceStub, $(if $(filter false,$(DROIDSTUBS_FROM_SOURCE_STUB)),,$(findstring true,$(PRODUCT_DROIDSTUBS_FROM_SOURCE_STUB) $(DROIDSTUBS_FROM_SOURCE_STUB))))
 
 $(call add_json_bool, HiddenapiExportableStubs, $(filter true,$(PRODUCT_HIDDEN_API_EXPORTABLE_STUBS)))
 
