@@ -17,17 +17,6 @@
      Documentation at frameworks/base/data/etc/preinstalled-packages-platform.xml
 -->
 <config>
-    <!--  Default package installer (GooglePackageInstaller) -->
-    <install-in-user-type package="com.google.android.packageinstaller">
-        <!-- Needed for desktop mode -->
-        <install-in user-type="SYSTEM" />
-        <install-in user-type="FULL" />
-        <!-- Need to install for all profiles so users can install/uninstall apps there -->
-        <install-in user-type="android.os.usertype.profile.MANAGED" />
-        <install-in user-type="android.os.usertype.profile.PRIVATE" />
-        <install-in user-type="android.os.usertype.profile.CLONE" />
-    </install-in-user-type>
-
     <!-- NFC (Tag) -->
     <install-in-user-type package="com.android.apps.tag">
         <install-in user-type="FULL" />
