@@ -188,6 +188,7 @@ mod tests {
                     }],
                     None,
                     extended_permissions_options,
+                    /*allow_int= */ true,
                 )
                 .unwrap();
                 aconfig_protos::parsed_flags::try_from_binary_proto(&bytes).unwrap()

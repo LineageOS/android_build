@@ -137,6 +137,7 @@ fn main() -> Result<()> {
                 open_zero_or_more_files(&values)?,       // values
                 config_input,
                 extended_permissions_options,
+                cfg!(enable_int_flag),
             )
             .context("failed to create cache")?;
             write_output_to_file_or_stdout(&cache_out_path, &output)?;
