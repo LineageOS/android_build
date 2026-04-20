@@ -25,6 +25,8 @@ placeholders replaced by attributes of the flag. The placeholders are
   {description}
   {bug}
   {state}
+  {type}
+  {value}
   {state:bool}
   {permission}
   {trace}
@@ -48,7 +50,7 @@ Examples:
   --filter=fully_qualified_name:com.foo.flag_name --format='{trace}'
 
   # Print a somewhat human readable description of each flag.
-  --format='The flag {name} in package {package} is {state} and has permission {permission}.'
+  --format='The flag {name} in package {package} is {type} with value {value} and has permission {permission}.'
 "#;
 
 const HELP_DUMP_FILTER: &str = r#"
@@ -65,6 +67,8 @@ Valid queries are:
   namespace:<string>
   bug:<string>
   state:ENABLED|DISABLED
+  type:FLAG_TYPE_BOOLEAN|FLAG_TYPE_INTEGER|FLAG_TYPE_UNSPECIFIED
+  value:<string> (ENABLED|DISABLED for boolean type, and actual value for other types)
   permission:READ_ONLY|READ_WRITE
   is_fixed_read_only:true|false
   is_exported:true|false
@@ -261,7 +265,7 @@ fn build_cli() -> Command {
                         .long("format")
                         .value_parser(|s: &str| DumpFormat::try_from(s))
                         .default_value(
-                            "{fully_qualified_name} [{container}]: {permission} + {state}",
+                            "{fully_qualified_name} [{container}]: {permission} + {state} + {type} + {value}",
                         )
                         .long_help(HELP_DUMP_FORMAT.trim()),
                 )
@@ -600,7 +604,7 @@ mod tests {
              --cache cache2.pb \
              --format textproto \
              --filter package:com.foo \
-             --filter state:ENABLED+name:bar \
+             --filter state:ENABLED+type:FLAG_TYPE_BOOLEAN+value:ENABLED+name:bar \
              --dedup \
              --out /tmp/dump.txt";
 
@@ -615,7 +619,7 @@ mod tests {
             assert_eq!(format, DumpFormat::Textproto);
             assert_eq!(filters.len(), 2);
             assert_eq!(filters[0], "package:com.foo");
-            assert_eq!(filters[1], "state:ENABLED+name:bar");
+            assert_eq!(filters[1], "state:ENABLED+type:FLAG_TYPE_BOOLEAN+value:ENABLED+name:bar");
             assert!(dedup);
             assert_eq!(out_path, "/tmp/dump.txt");
         }
