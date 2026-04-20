@@ -23,7 +23,7 @@ use tinytemplate::TinyTemplate;
 use crate::codegen::{self, get_flag_offset_in_storage_file, CodegenMode};
 use crate::commands::OutputFile;
 use aconfig_protos::{
-    ProtoFlagPermission, ProtoFlagState, ProtoFlagStorageBackend, ProtoParsedFlag,
+    ProtoFlagPermission, ProtoFlagState, ProtoFlagStorageBackend, ProtoFlagType, ProtoParsedFlag,
 };
 use convert_finalized_flags::{ApiLevel, FinalizedFlag, FinalizedFlagMap};
 use std::collections::HashMap;
@@ -206,6 +206,40 @@ struct Context {
     pub is_read_only_optimized: bool,
 }
 
+// Encapsulates type-specific information required for java code generation.
+// This allows the template to uniformly handle different flag types (e.g., boolean vs. integer)
+// by providing the specific Java types, API functions, and struct field names needed for each type.
+// Note that the string values in this struct are not arbitrary. They are injected into the java
+// templates and must correspond to identifiers (java type names, function names, etc.) that are
+// expected by the template logic.
+// {@code get_value_method} is defined in android.os.flagging.AconfigPackage.
+// {@code device_config_get_method} is defined in android.provider.DeviceConfig.
+// When modifying the method name, corresponding string literal also needs to be updated.
+#[derive(Serialize, Clone, Debug, PartialEq, Eq)]
+pub struct JavaFlagTypeInfo {
+    pub type_name: &'static str,
+    pub boxed_type_name: &'static str,
+    pub get_value_method: &'static str,
+    pub device_config_get_method: &'static str,
+    pub is_boolean: bool,
+}
+
+pub static BOOL_TYPE_INFO: JavaFlagTypeInfo = JavaFlagTypeInfo {
+    type_name: "boolean",
+    boxed_type_name: "Boolean",
+    get_value_method: "getBooleanFlagValue",
+    device_config_get_method: "getBoolean",
+    is_boolean: true,
+};
+
+pub static INT_TYPE_INFO: JavaFlagTypeInfo = JavaFlagTypeInfo {
+    type_name: "long",
+    boxed_type_name: "Long",
+    get_value_method: "getInt64FlagValue",
+    device_config_get_method: "getLong",
+    is_boolean: false,
+};
+
 #[derive(Serialize, Debug)]
 struct NamespaceFlags {
     pub namespace: String,
@@ -215,7 +249,7 @@ struct NamespaceFlags {
 #[derive(Serialize, Clone, Debug)]
 struct FlagElement {
     pub container: String,
-    pub default_value: bool,
+    pub default_value: serde_json::Value,
     pub device_config_namespace: String,
     pub device_config_flag: String,
     pub flag_name: String,
@@ -227,6 +261,7 @@ struct FlagElement {
     pub finalized_sdk_present: bool,
     pub finalized_sdk_check: String,
     pub finalized_sdk_annotation: String,
+    pub type_info: &'static JavaFlagTypeInfo,
 }
 
 fn create_flag_element(
@@ -251,9 +286,18 @@ fn create_flag_element(
     let finalized_sdk_check = finalized_sdk_value.conditional();
     let finalized_sdk_annotation = finalized_sdk_value.annotation();
 
+    let (type_info, default_value) = match pf.type_() {
+        ProtoFlagType::FLAG_TYPE_INTEGER => {
+            (&INT_TYPE_INFO, serde_json::Value::String(format!("{}L", pf.value_int())))
+        }
+        ProtoFlagType::FLAG_TYPE_BOOLEAN | ProtoFlagType::FLAG_TYPE_UNSPECIFIED => {
+            (&BOOL_TYPE_INFO, serde_json::Value::Bool(pf.state() == ProtoFlagState::ENABLED))
+        }
+    };
+
     Ok(FlagElement {
         container: pf.container().to_string(),
-        default_value: pf.state() == ProtoFlagState::ENABLED,
+        default_value,
         device_config_namespace: pf.namespace().to_string(),
         device_config_flag,
         flag_name: pf.name().to_string(),
@@ -265,6 +309,7 @@ fn create_flag_element(
         finalized_sdk_present,
         finalized_sdk_check,
         finalized_sdk_annotation,
+        type_info,
     })
 }
 
@@ -817,6 +862,8 @@ mod tests {
 
         compare_with_goldens("test_generate_java_code_force_read_only_optimized", generated_files);
     }
+
+    // TODO(b/481848731): Add test to verify that java code can be generated for int flags correctly.
 
     #[test]
     fn test_format_java_method_name() {

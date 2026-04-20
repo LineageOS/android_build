@@ -14,7 +14,9 @@ import java.util.Map;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.function.BiFunction;
 import java.util.function.BiPredicate;
+import java.util.function.Function;
 import java.util.function.Predicate;
 {{ -if library_exported }}
 import android.os.Build;
@@ -30,10 +32,19 @@ import android.os.Build;
 public class CustomFeatureFlags implements FeatureFlags \{
 
     private BiPredicate<String, Predicate<FeatureFlags>> mGetValueImpl;
+    private BiFunction<String, Function<FeatureFlags, ?>, ?> mGetGenericValueImpl;
 
     public CustomFeatureFlags(BiPredicate<String, Predicate<FeatureFlags>> getValueImpl) \{
         mGetValueImpl = getValueImpl;
     }
+
+    public CustomFeatureFlags(
+        BiPredicate<String, Predicate<FeatureFlags>> getValueImpl,
+        BiFunction<String, Function<FeatureFlags, ?>, ?> getGenericValueImpl) \{
+        mGetValueImpl = getValueImpl;
+        mGetGenericValueImpl = getGenericValueImpl;
+    }
+
 {{ for item in overridable_flag_elements }}
     @Override
 {{ -if not library_exported }}
@@ -41,9 +52,14 @@ public class CustomFeatureFlags implements FeatureFlags \{
     @UnsupportedAppUsage
 {{ -endif }}
 {{ -endif }}
-    public boolean {item.method_name}() \{
+    public {item.type_info.type_name} {item.method_name}() \{
+{{ -if item.type_info.is_boolean }}
         return getValue(Flags.FLAG_{item.flag_name_constant_suffix},
             FeatureFlags::{item.method_name});
+{{ -else }}
+        return getGenericValue(Flags.FLAG_{item.flag_name_constant_suffix},
+            FeatureFlags::{item.method_name});
+{{ -endif }}
     }
 {{ endfor }}
 
@@ -64,6 +80,14 @@ public class CustomFeatureFlags implements FeatureFlags \{
 
     protected boolean getValue(String flagName, Predicate<FeatureFlags> getter) \{
         return mGetValueImpl.test(flagName, getter);
+    }
+
+    @SuppressWarnings("unchecked")
+    protected <T> T getGenericValue(String flagName, Function<FeatureFlags, T> getter) \{
+        if (mGetGenericValueImpl != null) \{
+            return (T) ((BiFunction<String, Function<FeatureFlags, T>, T>) (BiFunction) mGetGenericValueImpl).apply(flagName, getter);
+        }
+        throw new UnsupportedOperationException("Non-boolean flag evaluation is not configured.");
     }
 
     public List<String> getFlagNames() \{
@@ -91,7 +115,10 @@ public class CustomFeatureFlags implements FeatureFlags \{
         Map.ofEntries(
             {{ -for item in flag_elements }}
             {{ -if item.finalized_sdk_present }}
+            {{ -if item.type_info.is_boolean }}
             Map.entry(Flags.FLAG_{item.flag_name_constant_suffix}, {item.finalized_sdk_check|unescaped} ? true : false),
+            {{ -endif }} {#- end is_boolean #}
+            {#- TODO(b/481848731): Handle finalization for non-boolean exported flags #}
             {{ -endif }}
             {{ -endfor }}
             Map.entry("", false){# The empty entry to avoid empty entries #}

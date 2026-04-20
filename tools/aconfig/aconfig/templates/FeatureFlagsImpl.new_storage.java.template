@@ -18,7 +18,7 @@ import android.util.Log;
     private static volatile boolean isCached = false;
 {{ for flag in flag_elements }}
 {{ -if flag.is_read_write }}
-    private static boolean {flag.method_name} = {flag.default_value};
+    private static {flag.type_info.type_name} {flag.method_name} = {flag.default_value};
 {{ -endif }} {#- end of is_read_write#}
 {{ -endfor }} {#- else flag_elements #}
 
@@ -32,7 +32,7 @@ import android.util.Log;
         {{ -for namespace_with_flags in namespace_flags }}
         {{ -for flag in namespace_with_flags.flags }}
         {{ -if flag.is_read_write }}
-            {flag.method_name} = reader.getBooleanFlagValue({flag.flag_offset});
+            {flag.method_name} = reader.{flag.type_info.get_value_method}({flag.flag_offset});
         {{ -endif }} {#- is_read_write#}
         {{ -endfor }} {#- else namespace_with_flags.flags #}
         {{ -endfor }}  {#- else namespace_flags #}
@@ -52,7 +52,7 @@ import android.util.Log;
 {{ -if support_uau_annotation }}
     @UnsupportedAppUsage
 {{ -endif }}
-    public boolean {flag.method_name}() \{
+    public {flag.type_info.type_name} {flag.method_name}() \{
 {{ -if flag.is_read_write }}
         if (!isCached) \{
             init();

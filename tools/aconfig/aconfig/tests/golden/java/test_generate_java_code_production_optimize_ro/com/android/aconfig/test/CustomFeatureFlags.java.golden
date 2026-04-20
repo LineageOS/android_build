@@ -5,16 +5,27 @@ import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.function.BiFunction;
 import java.util.function.BiPredicate;
+import java.util.function.Function;
 import java.util.function.Predicate;
 /** @hide */
 public class CustomFeatureFlags implements FeatureFlags {
 
     private BiPredicate<String, Predicate<FeatureFlags>> mGetValueImpl;
+    private BiFunction<String, Function<FeatureFlags, ?>, ?> mGetGenericValueImpl;
 
     public CustomFeatureFlags(BiPredicate<String, Predicate<FeatureFlags>> getValueImpl) {
         mGetValueImpl = getValueImpl;
     }
+
+    public CustomFeatureFlags(
+        BiPredicate<String, Predicate<FeatureFlags>> getValueImpl,
+        BiFunction<String, Function<FeatureFlags, ?>, ?> getGenericValueImpl) {
+        mGetValueImpl = getValueImpl;
+        mGetGenericValueImpl = getGenericValueImpl;
+    }
+
 
     @Override
     public boolean disabledRo() {
@@ -85,6 +96,14 @@ public class CustomFeatureFlags implements FeatureFlags {
 
     protected boolean getValue(String flagName, Predicate<FeatureFlags> getter) {
         return mGetValueImpl.test(flagName, getter);
+    }
+
+    @SuppressWarnings("unchecked")
+    protected <T> T getGenericValue(String flagName, Function<FeatureFlags, T> getter) {
+        if (mGetGenericValueImpl != null) {
+            return (T) ((BiFunction<String, Function<FeatureFlags, T>, T>) (BiFunction) mGetGenericValueImpl).apply(flagName, getter);
+        }
+        throw new UnsupportedOperationException("Non-boolean flag evaluation is not configured.");
     }
 
     public List<String> getFlagNames() {

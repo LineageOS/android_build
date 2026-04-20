@@ -17,7 +17,7 @@ import android.util.Log;
     private static final String TAG = "FeatureFlagsImplExport";
     private static volatile boolean isCached = false;
 {{ for flag in flag_elements }}
-    private static boolean {flag.method_name} = false;
+    private static {flag.type_info.type_name} {flag.method_name} = {flag.default_value};
 {{ -endfor }} {#- end flag_elements #}
     private void init() \{
         try \{
@@ -25,9 +25,12 @@ import android.util.Log;
             {{ -for namespace_with_flags in namespace_flags }}
             {{ -for flag in namespace_with_flags.flags }}
             {{ -if flag.finalized_sdk_present }}
-            {flag.method_name} = {flag.finalized_sdk_check|unescaped} ? true : reader.getBooleanFlagValue("{flag.flag_name}", {flag.default_value});
+            {{ -if flag.type_info.is_boolean }}
+            {flag.method_name} = {flag.finalized_sdk_check|unescaped} ? true : reader.{flag.type_info.get_value_method}("{flag.flag_name}", {flag.default_value});
+            {{ -endif }} {#- end is_boolean #}
+            {#- TODO(b/481848731): Handle finalization for non-boolean exported flags #}
             {{ - else }} {#- else finalized_sdk_present #}
-            {flag.method_name} = reader.getBooleanFlagValue("{flag.flag_name}", {flag.default_value});
+            {flag.method_name} = reader.{flag.type_info.get_value_method}("{flag.flag_name}", {flag.default_value});
             {{ -endif}}  {#- end finalized_sdk_present#}
             {{ -endfor }} {#- end namespace_with_flags.flags #}
             {{ -endfor }} {#- end namespace_flags #}
@@ -43,7 +46,7 @@ import android.util.Log;
     }
 {{ for flag in overridable_flag_elements }}
     @Override
-    public boolean {flag.method_name}() \{
+    public {flag.type_info.type_name} {flag.method_name}() \{
         if (!isCached) \{
             init();
         }
