@@ -41,3 +41,10 @@ flag {
     purpose: PURPOSE_BUGFIX
   }
 }
+
+flag {
+  name: "aconfig_telemetry_platform"
+  namespace: "core_experiments_team_internal"
+  description: "Collect some stability and performance metrics in platform flagging code."
+  bug: "487681040"
+}
