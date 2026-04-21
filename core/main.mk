@@ -1876,11 +1876,18 @@ _SOONG_API_ZIP := $(SOONG_OUT_DIR)/soong_api/$(TARGET_PRODUCT)/soong_api.zip
 
 # To populate the JSON 'static_libs' field, we merge two variables:
 # STATIC_LIBS (used by native modules) and LOCAL_STATIC_LIBRARIES (used by Java modules).
+#
+# Note on 'path': For a specific lunch target, a module should only have one defining path.
+# However, Make's inclusion mechanism sometimes aggregates paths from outer and inner Android.mk
+# files into ALL_MODULES.$(1).PATH (e.g., when an outer Makefile simply includes subdirs).
+# Since the Protobuf schema strictly requires 'path' to be a scalar string, we cannot export an array.
+# By using `lastword` on the sorted paths, we reliably extract the deepest and most specific
+# directory, which is typically where the module's actual LOCAL_PATH is defined.
 define add-make-module-to-json
   $(call add_json_map_anon) \
     $(call add_json_str, name, $(1)) \
     $(call add_json_str, type, $(sort $(ALL_MODULES.$(1).MAKE_MODULE_TYPE))) \
-    $(call add_json_list, path, $(sort $(ALL_MODULES.$(1).PATH))) \
+    $(call add_json_str, path, $(lastword $(sort $(ALL_MODULES.$(1).PATH)))) \
     $(if $(strip $(ALL_MODULES.$(1).INSTALLED)), \
       $(call add_json_list, install_files, $(sort $(ALL_MODULES.$(1).INSTALLED)))) \
     $(call add_json_bool, is_make_module, true) \
