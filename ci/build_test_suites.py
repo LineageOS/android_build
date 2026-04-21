@@ -339,6 +339,7 @@ def main(argv):
   dist_dir = os.environ.get('DIST_DIR')
   if dist_dir:
     log_file = pathlib.Path(dist_dir) / LOG_PATH
+    log_file.parent.mkdir(parents=True, exist_ok=True)
     logging.basicConfig(
         level=logging.DEBUG,
         format='%(asctime)s %(levelname)s %(message)s',
