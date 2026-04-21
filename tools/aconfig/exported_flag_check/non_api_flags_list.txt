@@ -145,6 +145,7 @@ android.service.autofill.fill_dialog_improvements_impl
 android.service.chooser.fix_resolver_memory_leak
 android.service.notification.redact_sensitive_notifications_big_text_style
 android.service.notification.redact_sensitive_notifications_from_untrusted_listeners
+android.service.personalcontext.ace_api_hint_insight_wrappers
 android.view.accessibility.a11y_is_visited_api
 android.view.accessibility.motion_event_observing
 android.view.contentcapture.flags.flush_after_each_frame
