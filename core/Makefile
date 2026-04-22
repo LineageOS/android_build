@@ -3150,9 +3150,6 @@ CUSTOM_RECOVERY_MEDIA_RC := $(call intermediates-dir-for,ETC,recovery_media_init
 INTERNAL_VENDOR_RAMDISK_RECOVERY_MEDIA_TARGET := $(call intermediates-dir-for,PACKAGING,vendor_boot_recovery_media)/vendor_ramdisk.cpio$(RAMDISK_EXT)
 INSTALLED_VENDOR_BOOT_RECOVERY_MEDIA_TARGET := $(PRODUCT_OUT)/vendor_boot_recovery_media.img
 
-# Find the original recovery fragment to use as a base
-INTERNAL_VENDOR_RAMDISK_RECOVERY_BASE := $(filter %recovery.cpio$(RAMDISK_EXT),$(INTERNAL_VENDOR_RAMDISK_FRAGMENT_TARGETS))
-
 MEDIA_INSTALLER_DEPS := \
     $(TARGET_OUT_VENDOR_EXECUTABLES)/cgpt \
     $(TARGET_OUT_VENDOR_EXECUTABLES)/partition-common.sh \
@@ -3160,15 +3157,16 @@ MEDIA_INSTALLER_DEPS := \
     $(TARGET_OUT_VENDOR_EXECUTABLES)/partition-common-cgpt.sh \
 
 $(INTERNAL_VENDOR_RAMDISK_RECOVERY_MEDIA_TARGET): PRIVATE_STAGING_DIR := $(call intermediates-dir-for,PACKAGING,vendor_boot_recovery_media_ramdisk)
-$(INTERNAL_VENDOR_RAMDISK_RECOVERY_MEDIA_TARGET): $(MKBOOTFS) $(CUSTOM_RECOVERY_MEDIA_BINARY) $(CUSTOM_RECOVERY_MEDIA_RC) $(INTERNAL_VENDOR_RAMDISK_RECOVERY_BASE) $(INTERNAL_VENDOR_RAMDISK_TARGET) $(INTERNAL_VENDOR_RAMDISK_FRAGMENT_TARGETS) $(MEDIA_INSTALLER_DEPS) | $(COMPRESSION_COMMAND_DEPS)
+$(INTERNAL_VENDOR_RAMDISK_RECOVERY_MEDIA_TARGET): $(MKBOOTFS) $(CUSTOM_RECOVERY_MEDIA_BINARY) $(CUSTOM_RECOVERY_MEDIA_RC) $(INTERNAL_VENDOR_RAMDISK_TARGET) $(INTERNAL_VENDOR_RAMDISK_FRAGMENT_TARGETS) $(MEDIA_INSTALLER_DEPS) | $(COMPRESSION_COMMAND_DEPS)
 	@echo "Target vendor ramdisk fragment (all merged for media): $@"
 	$(hide) rm -rf $(PRIVATE_STAGING_DIR) && mkdir -p $(PRIVATE_STAGING_DIR)
 	$(hide) if [ -n "$(INTERNAL_VENDOR_RAMDISK_TARGET)" ]; then \
 	    $(LZ4) -d -c $(INTERNAL_VENDOR_RAMDISK_TARGET) | (cd $(PRIVATE_STAGING_DIR) && cpio -i -u); \
 	fi
-	$(hide) if [ -n "$(INTERNAL_VENDOR_RAMDISK_RECOVERY_BASE)" ]; then \
-	    $(LZ4) -d -c $(INTERNAL_VENDOR_RAMDISK_RECOVERY_BASE) | (cd $(PRIVATE_STAGING_DIR) && cpio -i -u); \
-	fi
+	$(hide) $(foreach fragment,$(INTERNAL_VENDOR_RAMDISK_FRAGMENT_TARGETS), \
+	    $(LZ4) -d -c $(fragment) | (cd $(PRIVATE_STAGING_DIR) && cpio -i -u); \
+	)
+
 	# Purge large unnecessary files from the merged ramdisk to fit in 32MB
 	$(hide) rm -f $(PRIVATE_STAGING_DIR)/system/bin/adbd
 	$(hide) rm -f $(PRIVATE_STAGING_DIR)/system/bin/fastbootd
