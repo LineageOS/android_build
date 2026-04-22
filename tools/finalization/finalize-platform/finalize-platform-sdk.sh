@@ -30,9 +30,8 @@ for release_config in next trunk trunk_staging; do
 done
 
 # build the SDK
-set_prospective_sdk_version_full "$MAJOR.$MINOR"
+temp_set_prospective_sdk_version_full "$MAJOR.$MINOR" "$TOP/vendor/google_shared/build/release/flag_values/$TARGET_RELEASE"
 m sdk sdk_repo dist
-clear_prospective_sdk_version_full
 
 # populate prebuilts/sdk
 #
