@@ -114,6 +114,7 @@ android.os.battery_saver_supported_check_api
 android.os.network_time_uses_shared_memory
 android.os.profiling.persist_queue
 android.os.profiling.redaction_enabled
+android.permission.flags.allowlist_test_provider_enabled
 android.permission.flags.allow_host_permission_dialogs_on_virtual_devices
 android.permission.flags.device_aware_permissions_enabled
 android.permission.flags.device_policy_management_role_split_create_managed_profile_enabled
