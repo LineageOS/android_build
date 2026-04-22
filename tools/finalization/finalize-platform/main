@@ -137,9 +137,9 @@ case "$command" in
         source "$(dirname "$0")"/finalize-release-configs.sh
         generate_report
         ;;
-
-    re-finalize-platform-sdk-with-deps)
+    re-finalize-platform-sdk)
         source "$(dirname "$0")"/re-finalize-platform-sdk-with-deps.sh
+        generate_report
         ;;
 
     # special commands

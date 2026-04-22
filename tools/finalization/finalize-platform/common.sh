@@ -326,24 +326,84 @@ Flag: NONE platform SDK finalization
 EOF
 }
 
-# Temporarily set RELEASE_PLATFORM_PROSPECTIVE_SDK_VERSION_FULL. Caller is
-# expected to call clear_prospective_sdk_version_full before exiting.
-function set_prospective_sdk_version_full() {
-    local value="$1"
+# Global array to hold cleanup commands to run on exit
+declare -a ON_EXIT_CLEANUP
 
-    cat > $TOP/vendor/google_shared/build/release/flag_values/cp3a/RELEASE_PLATFORM_PROSPECTIVE_SDK_VERSION_FULL.textproto <<EOF
-name: "RELEASE_PLATFORM_PROSPECTIVE_SDK_VERSION_FULL"
+function add_on_exit_cleanup() {
+    ON_EXIT_CLEANUP+=("$1")
+}
+
+function execute_on_exit_cleanup() {
+    # Execute in reverse order of addition (LIFO)
+    for (( i=${#ON_EXIT_CLEANUP[@]}-1; i>=0; i-- )); do
+        eval "${ON_EXIT_CLEANUP[i]}"
+    done
+}
+
+# Set the trap once for the script
+trap execute_on_exit_cleanup EXIT
+
+# Helper to set a flag value in a textproto file temporarily.
+# Flag is automatically reverted when the script finishes.
+#
+# $1: path to directory in which to store the flag file
+# $2: flag name
+# $3: value to assign to the flag
+function temp_set_flag_value() {
+    local flag_dir="$1"
+    local flag_name="$2"
+    local value="$3"
+
+    local flag_file="$flag_dir/$flag_name.textproto"
+    local backup_file
+
+    mkdir -p "$flag_dir"
+
+    if [[ -f "$flag_file" ]]; then
+        backup_file=$(mktemp) || { error "Failed to create temp file"; exit 1; }
+        cp "$flag_file" "$backup_file"
+        add_on_exit_cleanup "cp $backup_file $flag_file; rm -f $backup_file"
+    else
+        add_on_exit_cleanup "rm -f $flag_file"
+    fi
+
+    cat > "$flag_file" <<EOF
+name: "$flag_name"
 value: {
   string_value: "$value"
 }
 EOF
-    trap "rm -f $TOP/vendor/google_shared/build/release/flag_values/cp3a/RELEASE_PLATFORM_PROSPECTIVE_SDK_VERSION_FULL.textproto" EXIT
 }
 
-# Unset RELEASE_PLATFORM_PROSPECTIVE_SDK_VERSION_FULL
-function clear_prospective_sdk_version_full() {
-    # (build-flag doesn't allow unsetting flag values, so remove it explicitly. FIXME: hard-codes cp3a as next)
-    rm -f $TOP/vendor/google_shared/build/release/flag_values/cp3a/RELEASE_PLATFORM_PROSPECTIVE_SDK_VERSION_FULL.textproto
+# Temporarily set RELEASE_PLATFORM_PROSPECTIVE_SDK_VERSION_FULL.
+# Flag is automatically reverted when the script finishes.
+#
+# $1: value to assign to the flag
+# $2: path to directory in which to store the flag file
+function temp_set_prospective_sdk_version_full() {
+    local value="$1"
+    local flag_dir="$2"
+    temp_set_flag_value "$flag_dir" "RELEASE_PLATFORM_PROSPECTIVE_SDK_VERSION_FULL" "$value"
+}
+
+# Temporarily set RELEASE_PLATFORM_SDK_VERSION_FULL and RELEASE_PLATFORM_SDK_VERSION.
+# Flag is automatically reverted when the script finishes.
+#
+# $1: major part of the SDK version
+# $2: minor part of the SDK version
+function temp_set_sdk_version_full() {
+    local major="$1"
+    local minor="$2"
+
+    if [[ -z "$major" || -z "$minor" ]]; then
+        error "temp_set_sdk_version_full requires major and minor"
+        exit 1
+    fi
+
+    local flag_dir="$TOP/build/release/flag_values/$TARGET_RELEASE"
+
+    temp_set_flag_value "$flag_dir" "RELEASE_PLATFORM_SDK_VERSION_FULL" "$major.$minor"
+    temp_set_flag_value "$flag_dir" "RELEASE_PLATFORM_SDK_VERSION" "$major"
 }
 
 function generate_report() {
