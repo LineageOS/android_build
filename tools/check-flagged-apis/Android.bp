@@ -25,7 +25,7 @@ java_defaults {
     static_libs: [
         "libaconfig_java_proto_lite",
         "metalava-signature-reader",
-        "metalava-tools-common-m2-deps",
+        "prebuilts-metalava-clikt",
     ],
 }
 
