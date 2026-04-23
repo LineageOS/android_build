@@ -238,7 +238,7 @@ func getCCInputs(ctx context.Context, env Env, filePaths []string) ([]*pb.Analys
 	resp := new(apb.IdeAnalysis)
 	result, err := runCCanalyzer(ctx, env, "inputs", state)
 	if err != nil {
-		return nil, nil, fmt.Errorf("cc_analyzer failed:", err)
+		return nil, nil, fmt.Errorf("cc_analyzer failed: %s", err)
 	}
 	if err := proto.Unmarshal(result, resp); err != nil {
 		return nil, nil, fmt.Errorf("malformed response from cc_analyzer: %v", err)
