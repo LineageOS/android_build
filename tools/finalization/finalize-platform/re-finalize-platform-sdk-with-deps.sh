@@ -26,7 +26,7 @@ RE_FINALIZE_PREVIOUS_SDK_MAJOR=36
 RE_FINALIZE_PREVIOUS_SDK_MINOR=1
 
 temp_set_sdk_version_full "$RE_FINALIZE_PREVIOUS_SDK_MAJOR" "$RE_FINALIZE_PREVIOUS_SDK_MINOR"
-temp_set_prospective_sdk_version_full "$RE_FINALIZE_TARGET_SDK_MAJOR.$RE_FINALIZE_TARGET_SDK_MINOR" "$TOP/build/release/flag_values/$TARGET_RELEASE"
+temp_set_prospective_sdk_version_full "$RE_FINALIZE_TARGET_SDK_MAJOR.$RE_FINALIZE_TARGET_SDK_MINOR"
 
 # resources
 tmp=$(mktemp)
@@ -88,6 +88,8 @@ EOF
 done
 
 m sdk sdk_repo dist
+
+cleanup_temp_overrides
 
 m unpack-platform-sdk
 unpack-platform-sdk \

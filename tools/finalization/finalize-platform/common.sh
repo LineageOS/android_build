@@ -326,68 +326,71 @@ Flag: NONE platform SDK finalization
 EOF
 }
 
-# Global array to hold cleanup commands to run on exit
-declare -a ON_EXIT_CLEANUP
+# Global array to hold files modified by temp flag overrides
+declare -a TEMP_OVERRIDE_FILES
 
-function add_on_exit_cleanup() {
-    ON_EXIT_CLEANUP+=("$1")
+function add_temp_override_cleanup() {
+    TEMP_OVERRIDE_FILES+=("$1")
 }
 
-function execute_on_exit_cleanup() {
+function cleanup_temp_overrides() {
+    info "Cleaning up temporary flag overrides..."
     # Execute in reverse order of addition (LIFO)
-    for (( i=${#ON_EXIT_CLEANUP[@]}-1; i>=0; i-- )); do
-        eval "${ON_EXIT_CLEANUP[i]}"
+    for (( i=${#TEMP_OVERRIDE_FILES[@]}-1; i>=0; i-- )); do
+        local file="${TEMP_OVERRIDE_FILES[i]}"
+        if [[ -n "$file" ]]; then
+            info "Reverting changes to $file"
+            if git -C "$(dirname "$file")" ls-files --error-unmatch "$(basename "$file")" >/dev/null 2>&1; then
+                git -C "$(dirname "$file")" checkout -- "$(basename "$file")"
+            else
+                rm -f "$file"
+            fi
+        fi
     done
+    TEMP_OVERRIDE_FILES=()
 }
 
-# Set the trap once for the script
-trap execute_on_exit_cleanup EXIT
-
-# Helper to set a flag value in a textproto file temporarily.
-# Flag is automatically reverted when the script finishes.
+# Helper to set flag values in textproto files temporarily.
+# Must be manually cleaned up by calling cleanup_temp_overrides.
 #
-# $1: path to directory in which to store the flag file
-# $2: flag name
-# $3: value to assign to the flag
+# $1, ...: KEY=VALUE pairs of build flags and the value to assign them
 function temp_set_flag_value() {
-    local flag_dir="$1"
-    local flag_name="$2"
-    local value="$3"
+    local project=$(get_project_for_release "$TARGET_RELEASE")
 
-    local flag_file="$flag_dir/$flag_name.textproto"
-    local backup_file
+    info "Temporarily setting flags $@ for release $TARGET_RELEASE"
 
-    mkdir -p "$flag_dir"
+    # Run build-flag and capture output
+    local output
+    output=$(build-flag --quiet --release=$TARGET_RELEASE set --dir $project $@ 2>&1)
 
-    if [[ -f "$flag_file" ]]; then
-        backup_file=$(mktemp) || { error "Failed to create temp file"; exit 1; }
-        cp "$flag_file" "$backup_file"
-        add_on_exit_cleanup "cp $backup_file $flag_file; rm -f $backup_file"
+    # Parse output to find modified files
+    # Filter out empty lines, get last line, and strip ANSI codes
+    # Strip 'm' ANSI codes (text styling like bold) as observed in tool output.
+    local last_line
+    last_line=$(echo "$output" | grep -v "^$" | tail -n 1 | sed -E 's/\x1B\[[0-9;]*m//g')
+
+    if [[ "$last_line" == Added/Updated:* ]]; then
+        local paths="${last_line#Added/Updated: }"
+        for file in $paths; do
+            add_temp_override_cleanup "$file"
+        done
     else
-        add_on_exit_cleanup "rm -f $flag_file"
+        error "Failed to extract modified files from build-flag output"
+        exit 1
     fi
-
-    cat > "$flag_file" <<EOF
-name: "$flag_name"
-value: {
-  string_value: "$value"
-}
-EOF
 }
 
 # Temporarily set RELEASE_PLATFORM_PROSPECTIVE_SDK_VERSION_FULL.
-# Flag is automatically reverted when the script finishes.
+# Must be manually cleaned up by calling cleanup_temp_overrides.
 #
 # $1: value to assign to the flag
-# $2: path to directory in which to store the flag file
 function temp_set_prospective_sdk_version_full() {
     local value="$1"
-    local flag_dir="$2"
-    temp_set_flag_value "$flag_dir" "RELEASE_PLATFORM_PROSPECTIVE_SDK_VERSION_FULL" "$value"
+    temp_set_flag_value "RELEASE_PLATFORM_PROSPECTIVE_SDK_VERSION_FULL=$value"
 }
 
 # Temporarily set RELEASE_PLATFORM_SDK_VERSION_FULL and RELEASE_PLATFORM_SDK_VERSION.
-# Flag is automatically reverted when the script finishes.
+# Must be manually cleaned up by calling cleanup_temp_overrides.
 #
 # $1: major part of the SDK version
 # $2: minor part of the SDK version
@@ -400,10 +403,7 @@ function temp_set_sdk_version_full() {
         exit 1
     fi
 
-    local flag_dir="$TOP/build/release/flag_values/$TARGET_RELEASE"
-
-    temp_set_flag_value "$flag_dir" "RELEASE_PLATFORM_SDK_VERSION_FULL" "$major.$minor"
-    temp_set_flag_value "$flag_dir" "RELEASE_PLATFORM_SDK_VERSION" "$major"
+    temp_set_flag_value "RELEASE_PLATFORM_SDK_VERSION_FULL=$major.$minor" "RELEASE_PLATFORM_SDK_VERSION=$major"
 }
 
 function generate_report() {
