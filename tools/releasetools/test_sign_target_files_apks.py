@@ -18,13 +18,14 @@ import base64
 import io
 import os.path
 import zipfile
+from unittest.mock import patch
 
 import common
 import test_utils
 from sign_target_files_apks import (
-    CheckApkAndApexKeysAvailable, EditTags, GetApkFileInfo, ParseAvbInfo,
-    ReadApexKeysInfo, ReplaceCerts, RewriteAvbProps, RewriteProps,
-    WriteOtacerts)
+    BuildVendorPartitions, CheckApkAndApexKeysAvailable, EditTags,
+    GetApkFileInfo, ReadApexKeysInfo, ReplaceCerts,
+    RewriteAvbProps, RewriteProps, WriteOtacerts)
 
 
 class SignTargetFilesApksTest(test_utils.ReleaseToolsTestCase):
@@ -514,7 +515,7 @@ name="apex.apexd_test_different_app.apex" public_key="system/apex/apexd/apexd_te
             'build/make/target/product/security/testkey', None),
         }, keys_info)
 
-  def test_ReadApexKeysInfo_presignedKeys(self):
+  def test_ReadApexKeysInfo_presignedKeys_duplicate(self):
     apex_keys = self.APEX_KEYS_TXT + (
         'name="apex.apexd_test_different_app2.apex" '
         'private_key="PRESIGNED" '
@@ -537,3 +538,28 @@ name="apex.apexd_test_different_app.apex" public_key="system/apex/apexd/apexd_te
             'build/make/target/product/security/testkey', None),
         }, keys_info)
 
+  @patch('common.RunAndCheckOutput')
+  def test_BuildVendorPartitions(self, mock_run):
+    common.OPTIONS.vendor_partitions = {"vendor"}
+    common.OPTIONS.vendor_otatools = "some_path"
+    common.OPTIONS.rebuild_recovery = False
+    common.OPTIONS.key_map = {}
+
+    # Test with a directory (should succeed)
+    tf_dir = common.MakeTempDir()
+    os.makedirs(os.path.join(tf_dir, "META"))
+    os.makedirs(os.path.join(tf_dir, "VENDOR"))
+    with open(os.path.join(tf_dir, "META/misc_info.txt"), "w") as f:
+      f.write("some_key=some_value\n")
+
+    # We need to mock WriteOutputFile as well to avoid more FileNotFoundError
+    with patch('sign_target_files_apks.WriteOutputFile'):
+      BuildVendorPartitions(tf_dir)
+    self.assertTrue(mock_run.called)
+
+    # Test with a file (should fail)
+    dummy_zip = common.MakeTempFile(suffix=".zip")
+    with open(dummy_zip, "w") as f:
+      f.write("dummy")
+    with self.assertRaises(FileNotFoundError):
+      BuildVendorPartitions(dummy_zip)
