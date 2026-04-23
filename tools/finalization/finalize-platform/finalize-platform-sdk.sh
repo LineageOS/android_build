@@ -26,7 +26,7 @@ apply_patches \
 
 # set SDK extension versions (or $SDK_EXT_VERSION won't appear in api-versions.xml)
 for release_config in next trunk trunk_staging; do
-    set_build_flags $release_config RELEASE_PLATFORM_SDK_EXTENSION_VERSION=$SDK_EXT_VERSION
+    set_build_flag_and_commit $release_config RELEASE_PLATFORM_SDK_EXTENSION_VERSION=$SDK_EXT_VERSION
 done
 
 # build the SDK

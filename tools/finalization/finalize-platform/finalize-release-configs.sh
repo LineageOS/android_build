@@ -72,13 +72,13 @@ Flag: NONE platform SDK finalization
 EOF
 
 # Set codename to REL and other build flags
-set_build_flags next \
+set_build_flag_and_commit next \
     RELEASE_PLATFORM_SDK_VERSION_FULL=$MAJOR.$MINOR \
     RELEASE_PLATFORM_VERSION_ALL_CODENAMES=REL \
     RELEASE_PLATFORM_VERSION_CODENAME=REL \
     RELEASE_PLATFORM_VERSION_ALL_PREVIEW_CODENAMES=REL \
     RELEASE_PLATFORM_PREVIEW_SDK_INT=0
 for release_config in trunk trunk_staging; do
-    set_build_flags $release_config \
+    set_build_flag_and_commit $release_config \
         RELEASE_PLATFORM_SDK_VERSION_FULL=$MAJOR.$MINOR
 done
