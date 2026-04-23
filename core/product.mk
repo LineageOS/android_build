@@ -511,6 +511,8 @@ _product_single_value_vars +=  PRODUCT_SOONG_INCREMENTAL_ANALYSIS
 # To provide a symlink target for $(TARGET_ROOT_OUT)/bugreports instead of using the default location defined in system/core/rootdir/create_root_structure.mk
 _product_single_value_vars += PRODUCT_BUGREPORTS_SYMLINK_TARGET
 
+_product_list_vars += PRODUCT_ADDITIONAL_UPDATE_PACKAGE_FILES
+
 .KATI_READONLY := _product_single_value_vars _product_list_vars
 _product_var_list :=$= $(_product_single_value_vars) $(_product_list_vars)
 

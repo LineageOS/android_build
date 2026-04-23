@@ -83,6 +83,21 @@ include $(BUILD_SYSTEM)/packaging/flags.mk
 
 
 # -----------------------------------------------------------------
+# Define rules to copy PRODUCT_ADDITIONAL_UPDATE_PACKAGE_FILES defined by the product.
+# PRODUCT_ADDITIONAL_UPDATE_PACKAGE_FILES contains a list of source files to be copied
+# to the build output directory (PRODUCT_OUT).
+INSTALLED_UPDATE_PACKAGE_FILES :=
+$(foreach file,$(PRODUCT_ADDITIONAL_UPDATE_PACKAGE_FILES), \
+  $(eval _src := $(file)) \
+  $(eval _dest := $(PRODUCT_OUT)/$(notdir $(file))) \
+  $(eval INSTALLED_UPDATE_PACKAGE_FILES += $(_dest)) \
+  $(eval $(call copy-one-file,$(_src),$(_dest))))
+
+ALL_DEFAULT_INSTALLED_MODULES += $(INSTALLED_UPDATE_PACKAGE_FILES)
+
+$(call declare-container-license-deps,$(INSTALLED_UPDATE_PACKAGE_FILES),$(PRODUCT_ADDITIONAL_UPDATE_PACKAGE_FILES),$(PRODUCT_OUT)/:/)
+
+# -----------------------------------------------------------------
 # Define rules to copy PRODUCT_COPY_FILES defined by the product.
 # PRODUCT_COPY_FILES contains words like <source file>:<dest file>[:<owner>].
 # <dest file> is relative to $(PRODUCT_OUT), so it should look like,
@@ -6909,6 +6924,7 @@ endif
 	@# Extra contents of the OTA package
 	$(hide) mkdir -p $(zip_root)/OTA
 	$(hide) cp $(INSTALLED_ANDROID_INFO_TXT_TARGET) $(zip_root)/OTA/
+	$(hide) $(foreach file,$(INSTALLED_UPDATE_PACKAGE_FILES),cp $(file) $(zip_root)/;)
 ifdef BUILDING_RAMDISK_IMAGE
 ifeq (true,$(BOARD_IMG_USE_RAMDISK))
 	@# Contents of the ramdisk image
@@ -7731,6 +7747,7 @@ $(INTERNAL_UPDATE_PACKAGE_TARGET): $(BUILT_TARGET_FILES_PACKAGE) $(IMG_FROM_TARG
 	PATH=$(INTERNAL_USERIMAGES_BINARY_PATHS):$(dir $(ZIP2ZIP)):$$PATH \
 	    $(IMG_FROM_TARGET_FILES) \
 	        --additional IMAGES/VerifiedBootParams.textproto:VerifiedBootParams.textproto \
+	        $(foreach file,$(PRODUCT_ADDITIONAL_UPDATE_PACKAGE_FILES),--additional $(notdir $(file)):$(notdir $(file))) \
 			$(foreach partition,$(BOARD_CUSTOMIMAGES_PARTITION_LIST), \
 					$(if $(BOARD_$(call to-upper,$(partition))_IMAGE_NO_FLASHALL), \
 						--exclude IMAGES/$(partition).img \
