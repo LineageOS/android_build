@@ -279,53 +279,6 @@ function setup_build_server() {
     done
 }
 
-# Function to get the project directory based on the release config.
-#
-# $1: the release config
-# @return {int} 0 on success, 1 on error.
-function get_project_for_release() {
-    local release_config="$1"
-    local project=""
-
-    case "$release_config" in
-        "next" | "trunk")
-            project="vendor/google_shared/build/release"
-            ;;
-        "trunk_staging")
-            project="build/release"
-            ;;
-        "sdk_finalization")
-            project="vendor/google/release"
-            ;;
-        *)
-            echo "Error: Unexpected release config '$release_config'" >&2
-            exit 1
-            ;;
-    esac
-    echo "$project"
-    return 0
-}
-
-# Set build flags for the given release config.
-#
-# $1: the release config
-# $2, ...: KEY=VALUE pairs of build flags and the value to assign them
-function set_build_flags() {
-    local release_config="$1"
-    shift
-
-    local project=$(get_project_for_release "$release_config")
-
-    build-flag --quiet --release=$release_config set --dir $project $@
-    git_commit $project <<EOF
-$release_config: update SDK related build flag(s)
-
-Bug: $BUG
-Test: N/A
-Flag: NONE platform SDK finalization
-EOF
-}
-
 # Global array to hold files modified by temp flag overrides
 declare -a TEMP_OVERRIDE_FILES
 
@@ -350,34 +303,74 @@ function cleanup_temp_overrides() {
     TEMP_OVERRIDE_FILES=()
 }
 
+# Helper to execute build-flag set and return modified files.
+#
+# $1: the release config
+# $2, ...: KEY=VALUE pairs of build flags and the value to assign them
+function set_build_flag() {
+    local release_config="$1"
+    shift
+
+    info "Setting flags $@ for release $release_config" >&2
+
+    # Run build-flag and capture output
+    local output
+    output=$(build-flag --quiet --release=$release_config set $@ 2>&1)
+
+    # Parse output to find modified files
+    # Strip 'm' ANSI codes (text styling like bold) as observed in tool output.
+    local last_line
+    last_line=$(echo "$output" | grep -v "^$" | tail -n 1 | sed -E 's/\x1B\[[0-9;]*m//g')
+
+    local modified_files=""
+    if [[ "$last_line" == Added/Updated:* ]]; then
+        modified_files="${last_line#Added/Updated: }"
+    else
+        error "Failed to extract modified files from build-flag output"
+        exit 1
+    fi
+
+    echo "$modified_files"
+}
+
+# Set build flags for the given release config and commit changes.
+#
+# $1: the release config
+# $2, ...: KEY=VALUE pairs of build flags and the value to assign them
+function set_build_flag_and_commit() {
+    local release_config="$1"
+    local modified_files=$(set_build_flag "$@")
+
+    # Find projects for files and commit using git command to find root
+    local modified_projects=()
+    for file in $modified_files; do
+        local abs_root=$(git -C "$(dirname "$file")" rev-parse --show-toplevel)
+        local rel_root="${abs_root#$TOP/}"
+        modified_projects+=("$rel_root")
+    done
+
+    local unique_projects=($(echo "${modified_projects[@]}" | tr ' ' '\n' | sort -u))
+
+    for p in "${unique_projects[@]}"; do
+        git_commit "$p" <<EOF
+$release_config: update SDK related build flag(s)
+
+Bug: $BUG
+Test: N/A
+Flag: NONE platform SDK finalization
+EOF
+    done
+}
+
 # Helper to set flag values in textproto files temporarily.
 # Must be manually cleaned up by calling cleanup_temp_overrides.
 #
 # $1, ...: KEY=VALUE pairs of build flags and the value to assign them
 function temp_set_flag_value() {
-    local project=$(get_project_for_release "$TARGET_RELEASE")
-
-    info "Temporarily setting flags $@ for release $TARGET_RELEASE"
-
-    # Run build-flag and capture output
-    local output
-    output=$(build-flag --quiet --release=$TARGET_RELEASE set --dir $project $@ 2>&1)
-
-    # Parse output to find modified files
-    # Filter out empty lines, get last line, and strip ANSI codes
-    # Strip 'm' ANSI codes (text styling like bold) as observed in tool output.
-    local last_line
-    last_line=$(echo "$output" | grep -v "^$" | tail -n 1 | sed -E 's/\x1B\[[0-9;]*m//g')
-
-    if [[ "$last_line" == Added/Updated:* ]]; then
-        local paths="${last_line#Added/Updated: }"
-        for file in $paths; do
-            add_temp_override_cleanup "$file"
-        done
-    else
-        error "Failed to extract modified files from build-flag output"
-        exit 1
-    fi
+    local modified_files=$(set_build_flag "$TARGET_RELEASE" "$@")
+    for file in $modified_files; do
+        add_temp_override_cleanup "$file"
+    done
 }
 
 # Temporarily set RELEASE_PLATFORM_PROSPECTIVE_SDK_VERSION_FULL.
