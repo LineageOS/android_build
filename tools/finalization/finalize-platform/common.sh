@@ -397,29 +397,45 @@ function temp_set_sdk_version_full() {
     temp_set_flag_value "RELEASE_PLATFORM_SDK_VERSION_FULL=$major.$minor" "RELEASE_PLATFORM_SDK_VERSION=$major"
 }
 
+# Generate a report of finalized flags and API changes.
 function generate_report() {
     report="$DIST_DIR/logs/finalization-report.txt"
     rm -f "$report"
     mkdir -p "$DIST_DIR/logs"
 
     pushd "$TOP/prebuilts/sdk"
-    old="$(git show goog/main:latest)"
+
+    local tmp_dir
+    tmp_dir=$(mktemp -d)
+
+    # Extract files from goog/main:latest
+    local previous_latest
+    previous_latest=$(git show goog/main:latest)
+
+    local previous_finalized_flags="$tmp_dir/finalized-flags.txt"
+    git show "goog/main:$previous_latest/finalized-flags.txt" > "$previous_finalized_flags"
 
     echo "### flag(s) added ###" >> "$report"
-    diff $old/finalized-flags.txt latest/finalized-flags.txt | grep -e '^> ' | cut -c3- >> "$report"
+    diff "$previous_finalized_flags" latest/finalized-flags.txt | grep -e '^> ' | cut -c3- >> "$report"
     echo >> "$report"
 
     echo "### flag(s) removed ###" >> "$report"
-    diff $old/finalized-flags.txt latest/finalized-flags.txt | grep -e '^< ' | cut -c3- >> "$report"
+    diff "$previous_finalized_flags" latest/finalized-flags.txt | grep -e '^< ' | cut -c3- >> "$report"
     echo >> "$report"
 
     for surface in public system system-server module-lib; do
         echo "### $surface/data/api-versions.xml diff ###" >> "$report"
+
+        local previous_api_versions="$tmp_dir/${surface}_api-versions.xml"
+        git show "goog/main:$previous_latest/$surface/data/api-versions.xml" > "$previous_api_versions"
+
         # diff returns non-zero if a diff was found, which clashes with set -e,
         # use "diff ... || true" to discard the non-zero return value
-        diff $old/$surface/data/api-versions.xml latest/$surface/data/api-versions.xml >> "$report" || true
+        diff "$previous_api_versions" "latest/$surface/data/api-versions.xml" >> "$report" || true
         echo >> "$report"
     done
 
+    # Clean up temp directory
+    rm -rf "$tmp_dir"
     popd
 }
