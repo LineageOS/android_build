@@ -295,6 +295,12 @@ fn create_flag_element(
         }
     };
 
+    ensure!(
+        !finalized_sdk_present || type_info.is_boolean,
+        "flag {} has both non-boolean type and finalized SDK, which currently is not supported.",
+        pf.name()
+    );
+
     Ok(FlagElement {
         container: pf.container().to_string(),
         default_value,
@@ -864,6 +870,52 @@ mod tests {
     }
 
     // TODO(b/481848731): Add test to verify that java code can be generated for int flags correctly.
+
+    #[test]
+    fn test_finalized_non_boolean_flag_fails() {
+        let mut parsed_flags = aconfig_protos::ProtoParsedFlags::new();
+        let mut flag = aconfig_protos::ProtoParsedFlag::new();
+        flag.set_package("com.android.aconfig.test".to_string());
+        flag.set_name("int_flag".to_string());
+        flag.set_namespace("aconfig_test".to_string());
+        flag.set_description("This is an int flag".to_string());
+        flag.set_state(aconfig_protos::ProtoFlagState::DISABLED);
+        flag.set_permission(aconfig_protos::ProtoFlagPermission::READ_WRITE);
+        flag.set_type(aconfig_protos::ProtoFlagType::FLAG_TYPE_INTEGER);
+        flag.set_value_int(42);
+        flag.set_container("system".to_string());
+        parsed_flags.parsed_flag.push(flag);
+
+        let flag_ids =
+            assign_flag_ids("com.android.aconfig.test", parsed_flags.parsed_flag.iter()).unwrap();
+
+        let mut finalized_flags = FinalizedFlagMap::new();
+        finalized_flags.insert_if_new(
+            ApiLevel::from_sdk_int(36),
+            FinalizedFlag {
+                flag_name: "int_flag".to_string(),
+                package_name: "com.android.aconfig.test".to_string(),
+            },
+        );
+
+        let config = JavaCodegenConfig {
+            codegen_mode: CodegenMode::Production,
+            flag_ids,
+            package_fingerprint: 5801144784618221668,
+            finalized_flags,
+            ..Default::default()
+        };
+        let error = generate_java_code(
+            "com.android.aconfig.test",
+            parsed_flags.parsed_flag.into_iter(),
+            config,
+        )
+        .unwrap_err();
+        assert_eq!(
+            error.to_string(),
+            "flag int_flag has both non-boolean type and finalized SDK, which currently is not supported."
+        );
+    }
 
     #[test]
     fn test_format_java_method_name() {
