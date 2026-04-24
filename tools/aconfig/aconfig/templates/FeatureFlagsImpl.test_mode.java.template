@@ -7,7 +7,7 @@ public final class FeatureFlagsImpl implements FeatureFlags \{
 {{ -if not library_exported }}
     @com.android.aconfig.annotations.AconfigFlagAccessor
 {{ -endif }}
-    public boolean {flag.method_name}() \{
+    public {flag.type_info.type_name} {flag.method_name}() \{
         throw new UnsupportedOperationException(
             "Method is not implemented.");
     }

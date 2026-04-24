@@ -18,10 +18,12 @@ import android.compat.annotation.UnsupportedAppUsage;
 public interface FeatureFlags \{
 {{ for item in overridable_flag_elements }}
 {{ -if not item.is_read_write }}
+{{ -if item.type_info.is_boolean }}
 {{ -if item.default_value }}
     @com.android.aconfig.annotations.AssumeTrueForR8
 {{ -else }}
     @com.android.aconfig.annotations.AssumeFalseForR8
+{{ -endif- }}
 {{ -endif- }}
 {{ -endif }}
 {{ -if not library_exported }}
@@ -30,6 +32,6 @@ public interface FeatureFlags \{
     @UnsupportedAppUsage
 {{  endif }}
 {{ -endif }}
-    boolean {item.method_name}();
+    {item.type_info.type_name} {item.method_name}();
 {{ endfor }}
 }

@@ -9,10 +9,10 @@ import android.provider.DeviceConfig;
 {{ -if not library_exported }}
     @com.android.aconfig.annotations.AconfigFlagAccessor
 {{ -endif }}{#- end of not library_exported #}
-    public boolean {flag.method_name}() \{
+    public {flag.type_info.type_name} {flag.method_name}() \{
 {{ -if flag.is_read_write }}
         try \{
-            return DeviceConfig.getBoolean(
+            return DeviceConfig.{flag.type_info.device_config_get_method}(
                 "{flag.device_config_namespace}",
                 Flags.FLAG_{flag.flag_name_constant_suffix},
                 {flag.default_value});

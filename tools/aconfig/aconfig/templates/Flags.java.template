@@ -24,10 +24,12 @@ public final class Flags \{
 {{ -endfor }}
 {{ for item in flag_elements}}
 {{ -if not item.is_read_write }}
+{{ -if item.type_info.is_boolean }}
 {{ -if item.default_value }}
     @com.android.aconfig.annotations.AssumeTrueForR8
 {{ -else }}
     @com.android.aconfig.annotations.AssumeFalseForR8
+{{ -endif }}
 {{ -endif }}
 {{ -endif }}
 {{ -if not library_exported }}
@@ -36,12 +38,15 @@ public final class Flags \{
     @UnsupportedAppUsage
 {{ -endif }}
 {{ -endif }}
-    public static boolean {item.method_name}() \{
+    public static {item.type_info.type_name} {item.method_name}() \{
         {{ -if library_exported }}
         {{ -if item.finalized_sdk_present }}
+        {{ -if item.type_info.is_boolean }}
         if ({item.finalized_sdk_check|unescaped}) \{
           return true;
         }
+        {{ -endif }} {#- end is_boolean #}
+        {#- TODO(b/481848731): Handle finalization for non-boolean exported flags #}
         {{ -endif}}  {#- end finalized_sdk_present#}
         {{ -endif}}  {#- end library_exported#}
         {{ -if item.is_read_write }}
