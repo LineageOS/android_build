@@ -614,6 +614,12 @@ fn extract_flag_names(flags: ProtoParsedFlags) -> Result<Vec<String>> {
 
 // Check if a flag should be managed by aconfigd
 pub fn should_include_flag(pf: &ProtoParsedFlag) -> bool {
+    // Integer flags should always be managed by aconfigd so that their values
+    // can be listed in aflags.
+    if pf.type_() == ProtoFlagType::FLAG_TYPE_INTEGER {
+        return true;
+    }
+
     let is_platform_container = PLATFORM_CONTAINERS.iter().any(|&c| c == pf.container());
     let is_disabled_ro = pf.state == Some(ProtoFlagState::DISABLED.into())
         && pf.permission == Some(ProtoFlagPermission::READ_ONLY.into());
@@ -625,6 +631,27 @@ pub fn should_include_flag(pf: &ProtoParsedFlag) -> bool {
 mod tests {
     use super::*;
     use aconfig_protos::ProtoFlagPurpose;
+
+    #[test]
+    fn test_should_include_flag() {
+        let mut flag = ProtoParsedFlag::new();
+        flag.set_container("system".to_string());
+        flag.set_type(ProtoFlagType::FLAG_TYPE_BOOLEAN);
+        flag.set_state(ProtoFlagState::DISABLED);
+        flag.set_permission(ProtoFlagPermission::READ_ONLY);
+        assert!(!should_include_flag(&flag));
+
+        flag.set_type(ProtoFlagType::FLAG_TYPE_INTEGER);
+        assert!(should_include_flag(&flag));
+
+        flag.set_type(ProtoFlagType::FLAG_TYPE_BOOLEAN);
+        flag.set_state(ProtoFlagState::ENABLED);
+        assert!(should_include_flag(&flag));
+
+        flag.set_container("other".to_string());
+        flag.set_state(ProtoFlagState::DISABLED);
+        assert!(should_include_flag(&flag));
+    }
 
     #[test]
     fn test_offset_fingerprint() {
