@@ -513,6 +513,9 @@ _product_single_value_vars += PRODUCT_BUGREPORTS_SYMLINK_TARGET
 
 _product_list_vars += PRODUCT_ADDITIONAL_UPDATE_PACKAGE_FILES
 
+# Configures the version of the microdroid kernel used on the device.
+_product_single_value_vars += PRODUCT_AVF_MICRODROID_KERNEL_VERSION
+
 .KATI_READONLY := _product_single_value_vars _product_list_vars
 _product_var_list :=$= $(_product_single_value_vars) $(_product_list_vars)
 
