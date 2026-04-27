@@ -214,6 +214,31 @@ $(1): $$(HOST_OUT_EXECUTABLES)/extra_install_zips_file_list $(foreach p,$(call r
 endef
 
 # -----------------------------------------------------------------
+# $(1): Merged XML output file path
+# $(2): Source XML shard paths
+define merge-sysconfig-xml-files
+$(1): $(2) $$(HOST_OUT_EXECUTABLES)/merge_sysconfig
+	@echo "Merging SysConfig allowlists: $$@"
+	@mkdir -p $$(dir $$@)
+	$$(hide) $$(HOST_OUT_EXECUTABLES)/merge_sysconfig $$@ $(2)
+endef
+
+# -----------------------------------------------------------------
+# $(1): Lowercase partition name (e.g. system, product, system_ext)
+# $(2): Partition staging directory (e.g. $(TARGET_OUT))
+# $(3): Name of the files list variable (e.g. INTERNAL_SYSTEMIMAGE_FILES)
+define filter-and-merge-sysconfig
+# We currently restrict the merging feature to preinstalled-packages-*.xml allowlist
+# files rather than all sysconfig XML files.
+$(3)_SHARDS := $$(filter $(2)/etc/sysconfig/preinstalled-packages-%.xml,$$($(3)))
+ifneq (,$$($(3)_SHARDS))
+  $(3) := $$(filter-out $$($(3)_SHARDS),$$($(3)))
+  $(3) += $(2)/etc/sysconfig/preinstalled-packages-merged-$(1).xml
+  $$(eval $$(call merge-sysconfig-xml-files,$(2)/etc/sysconfig/preinstalled-packages-merged-$(1).xml,$$($(3)_SHARDS)))
+endif
+endef
+
+# -----------------------------------------------------------------
 # Returns the max allowed size for an image suitable for hash verification
 # (e.g., boot.img, recovery.img, etc).
 # The value 69632 derives from MAX_VBMETA_SIZE + MAX_FOOTER_SIZE in $(AVBTOOL).
@@ -3734,6 +3759,8 @@ INSTALLED_FILES_OUTSIDE_IMAGES := $(filter-out $(TARGET_OUT)/%, $(INSTALLED_FILE
 ifdef BUILDING_SYSTEM_IMAGE
 INTERNAL_SYSTEMIMAGE_FILES := $(sort $(filter $(TARGET_OUT)/%, \
     $(ALL_DEFAULT_INSTALLED_MODULES)))
+
+$(eval $(call filter-and-merge-sysconfig,system,$(TARGET_OUT),INTERNAL_SYSTEMIMAGE_FILES))
 endif
 
 # Create symlink /system/vendor to /vendor if necessary.
@@ -4223,6 +4250,8 @@ $(call define declare-0p-target,$(vendor_linker_config_file),)
 INTERNAL_VENDORIMAGE_FILES += $(vendor_linker_config_file)
 ALL_DEFAULT_INSTALLED_MODULES += $(vendor_linker_config_file)
 
+$(eval $(call filter-and-merge-sysconfig,vendor,$(TARGET_OUT_VENDOR),INTERNAL_VENDORIMAGE_FILES))
+
 INSTALLED_FILES_FILE_VENDOR := $(PRODUCT_OUT)/installed-files-vendor.txt
 INSTALLED_FILES_JSON_VENDOR := $(INSTALLED_FILES_FILE_VENDOR:.txt=.json)
 $(INSTALLED_FILES_FILE_VENDOR): .KATI_IMPLICIT_OUTPUTS := $(INSTALLED_FILES_JSON_VENDOR)
@@ -4308,6 +4337,7 @@ $(call define declare-1p-target,$(product_linker_config_file),)
 INTERNAL_PRODUCTIMAGE_FILES += $(product_linker_config_file)
 ALL_DEFAULT_INSTALLED_MODULES += $(product_linker_config_file)
 
+$(eval $(call filter-and-merge-sysconfig,product,$(TARGET_OUT_PRODUCT),INTERNAL_PRODUCTIMAGE_FILES))
 
 INSTALLED_FILES_FILE_PRODUCT := $(PRODUCT_OUT)/installed-files-product.txt
 INSTALLED_FILES_JSON_PRODUCT := $(INSTALLED_FILES_FILE_PRODUCT:.txt=.json)
@@ -4374,6 +4404,8 @@ ifdef BUILDING_SYSTEM_EXT_IMAGE
 INTERNAL_SYSTEM_EXTIMAGE_FILES := \
     $(filter $(TARGET_OUT_SYSTEM_EXT)/%,\
       $(ALL_DEFAULT_INSTALLED_MODULES))
+
+$(eval $(call filter-and-merge-sysconfig,system_ext,$(TARGET_OUT_SYSTEM_EXT),INTERNAL_SYSTEM_EXTIMAGE_FILES))
 
 INSTALLED_FILES_FILE_SYSTEM_EXT := $(PRODUCT_OUT)/installed-files-system_ext.txt
 INSTALLED_FILES_JSON_SYSTEM_EXT := $(INSTALLED_FILES_FILE_SYSTEM_EXT:.txt=.json)
