@@ -41,7 +41,7 @@ function finalize_vintf_resources() {
     # bump the `next` RELEASE_BOARD_API_LEVEL
     # `next` is an alias that targets the release config that we need to modify,
     local next_alias_file="$top/vendor/google_shared/build/release/release_config_map.textproto"
-    local next_target=$(grep -A 1 'name: "next"' $next_alias_file | grep 'target:' | cut -d'"' -f2)
+    local next_target=$(grep -A 1 'name: "next"' $next_alias_file | grep 'target:' | sed -E 's/.*"([^"_]+)(_.*)?".*/\1/')
     local next_target_file="$top/vendor/google_shared/build/release/flag_values/$next_target/RELEASE_BOARD_API_LEVEL.textproto"
 
     echo "name: \"RELEASE_BOARD_API_LEVEL\"
