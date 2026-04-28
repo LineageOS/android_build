@@ -25,9 +25,10 @@ use anyhow::{anyhow, Context, Result};
 use clap::Parser;
 use glob::glob;
 use regex::Regex;
+use std::io::Write;
 use std::{
     collections::{HashMap, HashSet},
-    fs::{self, File},
+    fs::{self, File, OpenOptions},
     io,
     path::{Path, PathBuf},
 };
@@ -46,6 +47,9 @@ struct Cli {
 
     #[arg(long)]
     android_top: PathBuf,
+
+    #[arg(long)]
+    sdk_version: String,
 
     #[arg(long)]
     sdk_ext_version: usize,
@@ -114,6 +118,12 @@ fn decide_what_to_unpack<P: AsRef<Path>>(
     Ok(ops)
 }
 
+fn update_readme<P: AsRef<Path>>(path: P, entry: &str) -> Result<()> {
+    let mut file = OpenOptions::new().append(true).open(path)?;
+    writeln!(file, "{}", entry)?;
+    Ok(())
+}
+
 fn main() -> Result<()> {
     let args = Cli::parse();
 
@@ -146,6 +156,14 @@ fn main() -> Result<()> {
             io::copy(&mut zip_entry, &mut dest_file)?;
         }
     }
+
+    update_readme(
+        args.android_top.join("prebuilts").join("sdk").join("extensions").join("README.md"),
+        &format!(
+            "- {}: Finalized together with Android {} (all modules)",
+            args.sdk_ext_version, args.sdk_version
+        ),
+    )?;
 
     let mut modified_projects: Vec<_> = ops.projects.into_iter().collect();
     modified_projects.sort_unstable();
