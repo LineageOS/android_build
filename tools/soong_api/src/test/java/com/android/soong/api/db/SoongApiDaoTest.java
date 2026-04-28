@@ -44,26 +44,27 @@ public class SoongApiDaoTest {
         connection = DriverManager.getConnection("jdbc:sqlite::memory:");
 
         try (Statement stmt = connection.createStatement()) {
-            stmt.execute("CREATE TABLE modules (name TEXT, metadata TEXT)");
+            stmt.execute("CREATE TABLE modules (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, type TEXT, metadata TEXT)");
             stmt.execute("CREATE INDEX idx_name ON modules(name)");
+            stmt.execute("CREATE INDEX idx_type ON modules(type)");
 
             // --- Dataset Setup ---
 
             // 1. libfoo: 2 Variants (Same Path) -> Should merge into 1 Module
-            insertModule(stmt, "libfoo",
-                "{ \"name\": \"libfoo\", \"path\": \"src/foo\", \"install_files\": [\"/lib64/libfoo.so\"] }");
-            insertModule(stmt, "libfoo",
-                "{ \"name\": \"libfoo\", \"path\": \"src/foo\", \"install_files\": [\"/lib/libfoo.so\"] }");
+            insertModule(stmt, "libfoo", "cc_library",
+                "{ \"name\": \"libfoo\", \"type\": \"cc_library\", \"path\": \"src/foo\", \"install_files\": [\"/lib64/libfoo.so\"] }");
+            insertModule(stmt, "libfoo", "cc_library",
+                "{ \"name\": \"libfoo\", \"type\": \"cc_library\", \"path\": \"src/foo\", \"install_files\":[\"/lib/libfoo.so\"] }");
 
             // 2. Videos: 2 Distinct Definitions (Different Path) -> Should keep as 2 Modules
-            insertModule(stmt, "Videos",
-                "{ \"name\": \"Videos\", \"path\": \"vendor/mobile\", \"install_files\": [\"/app/Videos.apk\"] }");
-            insertModule(stmt, "Videos",
-                "{ \"name\": \"Videos\", \"path\": \"vendor/old\", \"install_files\": [] }");
+            insertModule(stmt, "Videos", "android_app",
+                "{ \"name\": \"Videos\", \"type\": \"android_app\", \"path\": \"vendor/mobile\", \"install_files\":[\"/app/Videos.apk\"] }");
+            insertModule(stmt, "Videos", "android_app",
+                "{ \"name\": \"Videos\", \"type\": \"android_app\", \"path\": \"vendor/old\", \"install_files\":[] }");
 
             // 3. Simple Module
-            insertModule(stmt, "bar",
-                "{ \"name\": \"bar\", \"path\": \"src/bar\", \"install_files\": [] }");
+            insertModule(stmt, "bar", "java_library",
+                "{ \"name\": \"bar\", \"type\": \"java_library\", \"path\": \"src/bar\", \"install_files\":[] }");
         }
 
         dao = new SoongApiDao(connection);
@@ -76,8 +77,8 @@ public class SoongApiDaoTest {
         }
     }
 
-    private void insertModule(Statement stmt, String name, String json) throws Exception {
-        String sql = String.format("INSERT INTO modules (name, metadata) VALUES ('%s', '%s')", name, json);
+    private void insertModule(Statement stmt, String name, String type, String json) throws Exception {
+        String sql = String.format("INSERT INTO modules (name, type, metadata) VALUES ('%s', '%s', '%s')", name, type, json);
         stmt.execute(sql);
     }
 
