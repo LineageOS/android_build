@@ -285,6 +285,7 @@ _product_single_value_vars += PRODUCT_COMPRESSED_APEX
 
 # Default fs type for APEX payload image (apex_payload.img)
 _product_single_value_vars += PRODUCT_DEFAULT_APEX_PAYLOAD_TYPE
+_product_single_value_vars += PRODUCT_FORCE_APEX_PAYLOAD_TYPE
 
 # Default compressor for EROFS APEX payload image (apex_payload.img)
 _product_single_value_vars += PRODUCT_DEFAULT_APEX_PAYLOAD_EROFS_COMPRESSOR
