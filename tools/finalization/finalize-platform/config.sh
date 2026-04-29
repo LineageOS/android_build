@@ -29,5 +29,8 @@ MARKETING_VERSION=17
 # The bug used to track the finalization
 BUG=480974361
 
+# The release config in which to perform finalization
+RELEASE_CONFIG=cp3a
+
 # The topic branch to perform the work on
 BRANCH="finalize-$MAJOR.$MINOR"

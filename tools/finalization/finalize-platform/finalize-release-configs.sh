@@ -14,7 +14,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-if [[ "$(build-flag --quiet --release=next get RELEASE_PLATFORM_SDK_VERSION_FULL)" == "$MAJOR.$MINOR" ]]; then
+if [[ "$(build-flag --quiet --release=$RELEASE_CONFIG get RELEASE_PLATFORM_SDK_VERSION_FULL)" == "$MAJOR.$MINOR" ]]; then
     info "finalize-release-configs: already done, exit early"
     return
 fi
@@ -72,7 +72,7 @@ Flag: NONE platform SDK finalization
 EOF
 
 # Set codename to REL and other build flags
-set_build_flag_and_commit next \
+set_build_flag_and_commit $RELEASE_CONFIG \
     RELEASE_PLATFORM_SDK_VERSION_FULL=$MAJOR.$MINOR \
     RELEASE_PLATFORM_VERSION_ALL_CODENAMES=REL \
     RELEASE_PLATFORM_VERSION_CODENAME=REL \

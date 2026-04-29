@@ -56,12 +56,6 @@ RUNNING_ON_BUILD_SERVER=${BUILD_NUMBER:=}
 # The current build ID (set if running on a build server)
 BUILD_NUMBER=${BUILD_NUMBER:=local-build}
 
-# Ensure that TARGET_PRODUCT, TARGET_RELEASE, and TARGET_BUILD_VARIANT are set.
-# Sets them to default values if they are not set (sdk, sdk_finalization, and userdebug respectively).
-export TARGET_PRODUCT=${TARGET_PRODUCT:-sdk}
-export TARGET_RELEASE=${TARGET_RELEASE:-sdk_finalization}
-export TARGET_BUILD_VARIANT=${TARGET_BUILD_VARIANT:-userdebug}
-
 # Paths to all projects that this tool (potentially) modifies
 declare -a PROJECTS
 PROJECTS+=(build/release)
@@ -94,10 +88,14 @@ done
 
 # Define the m function to run the build.
 function m() {
+    local target_product="${TARGET_PRODUCT:-sdk}"
+    local target_release="$RELEASE_CONFIG"
+    local target_build_variant="${TARGET_BUILD_VARIANT:-userdebug}"
+
     "$TOP/build/soong/soong_ui.bash" --make-mode \
-        "TARGET_PRODUCT=$TARGET_PRODUCT" \
-        "TARGET_RELEASE=$TARGET_RELEASE" \
-        "TARGET_BUILD_VARIANT=$TARGET_BUILD_VARIANT" \
+        "TARGET_PRODUCT=$target_product" \
+        "TARGET_RELEASE=$target_release" \
+        "TARGET_BUILD_VARIANT=$target_build_variant" \
         "$@"
 }
 
