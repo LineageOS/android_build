@@ -20,47 +20,293 @@ option java_multiple_files = true;
 option java_package = "com.android.soong.api.proto";
 option java_outer_classname = "SoongApiProto";
 
-// SoongApiService provides access to the build-time metadata collected by the Soong build system.
-// It allows querying information about modules, their types, and where they are installed.
+// Provides access to build metadata collected from the Android platform build system.
+// It allows querying information about modules, for example their types, where they are installed on devices, etc.
 service SoongApiService {
-  // Returns a stream of all modules defined in the build system.
+  // Returns a stream of all modules that are available in a build.
   rpc GetAllModules(GetAllModulesRequest) returns (stream Module);
 
-  // Returns a stream of modules matching a specific name.
-  // A name might return multiple modules if they are defined in different source paths.
+  // Returns a stream of modules matching the specified names.
   rpc GetModule(GetModuleRequest) returns (stream Module);
 
-  // Returns a stream of modules that contribute to a specific installation path.
-  // Useful for finding which module installed a particular file in the system image.
+  // Returns a stream of modules that contribute to the specified installation paths.
   rpc GetModuleByInstallPath(GetModuleByInstallPathRequest) returns (stream Module);
 }
 
 // Request for GetAllModules. Currently empty but allows for future filtering options.
 message GetAllModulesRequest {}
 
-// Request for GetModule by its name.
+// Request for GetModule.
 message GetModuleRequest {
-  // The name of the module (e.g., "libc", "Settings").
+  // TODO(b/508081131): Change to `repeated string` to support batch querying.
+  // Temporarily kept as singular `string` to avoid breaking existing Java/Python
+  // clients and SQLite DAO logic in this schema-only refactoring CL.
+  //
+  // E.g. "libandroid_log_sys"
   string name = 1;
 }
 
-// Request for GetModuleByInstallPath by its final location on the device.
+// Request for GetModuleByInstallPath.
 message GetModuleByInstallPathRequest {
-  // The absolute installation path (e.g., "/system/lib64/libc.so").
+  // TODO(b/508081131): Change to `repeated string` to support batch querying.
+  //
+  // E.g. "out/target/product/vsoc_x86_64/system/lib64/libandroid_log_sys.dylib.so"
   string install_path = 1;
 }
 
-// Module represents the basic metadata of a Soong module.
+
+// TODO(b/508081131): Rename all `repeated` fields from plural to singular.
+// In Protobuf, the Java code generator does not singularize field names for
+// builder methods. For example, `repeated string tests` generates `addTests()`.
+// These should be renamed to singular forms (e.g., `test`, `install_file`) to
+// generate idiomatic Java APIs (`addTest()`). This is deferred to a follow-up
+// CL to avoid a massive cross-language build break in this schema-only refactor.
+//
+// Represents the structured metadata of a build module.
 message Module {
+  // 1. Core Identity
+
   // The unique name of the module.
+  // E.g. "libandroid_log_sys", "CtsScopedStorageHostTest"
   string name = 1;
 
-  // The type of the module (e.g., "cc_library", "java_library").
+  // The type of the module.
+  // E.g. "cc_library_shared", "rust_library"
   string type = 2;
 
-  // The relative path to the module's directory from the Android source root.
+  // The relative path to the module's directory from the source root.
+  // E.g. "system/core/libcutils", "build/soong/cc"
   string path = 3;
 
-  // A list of files that this module installs to the system/data/vendor partitions.
+  // A list of files that this module installs to the device partitions.
+  // E.g. "out/target/product/vsoc_x86_64/system/lib64/libandroid_log_sys.dylib.so"
   repeated string install_files = 4;
+
+  // 2. Extended Identity & Status
+
+  // Underlying module type if a module is defined with soong_config_module_type.
+  // E.g. "cc_library", "filegroup"
+  string base_type = 5;
+
+  // True if the module is disabled in the build.
+  bool disabled = 6;
+
+  // True if the module is strictly for testing purposes.
+  bool test_only = 7;
+
+  // True if this is a top-level testing target.
+  bool top_level_target = 8;
+
+  // 3. Build Variant Info
+  // Applicable to most compiled modules.
+  VariantInfo variant_info = 9;
+
+  // 4. Module-Specific Extended Info
+  // Utilizing `oneof` to enforce strict boundaries between mutually exclusive
+  // module properties (e.g. language-specific properties vs test configs).
+  oneof extended_info {
+    CcInfo cc_info = 10;
+    JavaInfo java_info = 11;
+    RustInfo rust_info = 12;
+    TestConfig test_config = 13;
+  }
+}
+
+// ==========================================
+// Orthogonal Traits (Cross-cutting)
+// ==========================================
+
+// Build variant information for compiled modules.
+message VariantInfo {
+  // E.g. "android", "linux_glibc", "common_os"
+  string os = 1;
+
+  // E.g. "x86_64", "x86_silvermont", "common"
+  string arch = 2;
+
+  // E.g. "android_product_x86_64_silvermont_dylib"
+  string variant = 3;
+}
+
+// ==========================================
+// Language-Specific Info
+// ==========================================
+
+message CcInfo {
+  // Shared libraries.
+  // E.g. "libc", "libdl"
+  repeated string libs = 1;
+
+  // Paths to shared library files.
+  // E.g. "out/.../libc.so"
+  repeated string lib_files = 2;
+
+  // Static libraries.
+  // E.g. "libgtest"
+  repeated string static_libs = 3;
+
+  // Paths to static library files.
+  // E.g. "out/.../libgtest.a"
+  repeated string static_lib_files = 4;
+
+  // Whole static libraries.
+  // E.g. "libbase"
+  repeated string whole_static_libs = 5;
+
+  repeated string whole_static_lib_files = 6;
+
+  // Header-only libraries.
+  // E.g. "liblog_headers"
+  repeated string header_libs = 7;
+
+  // C runtime libraries.
+  // E.g. "crtbegin_so"
+  repeated string crt_libs = 8;
+
+  repeated string crt_lib_files = 9;
+}
+
+message JavaInfo {
+  // Runtime dependencies / Java libraries.
+  // E.g. "core-libart"
+  repeated string libs = 1;
+
+  // Paths to runtime jar files.
+  repeated string lib_files = 2;
+
+  // Static dependencies.
+  // E.g. "junit"
+  repeated string static_libs = 3;
+
+  // Paths to static jar files.
+  repeated string static_lib_files = 4;
+}
+
+message RustInfo {
+  // Rlib and static dependencies.
+  // E.g. "libstd"
+  repeated string static_libs = 1;
+
+  repeated string static_lib_files = 2;
+
+  // Whole static libraries.
+  repeated string whole_static_libs = 3;
+
+  repeated string whole_static_lib_files = 4;
+}
+
+// ==========================================
+// Test Configuration Properties
+// ==========================================
+
+// Aggregated testing configuration used specifically by orchestrator modules.
+// Depending on the module type (e.g., test_trigger vs test_workflow), only the
+// corresponding configuration block will be populated.
+message TestConfig {
+  oneof config {
+    TestTrigger trigger = 1;
+    TestWorkflow workflow = 2;
+    TestExecutionPlan execution_plan = 3;
+    TestSchedulingPlan scheduling_plan = 4;
+  }
+}
+
+// Details a testing workflow that should be run upon a modified file matching
+// its file_patterns. In addition, once triggered, other test triggers found
+// by its imports should also be triggered.
+message TestTrigger {
+  // Paths of other test_trigger modules which should be imported and
+  // triggered alongside this test_trigger.
+  // E.g. "build/soong/testconfigs"
+  repeated string imports = 1;
+
+  // Patterns of files that should trigger this test_trigger.
+  // E.g. "src/**/*.java"
+  repeated string file_patterns = 2;
+
+  // A trigger either references existing workflows or defines an inline workflow.
+  oneof workflows {
+    WorkflowReferences workflow_references = 3;
+    InlineWorkflow inline_workflow = 4;
+  }
+
+  // Names of TestWorkflows.
+  message WorkflowReferences {
+    // Workflows queued by this trigger.
+    // E.g. "wf_desktop_postsubmit_host"
+    repeated string workflows = 1;
+  }
+
+  // Represents inline properties defined within a `test_trigger`.
+  message InlineWorkflow {
+    TestWorkflow.InlineSchedulingPlan scheduling_plan = 1;
+    repeated TestModulePlan tests = 2;
+    // The self-reported code under test. Purposed for coverage reporting.
+    repeated string code_under_test = 3;
+  }
+}
+
+// Bundles a scheduling plan with an execution plan for explicit pairings to test.
+message TestWorkflow {
+  InlineExecutionPlan execution_plan = 1;
+  InlineSchedulingPlan scheduling_plan = 2;
+
+  // Used within workflows to reference or define an execution plan.
+  message InlineExecutionPlan {
+    // The unique name of the execution plan (or the reference name).
+    string name = 1;
+    // The actual execution plan properties.
+    TestExecutionPlan plan = 2;
+  }
+
+  // Used within workflows to reference or define a scheduling plan.
+  message InlineSchedulingPlan {
+    // The unique name of the scheduling plan (or the reference name).
+    string name = 1;
+    // The actual scheduling plan properties.
+    TestSchedulingPlan plan = 2;
+  }
+}
+
+// Details the tests and arguments to be ran as part of its configuration.
+message TestExecutionPlan {
+  // Test modules to be ran by this execution plan.
+  repeated TestModulePlan tests = 1;
+
+  // Global test arguments to be ran with the test modules as part of this execution plan.
+  // E.g. "global-arg=val"
+  repeated string args = 2;
+
+  // The self-reported code under test. Purposed for coverage reporting.
+  // E.g. "frameworks/base/core/java"
+  repeated string code_under_test = 3;
+}
+
+// Details the scheduling information related to the test configuration to be ran.
+message TestSchedulingPlan {
+  // Test Scheduling Plans that relate to this plan and form a grouping.
+  // Restricted to "presubmit" and "postsubmit" test_scheduling_plan modules
+  // and not generally available for regular usage.
+  // E.g. "presubmit", "postsubmit"
+  repeated string related_plans = 1;
+}
+
+// Defines a test module and how it should be scoped for inclusion and exclusion
+// of specific test classes and cases. Also contains module level arguments to be ran.
+message TestModulePlan {
+  // Name of the specific test module to be executed.
+  // E.g. "CtsScopedStorageHostTest", "CborJavaTestCases"
+  string module = 1;
+
+  // Inclusion filter of the test module's test class or case.
+  // E.g. "android.gpu.cts.EGL14Test", "@org.junit.Test"
+  repeated string include = 2;
+
+  // Exclusion filter of the test module's test class or case.
+  // E.g. "@androidx.test.filters.FlakyTest", "@com.android.testutils.SkipPresubmit"
+  repeated string exclude = 3;
+
+  // Test arguments specific to this individual test module.
+  // E.g. "native-test-timeout=900000"
+  repeated string module_args = 4;
 }
