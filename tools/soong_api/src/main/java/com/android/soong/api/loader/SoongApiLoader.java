@@ -16,11 +16,9 @@
 
 package com.android.soong.api.loader;
 
-import com.android.soong.api.proto.Module;
 import com.google.gson.Gson;
 import com.google.gson.JsonObject;
 import com.google.gson.stream.JsonReader;
-import com.google.protobuf.util.JsonFormat;
 
 import java.io.*;
 import java.nio.charset.StandardCharsets;
@@ -69,9 +67,9 @@ public class SoongApiLoader {
     private void initializeDb(Connection conn) throws SQLException {
         try (Statement stmt = conn.createStatement()) {
             stmt.execute("DROP TABLE IF EXISTS modules");
-            // metadata column stores the programmatic JSON representation of the Module proto.
-            stmt.execute("CREATE TABLE modules (name TEXT, metadata TEXT)");
+            stmt.execute("CREATE TABLE modules (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, type TEXT, metadata TEXT)");
             stmt.execute("CREATE INDEX idx_name ON modules(name)");
+            stmt.execute("CREATE INDEX idx_type ON modules(type)");
         }
     }
 
@@ -108,12 +106,7 @@ public class SoongApiLoader {
 
     private void parseAndInsertMetadata(Connection conn, InputStreamReader isr) throws IOException, SQLException {
         Gson gson = new Gson();
-        JsonFormat.Parser parser = JsonFormat.parser().ignoringUnknownFields();
-        JsonFormat.Printer printer = JsonFormat.printer()
-            .preservingProtoFieldNames() // Preserve `install_files` instead of `installFiles`
-            .omittingInsignificantWhitespace();
-
-        String sql = "INSERT INTO modules (name, metadata) VALUES (?, ?)";
+        String sql = "INSERT INTO modules (name, type, metadata) VALUES (?, ?, ?)";
 
         try (JsonReader reader = new JsonReader(isr);
              PreparedStatement pstmt = conn.prepareStatement(sql)) {
@@ -123,24 +116,28 @@ public class SoongApiLoader {
             while (reader.hasNext()) {
                 // Stream reading to minimize memory footprint.
                 JsonObject jsonObject = gson.fromJson(reader, JsonObject.class);
-                String rawJson = gson.toJson(jsonObject);
 
-                // Programmatic conversion from JSON to Protobuf for validation and access.
-                Module.Builder moduleBuilder = Module.newBuilder();
-                parser.merge(rawJson, moduleBuilder);
-                Module module = moduleBuilder.build();
-
-                String name = module.getName();
-                // Skip modules that do not have a name.
-                if (name.isEmpty()) {
-                    System.err.println("Warning: Skipping module with no name: " + rawJson);
+                if (!jsonObject.has("name") || jsonObject.get("name").isJsonNull()) {
+                    System.err.println("Warning: Skipping module without a name: " + gson.toJson(jsonObject));
                     continue;
                 }
-                // Store the sanitized JSON string from Protobuf.
-                String protoJson = printer.print(module);
+
+                String name = jsonObject.get("name").getAsString();
+                if (name.isEmpty()) {
+                    System.err.println("Warning: Skipping module with empty name: " + gson.toJson(jsonObject));
+                    continue;
+                }
+
+                String type = "";
+                if (jsonObject.has("type") && !jsonObject.get("type").isJsonNull()) {
+                    type = jsonObject.get("type").getAsString();
+                }
+
+                String rawJson = gson.toJson(jsonObject);
 
                 pstmt.setString(1, name);
-                pstmt.setString(2, protoJson);
+                pstmt.setString(2, type);
+                pstmt.setString(3, rawJson);
                 pstmt.addBatch();
             }
 

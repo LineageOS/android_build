@@ -63,16 +63,17 @@ public class SoongApiServerTest {
         connection = DriverManager.getConnection("jdbc:sqlite::memory:");
 
         try (Statement stmt = connection.createStatement()) {
-            stmt.execute("CREATE TABLE modules (name TEXT, metadata TEXT)");
+            stmt.execute("CREATE TABLE modules (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, type TEXT, metadata TEXT)");
             stmt.execute("CREATE INDEX idx_name ON modules(name)");
+            stmt.execute("CREATE INDEX idx_type ON modules(type)");
 
             String jsonFoo = "{ \"name\": \"libfoo\", \"type\": \"cc_library\", \"path\": \"src/foo\", " +
                              "  \"install_files\": [\"/system/lib64/libfoo.so\"] }";
-            stmt.execute(String.format("INSERT INTO modules VALUES ('libfoo', '%s')", jsonFoo));
+            stmt.execute(String.format("INSERT INTO modules (name, type, metadata) VALUES ('libfoo', 'cc_library', '%s')", jsonFoo));
 
             String jsonBar = "{ \"name\": \"app_bar\", \"type\": \"android_app\", \"path\": \"src/bar\", " +
                              "  \"install_files\": [\"/system/app/Bar.apk\"] }";
-            stmt.execute(String.format("INSERT INTO modules VALUES ('app_bar', '%s')", jsonBar));
+            stmt.execute(String.format("INSERT INTO modules (name, type, metadata) VALUES ('app_bar', 'android_app', '%s')", jsonBar));
         }
 
         SoongApiDao dao = new SoongApiDao(connection);
