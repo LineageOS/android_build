@@ -176,6 +176,10 @@ ifneq (,$(findstring x86_64,$(UNAME)))
   HOST_ARCH := x86_64
   HOST_2ND_ARCH := x86
   HOST_IS_64_BIT := true
+else ifneq (,$(findstring Darwin arm64,$(UNAME)))
+  # Pretend Darwin arm64 is x86_64 for now
+  HOST_ARCH := x86_64
+  HOST_IS_64_BIT := true
 else ifneq (,$(findstring Linux aarch64,$(UNAME)))
   HOST_ARCH := arm64
   HOST_2ND_ARCH :=
