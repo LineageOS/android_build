@@ -3451,7 +3451,7 @@ team {
 }
 
 team {
-    name: "trendy_team_wear_wear_ios_connectivity",
+    name: "trendy_team_wear_watch_location",
 
     // go/trendy/manage/engineers/4702455644192768
     trendy_team_id: "4702455644192768",
