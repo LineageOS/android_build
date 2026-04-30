@@ -19,7 +19,7 @@ if test -e "$TOP/prebuilts/abi-dumps/ndk/$MAJOR"; then
     return
 fi
 
-# TODO: Use sdk_finalization ?
+# TODO: Use $RELEASE_CONFIG ?
 TARGET_RELEASE=trunk_staging
 
 temp_set_sdk_version_full "$MAJOR" "$MINOR"
