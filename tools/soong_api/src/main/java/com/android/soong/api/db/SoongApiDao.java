@@ -24,14 +24,11 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
-import java.util.Map;
-import java.util.Set;
 
 /**
  * Data Access Object for Soong API metadata stored in SQLite.
+ * This class exposes raw module variants without implicit aggregation.
  */
 public class SoongApiDao {
     private final Connection connection;
@@ -44,19 +41,20 @@ public class SoongApiDao {
     }
 
     /**
-     * Retrieves all aggregated modules from the database.
+     * Retrieves all modules from the database.
+     * Each record in the database is returned as a distinct Module proto (raw variant).
      */
     public List<Module> getAllModules() throws SQLException {
         String sql = "SELECT metadata FROM modules";
-        return queryAndAggregate(sql, null);
+        return executeQuery(sql, null);
     }
 
     /**
-     * Retrieves modules by name, merging variants from the same source path.
+     * Retrieves modules by name. Returns all distinct variants found.
      */
     public List<Module> getModule(String name) throws SQLException {
         String sql = "SELECT metadata FROM modules WHERE name = ?";
-        return queryAndAggregate(sql, name);
+        return executeQuery(sql, name);
     }
 
     /**
@@ -67,17 +65,15 @@ public class SoongApiDao {
                      "  SELECT 1 FROM json_each(modules.metadata, '$.install_files') " +
                      "  WHERE value = ?" +
                      ")";
-        return queryAndAggregate(sql, installPath);
+        return executeQuery(sql, installPath);
     }
 
     /**
-     * Executes the query and aggregates the results based on (Name + Path).
-     *
-     * <p>Uses JsonFormat for programmatic conversion from JSON string to Protobuf messages.
+     * Executes the SQL query and converts each row's metadata JSON into a Module proto.
+     * No aggregation is performed; each row in the result set produces one Module.
      */
-    private List<Module> queryAndAggregate(String sql, String param) throws SQLException {
-        Map<String, Module.Builder> builders = new HashMap<>();
-        Map<String, Set<String>> fileSets = new HashMap<>();
+    private List<Module> executeQuery(String sql, String param) throws SQLException {
+        List<Module> results = new ArrayList<>();
         JsonFormat.Parser parser = JsonFormat.parser().ignoringUnknownFields();
 
         try (PreparedStatement pstmt = connection.prepareStatement(sql)) {
@@ -88,44 +84,15 @@ public class SoongApiDao {
             try (ResultSet rs = pstmt.executeQuery()) {
                 while (rs.next()) {
                     String jsonStr = rs.getString("metadata");
-
-                    // Programmatic conversion: JSON -> Proto Builder
-                    Module.Builder tempBuilder = Module.newBuilder();
+                    Module.Builder builder = Module.newBuilder();
                     try {
-                        parser.merge(jsonStr, tempBuilder);
+                        parser.merge(jsonStr, builder);
+                        results.add(builder.build());
                     } catch (Exception e) {
-                        throw new SQLException("Error converting JSON to Protobuf", e);
+                        System.err.println("Error converting JSON to Protobuf: " + e.getMessage());
                     }
-
-                    String name = tempBuilder.getName();
-                    String path = tempBuilder.getPath();
-
-                    // Composite Key for Aggregation (Same name, same source path = Same module)
-                    String aggregationKey = name + "|" + path;
-
-                    builders.putIfAbsent(aggregationKey, Module.newBuilder());
-                    fileSets.putIfAbsent(aggregationKey, new HashSet<>());
-
-                    Module.Builder mainBuilder = builders.get(aggregationKey);
-
-                    // Set fields if they are not yet populated or might have changed in variants
-                    mainBuilder.setName(name);
-                    mainBuilder.setPath(path);
-                    if (!tempBuilder.getType().isEmpty()) {
-                        mainBuilder.setType(tempBuilder.getType());
-                    }
-
-                    // Aggregate install_files into the set
-                    fileSets.get(aggregationKey).addAll(tempBuilder.getInstallFilesList());
                 }
             }
-        }
-
-        List<Module> results = new ArrayList<>();
-        for (String key : builders.keySet()) {
-            Module.Builder builder = builders.get(key);
-            builder.addAllInstallFiles(fileSets.get(key));
-            results.add(builder.build());
         }
         return results;
     }
