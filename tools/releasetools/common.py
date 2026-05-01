@@ -2572,7 +2572,8 @@ def SignFile(input_name, output_name, key, password, min_api_level=None,
       OPTIONS.search_path, OPTIONS.signapk_shared_library_path)
 
   cmd = ([OPTIONS.java_path] + OPTIONS.java_args +
-         ["-Djava.library.path=" + java_library_path,
+         ["--enable-native-access=ALL-UNNAMED",
+          "-Djava.library.path=" + java_library_path,
           "-jar", os.path.join(OPTIONS.search_path, OPTIONS.signapk_path)] +
          extra_signapk_args)
   if whole_file:
