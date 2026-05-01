@@ -151,13 +151,6 @@ pub mod flag_declaration {
             "bad flag declaration: storage in metadata should not be explicitly selected"
         );
 
-        if cfg!(not(enable_int_flag)) {
-            ensure!(
-                pdf.type_() != ProtoFlagType::FLAG_TYPE_INTEGER,
-                "bad flag declaration: int flag usage is not enabled"
-            );
-        }
-
         Ok(())
     }
 }
@@ -712,35 +705,7 @@ flag {
     }
 
     #[test]
-    #[cfg(not(enable_int_flag))]
-    // this test tests when int flag is not enabled.
-    fn test_flag_declarations_try_from_text_proto_int_flag_disabled() {
-        // bad input: use flag int when disabled
-        let error = flag_declarations::try_from_text_proto(
-            r#"
-package: "com.foo.bar"
-container: "system"
-flag {
-    name: "int_flag"
-    namespace: "int_flag_ns"
-    description: "This is the description of the int flag."
-    bug: "123"
-    is_exported: true
-    type: FLAG_TYPE_INTEGER
-}
-"#,
-        )
-        .unwrap_err();
-        assert!(
-            format!("{error:?}").contains("bad flag declaration: int flag usage is not enabled")
-        );
-    }
-
-    #[test]
-    #[cfg(enable_int_flag)]
-    // this test tests when int type flag can be specified when flag to guard it is enabled.
-    fn test_flag_declarations_try_from_text_proto_int_flag_enabled() {
-        // valid input: int type flag when flag to guard it is enabled
+    fn test_flag_declarations_try_from_text_proto_int_flag() {
         let flag_declarations = flag_declarations::try_from_text_proto(
             r#"
 package: "com.foo.bar"
@@ -756,7 +721,7 @@ flag {
 "#,
         )
         .unwrap();
-        let flag_declaration = flag_declarations.flag.iter().next().unwrap();
+        let flag_declaration = flag_declarations.flag.first().unwrap();
         assert_eq!(flag_declaration.type_(), ProtoFlagType::FLAG_TYPE_INTEGER);
     }
 

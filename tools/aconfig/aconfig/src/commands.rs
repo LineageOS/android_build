@@ -189,6 +189,7 @@ pub fn parse_flags(
     values: Vec<Input>,
     mainline_beta_namespace_config: Option<Input>,
     extended_permissions_options: ExtendedPermissionsOptions,
+    allow_int: bool,
 ) -> Result<Vec<u8>> {
     let mut parsed_flags = ProtoParsedFlags::new();
 
@@ -233,6 +234,13 @@ pub fn parse_flags(
         for mut flag_declaration in flag_declarations.flag.into_iter() {
             aconfig_protos::flag_declaration::verify_fields(&flag_declaration)
                 .with_context(|| input.error_context())?;
+
+            if !allow_int {
+                ensure!(
+                    flag_declaration.type_() != ProtoFlagType::FLAG_TYPE_INTEGER,
+                    "bad flag declaration: int flag usage is not enabled"
+                );
+            }
 
             // create ParsedFlag using FlagDeclaration and default values
             let mut parsed_flag = ProtoParsedFlag::new();
@@ -743,6 +751,7 @@ mod tests {
             value,
             None,
             extended_permissions_options,
+            /*allow_int= */ true,
         )
         .unwrap();
         let parsed_flags =
@@ -751,6 +760,82 @@ mod tests {
         let parsed_flag = parsed_flags.parsed_flag.first().unwrap();
         assert_eq!(ProtoFlagState::DISABLED, parsed_flag.state());
         assert_eq!(ProtoFlagPermission::READ_ONLY, parsed_flag.permission());
+    }
+
+    #[test]
+    fn test_parse_int_flags() {
+        let get_inputs = || {
+            let declarations = vec![Input {
+                source: "test.aconfig".to_string(),
+                reader: Box::new(
+                    r#"
+                    package: "com.android.aconfig.test"
+                    container: "system"
+                    flag {
+                        name: "int_flag"
+                        namespace: "aconfig_test"
+                        description: "This is an int flag"
+                        bug: "123"
+                        type: FLAG_TYPE_INTEGER
+                    }
+                    "#
+                    .as_bytes(),
+                ),
+            }];
+            let values = vec![Input {
+                source: "test.values".to_string(),
+                reader: Box::new(
+                    r#"
+                    flag_value {
+                        package: "com.android.aconfig.test"
+                        name: "int_flag"
+                        state: DISABLED
+                        permission: READ_ONLY
+                        value_int: 42
+                    }
+                    "#
+                    .as_bytes(),
+                ),
+            }];
+            (declarations, values)
+        };
+
+        let extended_permissions_options = ExtendedPermissionsOptions {
+            default_permission: ProtoFlagPermission::READ_WRITE,
+            allow_read_write: true,
+            force_read_only: false,
+        };
+
+        let (declarations, values) = get_inputs();
+        let result = parse_flags(
+            "com.android.aconfig.test",
+            "system",
+            declarations,
+            values,
+            None,
+            extended_permissions_options,
+            /*allow_int= */ true,
+        );
+        assert!(result.is_ok());
+
+        let extended_permissions_options = ExtendedPermissionsOptions {
+            default_permission: ProtoFlagPermission::READ_WRITE,
+            allow_read_write: true,
+            force_read_only: false,
+        };
+        let (declarations, values) = get_inputs();
+        let result = parse_flags(
+            "com.android.aconfig.test",
+            "system",
+            declarations,
+            values,
+            None,
+            extended_permissions_options,
+            /*allow_int= */ false,
+        );
+        assert!(result.is_err());
+        assert!(format!("{:?}", result.unwrap_err())
+            .contains("bad flag declaration: int flag usage is not enabled"));
     }
 
     #[test]
@@ -782,6 +867,7 @@ mod tests {
             value,
             None,
             extended_permissions_options,
+            /*allow_int= */ true,
         )
         .unwrap_err();
         assert_eq!(
@@ -819,6 +905,7 @@ mod tests {
             value,
             None,
             extended_permissions_options,
+            /*allow_int= */ true,
         )
         .unwrap_err();
         assert_eq!(
@@ -853,6 +940,7 @@ mod tests {
             vec![],
             None,
             extended_permissions_options,
+            /*allow_int= */ true,
         )
         .unwrap_err();
         assert_eq!(
@@ -900,6 +988,7 @@ mod tests {
             value,
             None,
             extended_permissions_options,
+            /*allow_int= */ true,
         )
         .unwrap_err();
         assert_eq!(
@@ -947,6 +1036,7 @@ mod tests {
             value,
             None,
             extended_permissions_options,
+            /*allow_int= */ true,
         )
         .unwrap();
         let parsed_flags =
@@ -996,6 +1086,7 @@ mod tests {
             value,
             None,
             extended_permissions_options,
+            /*allow_int= */ true,
         )
         .unwrap();
         let parsed_flags =
@@ -1045,6 +1136,7 @@ mod tests {
             value,
             None,
             extended_permissions_options,
+            /*allow_int= */ true,
         )
         .unwrap();
         let parsed_flags =
@@ -1095,6 +1187,7 @@ mod tests {
             value,
             None,
             extended_permissions_options,
+            /*allow_int= */ true,
         )
         .unwrap_err();
         assert_eq!(
@@ -1135,6 +1228,7 @@ mod tests {
             value,
             None,
             extended_permissions_options,
+            /*allow_int= */ true,
         )
         .unwrap();
         let parsed_flags =
@@ -1145,7 +1239,6 @@ mod tests {
     }
 
     #[test]
-    #[cfg(enable_int_flag)]
     fn test_parse_flags_override_integer() {
         let first_flag = r#"
         package: "com.first"
@@ -1186,6 +1279,7 @@ mod tests {
             value,
             None,
             extended_permissions_options,
+            /*allow_int= */ true,
         )
         .unwrap();
         let parsed_flags =
@@ -1231,6 +1325,7 @@ mod tests {
             value,
             beta_config,
             extended_permissions_options,
+            /*allow_int= */ true,
         )?;
 
         let parsed_flags = aconfig_protos::parsed_flags::try_from_binary_proto(&flags_bytes)?;
@@ -1240,7 +1335,6 @@ mod tests {
     }
 
     #[test]
-    #[cfg(enable_int_flag)]
     fn test_parse_different_type_flags() {
         let int_flag = r#"
         package: "com.first"
