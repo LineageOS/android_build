@@ -467,6 +467,7 @@ _product_list_vars += PRODUCT_RELEASE_CONFIG_MAPS
 _product_list_vars += PRODUCT_VALIDATION_CHECKS
 
 _product_single_value_vars += PRODUCT_BUILD_FROM_SOURCE_STUB
+_product_single_value_vars += PRODUCT_DROIDSTUBS_FROM_SOURCE_STUB
 
 _product_single_value_vars += PRODUCT_BUILD_IGNORE_APEX_CONTRIBUTION_CONTENTS
 
