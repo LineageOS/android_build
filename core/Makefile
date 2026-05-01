@@ -7626,15 +7626,30 @@ ifneq ($(BOARD_SUPER_PARTITION_SIZE),)
 
 # For real devices and for dist builds, build super image from target files to an intermediate directory.
 INTERNAL_SUPERIMAGE_DIST_TARGET := $(call intermediates-dir-for,PACKAGING,super.img)/super.img
-$(INTERNAL_SUPERIMAGE_DIST_TARGET): extracted_input_target_files := $(patsubst %.zip,%,$(BUILT_TARGET_FILES_PACKAGE))
-$(INTERNAL_SUPERIMAGE_DIST_TARGET): $(LPMAKE) $(BUILT_TARGET_FILES_DIR) $(BUILD_SUPER_IMAGE)
-	$(call pretty,"Target super fs image from target files: $@")
-	PATH=$(dir $(LPMAKE)):$$PATH \
-	    $(BUILD_SUPER_IMAGE) -v $(extracted_input_target_files) $@
+EXTRA_SUPER_DIST_OUTPUTS := $(foreach dev,$(BOARD_SUPER_PARTITION_BLOCK_DEVICES), \
+  $(if $(filter-out super,$(dev)), \
+    $(call intermediates-dir-for,PACKAGING,super.img)/super_$(dev).img))
+
+$(INTERNAL_SUPERIMAGE_DIST_TARGET) $(EXTRA_SUPER_DIST_OUTPUTS): PACKAGING_SUPER_DIR := $(call intermediates-dir-for,PACKAGING,super.img)
+$(INTERNAL_SUPERIMAGE_DIST_TARGET) $(EXTRA_SUPER_DIST_OUTPUTS): extracted_input_target_files := $(patsubst %.zip,%,$(BUILT_TARGET_FILES_PACKAGE))
+$(INTERNAL_SUPERIMAGE_DIST_TARGET) $(EXTRA_SUPER_DIST_OUTPUTS): $(LPMAKE) $(BUILT_TARGET_FILES_DIR) $(BUILD_SUPER_IMAGE)
+	$(call pretty,"Target super fs image from target files: $(INTERNAL_SUPERIMAGE_DIST_TARGET)")
+	$(if $(filter-out 1,$(words $(BOARD_SUPER_PARTITION_BLOCK_DEVICES))), \
+	    rm -rf $(PACKAGING_SUPER_DIR)/super.img_dir && mkdir -p $(PACKAGING_SUPER_DIR)/super.img_dir && \
+	    PATH=$(dir $(LPMAKE)):$$PATH $(BUILD_SUPER_IMAGE) -v $(extracted_input_target_files) $(PACKAGING_SUPER_DIR)/super.img_dir && \
+	    mv $(PACKAGING_SUPER_DIR)/super.img_dir/super_super.img $(INTERNAL_SUPERIMAGE_DIST_TARGET) && \
+	    $(foreach dev,$(BOARD_SUPER_PARTITION_BLOCK_DEVICES), \
+	      $(if $(filter-out super,$(dev)), \
+	        cp $(PACKAGING_SUPER_DIR)/super.img_dir/super_$(dev).img $(PACKAGING_SUPER_DIR)/super_$(dev).img ;)) \
+	    rm -rf $(PACKAGING_SUPER_DIR)/super.img_dir, \
+	    PATH=$(dir $(LPMAKE)):$$PATH $(BUILD_SUPER_IMAGE) -v $(extracted_input_target_files) $(INTERNAL_SUPERIMAGE_DIST_TARGET))
 
 # Skip packing it in dist package because it is in update package.
 ifneq (true,$(BOARD_SUPER_IMAGE_IN_UPDATE_PACKAGE))
 $(call dist-for-goals,dist_files,$(INTERNAL_SUPERIMAGE_DIST_TARGET))
+$(foreach dev,$(BOARD_SUPER_PARTITION_BLOCK_DEVICES), \
+  $(if $(filter-out super,$(dev)), \
+    $(eval $(call dist-for-goals,dist_files,$(call intermediates-dir-for,PACKAGING,super.img)/super_$(dev).img))))
 $(call dist-for-goals,target-files-package-soong-diff-test,$(INTERNAL_SUPERIMAGE_DIST_TARGET))
 endif
 
@@ -7662,8 +7677,15 @@ define build-superimage-target
   $(if $(BUILDING_SYSTEM_OTHER_IMAGE), $(if $(filter system,$(BOARD_SUPER_PARTITION_PARTITION_LIST)), \
     echo "system_other_image=$(INSTALLED_SYSTEMOTHERIMAGE_TARGET)" >> $(2);))
   mkdir -p $(dir $(1))
-  PATH=$(dir $(LPMAKE)):$$PATH \
-    $(BUILD_SUPER_IMAGE) -v $(2) $(1)
+  $(if $(filter-out 1,$(words $(BOARD_SUPER_PARTITION_BLOCK_DEVICES))), \
+    rm -rf $(1)_dir && mkdir -p $(1)_dir && \
+    PATH=$(dir $(LPMAKE)):$$PATH $(BUILD_SUPER_IMAGE) -v $(2) $(1)_dir && \
+    mv $(1)_dir/super_super.img $(1) && \
+    $(foreach dev,$(BOARD_SUPER_PARTITION_BLOCK_DEVICES), \
+      $(if $(filter-out super,$(dev)), \
+        cp $(1)_dir/super_$(dev).img $(PRODUCT_OUT)/super_$(dev).img ;)) \
+    rm -rf $(1)_dir, \
+    PATH=$(dir $(LPMAKE)):$$PATH $(BUILD_SUPER_IMAGE) -v $(2) $(1))
 endef
 
 INSTALLED_SUPERIMAGE_TARGET := $(PRODUCT_OUT)/super.img

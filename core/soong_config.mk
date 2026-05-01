@@ -508,6 +508,7 @@ $(call add_json_map, PartitionVarsForSoongMigrationOnlyDoNotUse)
   $(call add_json_str, BoardSuperPartitionErrorLimit, $(BOARD_SUPER_PARTITION_ERROR_LIMIT))
   $(call add_json_str, BoardSuperPartitionMetadataDevice, $(BOARD_SUPER_PARTITION_METADATA_DEVICE))
   $(call add_json_list, BoardSuperPartitionBlockDevices, $(BOARD_SUPER_PARTITION_BLOCK_DEVICES))
+  $(call add_json_list, BoardSuperPartitionBlockDeviceSizes, $(foreach dev,$(BOARD_SUPER_PARTITION_BLOCK_DEVICES),$(dev):$(BOARD_SUPER_PARTITION_$(call to-upper,$(dev))_DEVICE_SIZE)))
   $(call add_json_map, BoardSuperPartitionGroups)
     $(foreach group, $(BOARD_SUPER_PARTITION_GROUPS), \
       $(call add_json_map, $(group)) \
