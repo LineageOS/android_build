@@ -82,5 +82,5 @@ set_build_flag_and_commit $RELEASE_CONFIG \
 for release_config in trunk trunk_staging; do
     set_build_flag_and_commit $release_config \
         RELEASE_PLATFORM_SDK_VERSION_FULL=$MAJOR.$MINOR \
-        RELEASE_PLATFORM_BASE_SDK_EXTENSION_VERSION=$SDK_EXT_VERSION \
+        RELEASE_PLATFORM_BASE_SDK_EXTENSION_VERSION=$SDK_EXT_VERSION
 done
