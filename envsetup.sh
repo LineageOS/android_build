@@ -893,16 +893,6 @@ function acloud() {
     run_tool_with_logging "ACLOUD" $ACLOUD "${@}"
 }
 
-function flashall()
-{
-    local T=$(gettop)
-    if [ "$T" ]; then
-        "$T/vendor/google/tools/flashall" "$@"
-    else
-        echo "Couldn't locate the top of the tree.  Try setting TOP."
-    fi
-}
-
 # communicate with a running device or emulator, set up necessary state,
 # and run the hat command.
 function runhat()
