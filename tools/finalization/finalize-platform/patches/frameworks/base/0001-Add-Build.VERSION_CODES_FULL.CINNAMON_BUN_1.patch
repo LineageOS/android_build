@@ -3,6 +3,9 @@ From: =?UTF-8?q?M=C3=A5rten=20Kongstad?= <amhk@google.com>
 Date: Fri, 20 Mar 2026 10:33:37 +0000
 Subject: [PATCH] Add Build.VERSION_CODES_FULL.CINNAMON_BUN_1
 
+Bug: 480974361
+Test: N/A
+Flag: NONE platform SDK finalization
 Change-Id: I2fcf1a35bb6e7b1c5e8698f8411b440ec4bb6a58
 ---
  core/api/current.txt            | 1 +
