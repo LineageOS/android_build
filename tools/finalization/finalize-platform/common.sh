@@ -14,6 +14,10 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+export TARGET_PRODUCT=sdk
+export TARGET_RELEASE=$RELEASE_CONFIG
+export TARGET_BUILD_VARIANT=userdebug
+
 # Print a debug message
 function info() {
     local timestamp="$(date +'%Y-%m-%d %H:%M:%S')"
@@ -88,14 +92,10 @@ done
 
 # Define the m function to run the build.
 function m() {
-    local target_product="${TARGET_PRODUCT:-sdk}"
-    local target_release="$RELEASE_CONFIG"
-    local target_build_variant="${TARGET_BUILD_VARIANT:-userdebug}"
-
     "$TOP/build/soong/soong_ui.bash" --make-mode \
-        "TARGET_PRODUCT=$target_product" \
-        "TARGET_RELEASE=$target_release" \
-        "TARGET_BUILD_VARIANT=$target_build_variant" \
+        "TARGET_PRODUCT=$TARGET_PRODUCT" \
+        "TARGET_RELEASE=$TARGET_RELEASE" \
+        "TARGET_BUILD_VARIANT=$TARGET_BUILD_VARIANT" \
         "$@"
 }
 
