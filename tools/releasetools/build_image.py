@@ -350,7 +350,7 @@ def BuildImageMkfs(in_dir, prop_dict, out_file, target_out, fs_config, otatools_
       compress_hints = prop_dict["erofs_default_compress_hints"]
     if "erofs_compress_hints" in prop_dict:
       compress_hints = prop_dict["erofs_compress_hints"]
-    if compress_hints:
+    if compressor and compressor != "none" and compress_hints:
       build_command.extend(["--compress-hints", compress_hints])
 
     build_command.extend(["-b", prop_dict.get("erofs_blocksize", "4096")])
