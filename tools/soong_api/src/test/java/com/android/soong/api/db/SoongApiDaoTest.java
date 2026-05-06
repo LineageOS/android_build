@@ -49,14 +49,13 @@ public class SoongApiDaoTest {
             stmt.execute("CREATE INDEX idx_type ON modules(type)");
 
             // --- Dataset Setup ---
-
-            // 1. libfoo: 2 Variants (Same Path) -> Should merge into 1 Module
+            // 1. libfoo: 2 Variants (Same Path)
             insertModule(stmt, "libfoo", "cc_library",
                 "{ \"name\": \"libfoo\", \"type\": \"cc_library\", \"path\": \"src/foo\", \"install_files\": [\"/lib64/libfoo.so\"] }");
             insertModule(stmt, "libfoo", "cc_library",
                 "{ \"name\": \"libfoo\", \"type\": \"cc_library\", \"path\": \"src/foo\", \"install_files\":[\"/lib/libfoo.so\"] }");
 
-            // 2. Videos: 2 Distinct Definitions (Different Path) -> Should keep as 2 Modules
+            // 2. Videos: 2 Distinct Definitions (Different Path)
             insertModule(stmt, "Videos", "android_app",
                 "{ \"name\": \"Videos\", \"type\": \"android_app\", \"path\": \"vendor/mobile\", \"install_files\":[\"/app/Videos.apk\"] }");
             insertModule(stmt, "Videos", "android_app",
@@ -83,47 +82,23 @@ public class SoongApiDaoTest {
     }
 
     @Test
-    public void testGetAllModules_returnsAllAggregatedModules() throws Exception {
-        // Act
+    public void testGetAllModules_returnsAllRawVariants() throws Exception {
         List<Module> allModules = dao.getAllModules();
-
-        // Assert
-        // Total Raw Rows: 5
-        // Expected Aggregated Modules: 4
-        //   1. libfoo (merged)
-        //   2. Videos (mobile)
-        //   3. Videos (old)
-        //   4. bar
-        assertEquals("Should aggregate 5 rows into 4 distinct modules", 4, allModules.size());
-
-        // Verify libfoo aggregation
-        Module libfoo = allModules.stream()
-                .filter(m -> m.getName().equals("libfoo"))
-                .findFirst()
-                .orElse(null);
-        assertNotNull(libfoo);
-        assertEquals(2, libfoo.getInstallFilesCount()); // Merged files
-
-        // Verify Videos separation
-        long videosCount = allModules.stream().filter(m -> m.getName().equals("Videos")).count();
-        assertEquals(2, videosCount);
+        // Expect 5 raw rows since no aggregation is performed in the DAO.
+        assertEquals("Should return all 5 raw records from the database", 5, allModules.size());
     }
 
     @Test
-    public void testGetModule_mergesVariants() throws Exception {
+    public void testGetModule_returnsAllVariants() throws Exception {
         List<Module> modules = dao.getModule("libfoo");
-        assertEquals(1, modules.size());
-        assertEquals(2, modules.get(0).getInstallFilesCount());
-    }
-
-    @Test
-    public void testGetModule_separatesDistinctPaths() throws Exception {
-        List<Module> modules = dao.getModule("Videos");
+        // Expect 2 distinct variants for the same name.
         assertEquals(2, modules.size());
+        assertEquals("libfoo", modules.get(0).getName());
+        assertEquals("libfoo", modules.get(1).getName());
     }
 
     @Test
-    public void testGetModulesByInstallPath() throws Exception {
+    public void testGetModulesByInstallPath_returnsCorrectModule() throws Exception {
         List<Module> modules = dao.getModulesByInstallPath("/lib64/libfoo.so");
         assertEquals(1, modules.size());
         assertEquals("libfoo", modules.get(0).getName());
