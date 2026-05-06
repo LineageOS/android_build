@@ -24,6 +24,23 @@ apply_patches \
     frameworks/base \
     "$BUNDLED_PATCHES"/frameworks/base/0001-Add-Build.VERSION_CODES_FULL.CINNAMON_BUN_1.patch
 
+# Update SdkExtensions database (must be done in conjunction with updating
+# RELEASE_PLATFORM_SDK_EXTENSION_VERSION)
+m gen_sdk
+gen_sdk --database \
+    "$TOP/packages/modules/SdkExtensions/gen_sdk/extensions_db.textpb" \
+    --action new_sdk \
+    --sdk $SDK_EXT_VERSION
+git_commit \
+    packages/modules/SdkExtensions \
+<<EOF
+Add new SDK extension version $SDK_EXT_VERSION
+
+Bug: $BUG
+Test: N/A
+Flag: NONE platform SDK finalization
+EOF
+
 # set SDK extension versions (or $SDK_EXT_VERSION won't appear in api-versions.xml)
 for release_config in $RELEASE_CONFIG trunk trunk_staging; do
     set_build_flag_and_commit $release_config RELEASE_PLATFORM_SDK_EXTENSION_VERSION=$SDK_EXT_VERSION
