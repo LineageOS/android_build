@@ -19,22 +19,6 @@ if [[ "$(build-flag --quiet --release=$RELEASE_CONFIG get RELEASE_PLATFORM_SDK_V
     return
 fi
 
-# Update SdkExtensions database
-m gen_sdk
-gen_sdk --database \
-    "$TOP/packages/modules/SdkExtensions/gen_sdk/extensions_db.textpb" \
-    --action new_sdk \
-    --sdk $SDK_EXT_VERSION
-git_commit \
-    packages/modules/SdkExtensions \
-<<EOF
-Add new SDK extension version $SDK_EXT_VERSION
-
-Bug: $BUG
-Test: N/A
-Flag: NONE platform SDK finalization
-EOF
-
 # Set SDK ZIP properties
 pushd "$TOP/development"
 
