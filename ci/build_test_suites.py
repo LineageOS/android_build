@@ -136,6 +136,12 @@ class BuildPlanner:
         get_metrics_agent().report_optimized_target(target)
         continue
 
+      if target == 'coverage-artifacts':
+        # Build on-demand for presubmit coverage only when tests are discovered
+        build_targets.add(target)
+        get_metrics_agent().report_unoptimized_target(target, 'Presubmit coverage artifacts required.')
+        continue
+
       regex = r'\b(%s.*)\b' % re.escape(target)
       for opt in test_discovery_zip_regexes:
         try:
