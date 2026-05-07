@@ -70,7 +70,8 @@ public class SoongApiServer {
             try {
                 SoongApiServer.this.stop();
             } catch (InterruptedException e) {
-                e.printStackTrace(System.err);
+                System.err.println("Server shutdown interrupted: " + e.getMessage());
+                Thread.currentThread().interrupt();
             }
             System.err.println("*** SNAPI server shut down");
         }));
@@ -108,7 +109,7 @@ public class SoongApiServer {
                 connection.close();
                 System.out.println("Database connection closed.");
             } catch (SQLException e) {
-                e.printStackTrace();
+                System.err.println("Error closing database connection: " + e.getMessage());
             }
         }
     }
@@ -153,7 +154,6 @@ public class SoongApiServer {
             server.blockUntilShutdown();
         } catch (Exception e) {
             System.err.println("SNAPI Server failed to start: " + e.getMessage());
-            e.printStackTrace();
             System.exit(1);
         }
     }

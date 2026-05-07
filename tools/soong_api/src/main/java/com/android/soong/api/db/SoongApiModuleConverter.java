@@ -1,0 +1,265 @@
+/*
+ * Copyright (C) 2026 The Android Open Source Project
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *      http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+package com.android.soong.api.db;
+
+import com.android.soong.api.proto.Module;
+import com.android.soong.api.proto.TestConfig;
+import com.android.soong.api.proto.TestTrigger;
+import com.android.soong.api.proto.TestWorkflow;
+import com.android.soong.api.proto.TestExecutionPlan;
+import com.android.soong.api.proto.TestSchedulingPlan;
+import com.android.soong.api.proto.TestModulePlan;
+import com.android.soong.api.proto.VariantInfo;
+
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+
+import java.util.function.Consumer;
+import java.util.function.Supplier;
+
+/**
+ * Converter utility to explicitly map raw Soong JSON output into structured
+ * Protobuf Module objects. This provides type-safe, explicit transformations
+ * and completely avoids reflection-based auto-conversion.
+ */
+public class SoongApiModuleConverter {
+
+    // Core Identity Constants
+    private static final String KEY_NAME = "name";
+    private static final String KEY_TYPE = "type";
+    private static final String KEY_PATH = "path";
+    private static final String KEY_BASE_TYPE = "base_type";
+    private static final String KEY_DISABLED = "disabled";
+    private static final String KEY_TEST_ONLY = "test_only";
+    private static final String KEY_TOP_LEVEL_TARGET = "top_level_target";
+    private static final String KEY_INSTALL_FILES = "install_files";
+
+    // Variant Info Constants
+    private static final String KEY_OS = "os";
+    private static final String KEY_ARCH = "arch";
+    private static final String KEY_VARIANT = "variant";
+
+    // Test Config Constants
+    private static final String TYPE_TEST_TRIGGER = "test_trigger";
+    private static final String TYPE_TEST_WORKFLOW = "test_workflow";
+    private static final String TYPE_TEST_EXECUTION_PLAN = "test_execution_plan";
+    private static final String TYPE_TEST_SCHEDULING_PLAN = "test_scheduling_plan";
+
+    private static final String KEY_TEST_IMPORTS = "test_imports";
+    private static final String KEY_TEST_FILE_PATTERNS = "test_file_patterns";
+    private static final String KEY_TEST_WORKFLOWS = "test_workflows";
+    private static final String KEY_EXECUTION_PLAN = "execution_plan";
+    private static final String KEY_SCHEDULING_PLAN = "scheduling_plan";
+    private static final String KEY_TEST_ARGS = "test_args";
+    private static final String KEY_TEST_CODE_UNDER_TEST = "test_code_under_test";
+    private static final String KEY_TEST_MODULES = "test_modules";
+    private static final String KEY_MODULE = "module";
+    private static final String KEY_INCLUDE = "include";
+    private static final String KEY_EXCLUDE = "exclude";
+    private static final String KEY_MODULE_ARGS = "module_args";
+    private static final String KEY_TEST_RELATED_PLANS = "test_related_plans";
+
+    /**
+     * Converts a raw JSON string into a Protobuf Module object explicitly.
+     */
+    public static Module convertToProto(String rawJson) {
+        JsonObject obj;
+        try {
+            obj = JsonParser.parseString(rawJson).getAsJsonObject();
+        } catch (Exception e) {
+            throw new IllegalArgumentException("Failed to parse JSON into JsonObject: " + e.getMessage(), e);
+        }
+
+        Module.Builder builder = Module.newBuilder();
+
+        // 1. Core Identity & Status
+        if (obj.has(KEY_NAME))
+            builder.setName(obj.get(KEY_NAME).getAsString());
+        if (obj.has(KEY_TYPE))
+            builder.setType(obj.get(KEY_TYPE).getAsString());
+        if (obj.has(KEY_PATH))
+            builder.setPath(obj.get(KEY_PATH).getAsString());
+        if (obj.has(KEY_BASE_TYPE))
+            builder.setBaseType(obj.get(KEY_BASE_TYPE).getAsString());
+        if (obj.has(KEY_DISABLED))
+            builder.setDisabled(obj.get(KEY_DISABLED).getAsBoolean());
+        if (obj.has(KEY_TEST_ONLY))
+            builder.setTestOnly(obj.get(KEY_TEST_ONLY).getAsBoolean());
+        if (obj.has(KEY_TOP_LEVEL_TARGET))
+            builder.setTopLevelTarget(obj.get(KEY_TOP_LEVEL_TARGET).getAsBoolean());
+
+        populateRepeatedString(obj, KEY_INSTALL_FILES, builder::addInstallFile);
+
+        // 2. Variant Info
+        if (obj.has(KEY_OS))
+            builder.getVariantInfoBuilder().setOs(obj.get(KEY_OS).getAsString());
+        if (obj.has(KEY_ARCH))
+            builder.getVariantInfoBuilder().setArch(obj.get(KEY_ARCH).getAsString());
+        if (obj.has(KEY_VARIANT))
+            builder.getVariantInfoBuilder().setVariant(obj.get(KEY_VARIANT).getAsString());
+
+        // 3. Extended Info (Test Configs)
+        // Determine the logical type by checking both type and base_type
+        String logicalTestType = getLogicalTestConfigType(builder.getType(), builder.getBaseType());
+        if (logicalTestType != null) {
+            // Pass the internal builder directly
+            buildTestConfig(obj, logicalTestType, builder.getTestConfigBuilder());
+        }
+
+        return builder.build();
+    }
+
+    /**
+     * Returns the effective Test Config module type, considering
+     * soong_config_module_type wrappers.
+     */
+    private static String getLogicalTestConfigType(String type, String baseType) {
+        if (isTestConfigModule(type))
+            return type;
+        if (isTestConfigModule(baseType))
+            return baseType;
+        return null;
+    }
+
+    private static boolean isTestConfigModule(String type) {
+        return TYPE_TEST_TRIGGER.equals(type) ||
+                TYPE_TEST_WORKFLOW.equals(type) ||
+                TYPE_TEST_EXECUTION_PLAN.equals(type) ||
+                TYPE_TEST_SCHEDULING_PLAN.equals(type);
+    }
+
+    /**
+     * Parses the test config directly into the provided TestConfig.Builder.
+     */
+    private static void buildTestConfig(JsonObject obj, String type, TestConfig.Builder configBuilder) {
+        switch (type) {
+            case TYPE_TEST_TRIGGER:
+                TestTrigger.Builder triggerBuilder = configBuilder.getTriggerBuilder();
+                populateRepeatedString(obj, KEY_TEST_IMPORTS, triggerBuilder::addImportPath);
+                populateRepeatedString(obj, KEY_TEST_FILE_PATTERNS, triggerBuilder::addFilePattern);
+
+                if (obj.has(KEY_TEST_WORKFLOWS)) {
+                    populateRepeatedString(obj, KEY_TEST_WORKFLOWS,
+                            triggerBuilder.getWorkflowReferencesBuilder()::addWorkflowName);
+                }
+
+                boolean hasInline = obj.has(KEY_TEST_MODULES) || obj.has(KEY_SCHEDULING_PLAN)
+                        || obj.has(KEY_TEST_CODE_UNDER_TEST);
+                if (hasInline) {
+                    TestTrigger.InlineWorkflow.Builder inlineBuilder = triggerBuilder.getInlineWorkflowBuilder();
+                    populateRepeatedString(obj, KEY_TEST_CODE_UNDER_TEST, inlineBuilder::addCodeUnderTest);
+
+                    // Uses Supplier to directly append new builders to the repeated field list
+                    parseTestModules(obj, inlineBuilder::addTestBuilder);
+
+                    if (obj.has(KEY_SCHEDULING_PLAN)) {
+                        JsonObject spObj = obj.getAsJsonObject(KEY_SCHEDULING_PLAN);
+                        TestWorkflow.InlineSchedulingPlan.Builder inlineSp = inlineBuilder.getSchedulingPlanBuilder();
+                        if (spObj.has(KEY_NAME))
+                            inlineSp.setName(spObj.get(KEY_NAME).getAsString());
+                        parseTestSchedulingPlan(spObj, inlineSp.getPlanBuilder());
+                    }
+                }
+                break;
+
+            case TYPE_TEST_WORKFLOW:
+                TestWorkflow.Builder workflowBuilder = configBuilder.getWorkflowBuilder();
+                if (obj.has(KEY_EXECUTION_PLAN)) {
+                    JsonObject epObj = obj.getAsJsonObject(KEY_EXECUTION_PLAN);
+                    TestWorkflow.InlineExecutionPlan.Builder inlineEp = workflowBuilder.getExecutionPlanBuilder();
+                    if (epObj.has(KEY_NAME))
+                        inlineEp.setName(epObj.get(KEY_NAME).getAsString());
+                    parseTestExecutionPlan(epObj, inlineEp.getPlanBuilder());
+                }
+                if (obj.has(KEY_SCHEDULING_PLAN)) {
+                    JsonObject spObj = obj.getAsJsonObject(KEY_SCHEDULING_PLAN);
+                    TestWorkflow.InlineSchedulingPlan.Builder inlineSp = workflowBuilder.getSchedulingPlanBuilder();
+                    if (spObj.has(KEY_NAME))
+                        inlineSp.setName(spObj.get(KEY_NAME).getAsString());
+                    parseTestSchedulingPlan(spObj, inlineSp.getPlanBuilder());
+                }
+                break;
+
+            case TYPE_TEST_EXECUTION_PLAN:
+                parseTestExecutionPlan(obj, configBuilder.getExecutionPlanBuilder());
+                break;
+
+            case TYPE_TEST_SCHEDULING_PLAN:
+                parseTestSchedulingPlan(obj, configBuilder.getSchedulingPlanBuilder());
+                break;
+        }
+    }
+
+    // --- Explicit Parsing Helpers with Protobuf Builders ---
+
+    private static void parseTestExecutionPlan(JsonObject obj, TestExecutionPlan.Builder epBuilder) {
+        populateRepeatedString(obj, KEY_TEST_ARGS, epBuilder::addArg);
+        populateRepeatedString(obj, KEY_TEST_CODE_UNDER_TEST, epBuilder::addCodeUnderTest);
+        parseTestModules(obj, epBuilder::addTestBuilder);
+    }
+
+    private static void parseTestSchedulingPlan(JsonObject obj, TestSchedulingPlan.Builder spBuilder) {
+        populateRepeatedString(obj, KEY_TEST_RELATED_PLANS, spBuilder::addRelatedPlan);
+    }
+
+    /**
+     * Parses test_modules and uses a Supplier to directly instantiate Builders into
+     * the parent list.
+     */
+    private static void parseTestModules(JsonObject obj, Supplier<TestModulePlan.Builder> builderSupplier) {
+        if (obj.has(KEY_TEST_MODULES)) {
+            if (!obj.get(KEY_TEST_MODULES).isJsonArray()) {
+                throw new IllegalArgumentException("Expected JSON array for key: " + KEY_TEST_MODULES);
+            }
+            JsonArray modules = obj.getAsJsonArray(KEY_TEST_MODULES);
+            for (JsonElement e : modules) {
+                JsonObject modObj = e.getAsJsonObject();
+
+                // Gets the nested builder directly from the parent (e.g.
+                // epBuilder.addTestBuilder())
+                TestModulePlan.Builder modBuilder = builderSupplier.get();
+
+                if (modObj.has(KEY_MODULE))
+                    modBuilder.setModule(modObj.get(KEY_MODULE).getAsString());
+                populateRepeatedString(modObj, KEY_INCLUDE, modBuilder::addInclude);
+                populateRepeatedString(modObj, KEY_EXCLUDE, modBuilder::addExclude);
+                populateRepeatedString(modObj, KEY_MODULE_ARGS, modBuilder::addModuleArg);
+            }
+        }
+    }
+
+    /**
+     * Helper to safely extract JSON arrays and populate Protobuf repeated fields.
+     */
+    private static void populateRepeatedString(JsonObject obj, String key, Consumer<String> setter) {
+        if (obj.has(key)) {
+            if (!obj.get(key).isJsonArray()) {
+                throw new IllegalArgumentException(
+                        "Expected JSON array for key: " + key + ", but got: " + obj.get(key).toString());
+            }
+            JsonArray array = obj.getAsJsonArray(key);
+            for (JsonElement e : array) {
+                if (e.isJsonNull()) {
+                    throw new IllegalArgumentException("Null element found in JSON array for key: " + key);
+                }
+                setter.accept(e.getAsString());
+            }
+        }
+    }
+}

@@ -22,8 +22,8 @@ import static org.junit.Assert.assertFalse;
 
 import com.android.soong.api.db.SoongApiDao;
 import com.android.soong.api.proto.GetAllModulesRequest;
-import com.android.soong.api.proto.GetModuleByInstallPathRequest;
-import com.android.soong.api.proto.GetModuleRequest;
+import com.android.soong.api.proto.GetModulesByInstallPathsRequest;
+import com.android.soong.api.proto.GetModulesRequest;
 import com.android.soong.api.proto.SoongApiServiceGrpc;
 import com.android.soong.api.proto.Module;
 
@@ -115,10 +115,12 @@ public class SoongApiServerTest {
         assertTrue(modules.stream().anyMatch(m -> m.getName().equals("libfoo")));
     }
 
-    @Test
-    public void testGetModule_returnsSpecificData() {
-        GetModuleRequest request = GetModuleRequest.newBuilder().setName("libfoo").build();
-        Iterator<Module> iterator = blockingStub.getModule(request);
+@Test
+    public void testGetModules_returnsSpecificData() {
+        GetModulesRequest request = GetModulesRequest.newBuilder()
+                .addAllName(List.of("libfoo"))
+                .build();
+        Iterator<Module> iterator = blockingStub.getModules(request);
 
         assertTrue(iterator.hasNext());
         Module module = iterator.next();
@@ -127,12 +129,12 @@ public class SoongApiServerTest {
     }
 
     @Test
-    public void testGetModuleByInstallPath_returnsCorrectModule() {
-        GetModuleByInstallPathRequest request = GetModuleByInstallPathRequest.newBuilder()
-                .setInstallPath("/system/app/Bar.apk")
+    public void testGetModulesByInstallPaths_returnsCorrectModule() {
+        GetModulesByInstallPathsRequest request = GetModulesByInstallPathsRequest.newBuilder()
+                .addAllInstallPath(List.of("/system/app/Bar.apk"))
                 .build();
 
-        Iterator<Module> iterator = blockingStub.getModuleByInstallPath(request);
+        Iterator<Module> iterator = blockingStub.getModulesByInstallPaths(request);
         assertTrue(iterator.hasNext());
         assertEquals("app_bar", iterator.next().getName());
     }

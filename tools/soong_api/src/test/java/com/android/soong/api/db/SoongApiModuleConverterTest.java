@@ -1,0 +1,84 @@
+/*
+ * Copyright (C) 2026 The Android Open Source Project
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *      http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+package com.android.soong.api.db;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertTrue;
+
+import com.android.soong.api.proto.Module;
+import com.android.soong.api.proto.TestConfig;
+import org.junit.Test;
+import org.junit.runner.RunWith;
+import org.junit.runners.JUnit4;
+
+@RunWith(JUnit4.class)
+public class SoongApiModuleConverterTest {
+
+    @Test
+    public void testConvertToProto_baseModuleAttributes() {
+        String json = "{ \"name\": \"libc\", \"type\": \"cc_library\", \"install_files\":[\"/system/lib/libc.so\"] }";
+
+        Module module = SoongApiModuleConverter.convertToProto(json);
+
+        assertNotNull(module);
+        assertEquals("libc", module.getName());
+        assertEquals("cc_library", module.getType());
+        assertEquals(1, module.getInstallFileList().size());
+        assertEquals("/system/lib/libc.so", module.getInstallFile(0));
+    }
+
+    @Test
+    public void testConvertToProto_testTriggerMapping() {
+        String json = "{" +
+                "  \"name\": \"my_test_trigger\"," +
+                "  \"type\": \"test_trigger\"," +
+                "  \"test_imports\": [\"path/to/import/A\"]," +
+                "  \"test_workflows\":[\"wf_desktop_postsubmit\"]" +
+                "}";
+
+        Module module = SoongApiModuleConverter.convertToProto(json);
+
+        assertNotNull(module);
+        assertTrue(module.hasTestConfig());
+        TestConfig config = module.getTestConfig();
+        assertTrue(config.hasTrigger());
+
+        assertEquals("path/to/import/A", config.getTrigger().getImportPath(0));
+        assertEquals("wf_desktop_postsubmit", config.getTrigger().getWorkflowReferences().getWorkflowName(0));
+    }
+
+    @Test
+    public void testConvertToProto_testExecutionPlanMapping() {
+        String json = "{" +
+                "  \"name\": \"my_ep\"," +
+                "  \"type\": \"test_execution_plan\"," +
+                "  \"test_modules\":[{\"module\": \"mod1\", \"module_args\": [\"--flag\"]}]," +
+                "  \"test_args\":[\"--global-arg\"]" +
+                "}";
+
+        Module module = SoongApiModuleConverter.convertToProto(json);
+
+        assertNotNull(module);
+        TestConfig config = module.getTestConfig();
+        assertTrue(config.hasExecutionPlan());
+
+        assertEquals("--global-arg", config.getExecutionPlan().getArg(0));
+        assertEquals("mod1", config.getExecutionPlan().getTest(0).getModule());
+        assertEquals("--flag", config.getExecutionPlan().getTest(0).getModuleArg(0));
+    }
+}

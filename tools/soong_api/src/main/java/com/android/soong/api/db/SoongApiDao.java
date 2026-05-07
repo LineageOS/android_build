@@ -24,6 +24,7 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 
 /**
@@ -50,47 +51,57 @@ public class SoongApiDao {
     }
 
     /**
-     * Retrieves modules by name. Returns all distinct variants found.
+     * Retrieves modules by a list of names. Returns all distinct variants found.
      */
-    public List<Module> getModule(String name) throws SQLException {
-        String sql = "SELECT metadata FROM modules WHERE name = ?";
-        return executeQuery(sql, name);
+    public List<Module> getModules(List<String> names) throws SQLException {
+        String placeholders = String.join(",", Collections.nCopies(names.size(), "?"));
+        String sql = "SELECT metadata FROM modules WHERE name IN (" + placeholders + ")";
+
+        return executeQuery(sql, names);
     }
 
     /**
-     * Retrieves modules that install a specific file.
+     * Retrieves modules that install specific files.
      */
-    public List<Module> getModulesByInstallPath(String installPath) throws SQLException {
+    public List<Module> getModulesByInstallPaths(List<String> installPaths) throws SQLException {
+        String placeholders = String.join(",", Collections.nCopies(installPaths.size(), "?"));
+        // Note: The raw DB JSON still uses "install_files", so we query it explicitly.
         String sql = "SELECT metadata FROM modules WHERE EXISTS (" +
                      "  SELECT 1 FROM json_each(modules.metadata, '$.install_files') " +
-                     "  WHERE value = ?" +
+                     "  WHERE value IN (" + placeholders + ")" +
                      ")";
-        return executeQuery(sql, installPath);
+
+        return executeQuery(sql, installPaths);
     }
 
     /**
      * Executes the SQL query and converts each row's metadata JSON into a Module proto.
-     * No aggregation is performed; each row in the result set produces one Module.
      */
-    private List<Module> executeQuery(String sql, String param) throws SQLException {
+    private List<Module> executeQuery(String sql, List<String> params) throws SQLException {
         List<Module> results = new ArrayList<>();
         JsonFormat.Parser parser = JsonFormat.parser().ignoringUnknownFields();
 
         try (PreparedStatement pstmt = connection.prepareStatement(sql)) {
-            if (param != null) {
-                pstmt.setString(1, param);
+            if (params != null) {
+                for (int i = 0; i < params.size(); i++) {
+                    pstmt.setString(i + 1, params.get(i));
+                }
             }
 
             try (ResultSet rs = pstmt.executeQuery()) {
                 while (rs.next()) {
-                    String jsonStr = rs.getString("metadata");
-                    Module.Builder builder = Module.newBuilder();
-                    try {
-                        parser.merge(jsonStr, builder);
-                        results.add(builder.build());
-                    } catch (Exception e) {
-                        System.err.println("Error converting JSON to Protobuf: " + e.getMessage());
+                    String rawJsonStr = rs.getString("metadata");
+
+                    if (rawJsonStr == null || rawJsonStr.trim().isEmpty()) {
+                        throw new SQLException("Database corrupted: metadata column is null or empty.");
                     }
+
+                    Module module = SoongApiModuleConverter.convertToProto(rawJsonStr);
+
+                    if (module == null) {
+                        throw new SQLException("Failed to convert metadata to Proto for JSON: " + rawJsonStr);
+                    }
+                    results.add(module);
                 }
             }
         }

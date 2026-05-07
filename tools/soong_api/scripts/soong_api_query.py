@@ -38,10 +38,10 @@ Usage Examples:
      $ soong_api_query -i
 
   2. Query a running server (in another terminal):
-     $ soong_api_query GetModule --name libc --port <PORT_NUMBER>
+     $ soong_api_query GetModules --name libc --port <PORT_NUMBER>
 
   3. One-shot query (starts and stops a private server automatically):
-     $ soong_api_query GetModule --name libc
+     $ soong_api_query GetModules --name libc
             """
         )
 
@@ -64,7 +64,7 @@ Usage Examples:
         parser.add_argument(
             "method",
             nargs="?",
-            help="The gRPC method to call (e.g., GetModule)"
+            help="The gRPC method to call (e.g., GetModules)"
         )
 
         args, unknown = parser.parse_known_args()
@@ -102,7 +102,7 @@ Usage Examples:
         print(f"\n🚀 Soong API Server is active on localhost:{port}")
         print("=" * 70)
         print("The server is ready. To run queries, open ANOTHER terminal and run:")
-        print(f"\n  soong_api_query GetModule --name <MODULE_NAME> --port {port}")
+        print(f"\n  soong_api_query GetModules --name <MODULE_NAME> --port {port}")
         print(f"  soong_api_query GetAllModules --port {port}")
         print("\nOr use external tools:")
         print(f"  - Postman: Create gRPC request to 'localhost:{port}'")
@@ -121,12 +121,12 @@ Usage Examples:
             def GetAllModules(self):
                 import soong_api_pb2
                 return self.stub.GetAllModules(soong_api_pb2.GetAllModulesRequest())
-            def GetModule(self, name=None, **kwargs):
+            def GetModules(self, names=None, **kwargs):
                 import soong_api_pb2
-                return self.stub.GetModule(soong_api_pb2.GetModuleRequest(name=name))
-            def GetModuleByInstallPath(self, install_path=None, **kwargs):
+                return self.stub.GetModules(soong_api_pb2.GetModulesRequest(name=names))
+            def GetModulesByInstallPaths(self, install_paths=None, **kwargs):
                 import soong_api_pb2
-                return self.stub.GetModuleByInstallPath(soong_api_pb2.GetModuleByInstallPathRequest(install_path=install_path))
+                return self.stub.GetModulesByInstallPaths(soong_api_pb2.GetModulesByInstallPathsRequest(install_path=install_paths))
 
         remote_client = RemoteClient(stub)
         self._execute_query(remote_client, method_name, raw_params)
@@ -134,10 +134,21 @@ Usage Examples:
     def _execute_query(self, client, method_name, raw_params):
         """Common logic to execute a method and print JSON."""
         params = {}
-        for i in range(0, len(raw_params), 2):
-            key = raw_params[i].lstrip('-')
-            if i + 1 < len(raw_params):
-                params[key] = raw_params[i+1]
+        current_key = None
+
+        # Parse arguments to support lists (e.g., --names libc libm)
+        for arg in raw_params:
+            if arg.startswith('-'):
+                current_key = arg.lstrip('-')
+                # Map old singular CLI arguments to new plural argument names internally
+                if current_key == "name":
+                    current_key = "names"
+                elif current_key == "install_path":
+                    current_key = "install_paths"
+
+                params[current_key] = []
+            elif current_key:
+                params[current_key].append(arg)
 
         if not hasattr(client, method_name):
             print(f"Error: Unknown method '{method_name}'.")
