@@ -707,6 +707,10 @@ $(call add_json_map, PartitionVarsForSoongMigrationOnlyDoNotUse)
 
 $(call end_json_map)
 
+ifdef TARGET_RECOVERY_UI_SCREEN_WIDTH
+$(call add_json_val, RecoveryUiScreenWidth, $(TARGET_RECOVERY_UI_SCREEN_WIDTH))
+endif
+
 # For converting vintf_data
 $(call add_json_list, DeviceMatrixFile, $(DEVICE_MATRIX_FILE))
 $(call add_json_list, ProductManifestFiles, $(PRODUCT_MANIFEST_FILES))
