@@ -40,4 +40,5 @@ check-cfg = [
     "cfg(optimize_read_only_java)",
     "cfg(enable_int_flag)",
     "cfg(default_allow_java_impl_interface_removal)",
+    "cfg(finalize_internal_mode)",
 ]
