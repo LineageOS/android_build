@@ -66,7 +66,13 @@ where
                 package
             );
 
-            create_flag_element(package, &pf, config.flag_ids.clone(), &config.finalized_flags)
+            create_flag_element(
+                package,
+                &pf,
+                config.flag_ids.clone(),
+                &config.finalized_flags,
+                config.codegen_mode,
+            )
         })
         .collect::<Result<Vec<FlagElement>>>()?;
     let namespace_flags = gen_flags_by_namespace(&flag_elements);
@@ -269,6 +275,7 @@ fn create_flag_element(
     pf: &ProtoParsedFlag,
     flag_ids: HashMap<String, u16>,
     finalized_flags: &FinalizedFlagMap,
+    codegen_mode: CodegenMode,
 ) -> Result<FlagElement> {
     let device_config_flag = codegen::create_device_config_ident(package, pf.name())
         .expect("values checked at flag parse time");
@@ -301,6 +308,34 @@ fn create_flag_element(
         pf.name()
     );
 
+    // Force all finalized flags to enabled and READ_ONLY for internal
+    // ("production") codegen mode.
+    let (default_value, is_read_write) = if cfg!(finalize_internal_mode)
+        && finalized_sdk_present
+        && type_info.is_boolean
+        && codegen_mode == CodegenMode::Production
+    {
+        // Log a warning if a finalized flag is disabled.
+        // TODO: b/507870455 - Either set up an automated alert for this
+        // failure, or make it a build failure with a workaround for
+        // refinalization.
+        if pf.state() != ProtoFlagState::ENABLED {
+            println!(
+                "VERIFY-FINALIZED: Flag {}.{} disabled but finalized in {:?}!",
+                package,
+                pf.name(),
+                finalized_sdk_value
+            );
+        };
+
+        // Force the value to true and permission to read-only (i.e.,
+        // read_write = false)
+        (serde_json::Value::Bool(true), false)
+    } else {
+        // Otherwise, use the release config settings as normal.
+        (default_value, pf.permission() == ProtoFlagPermission::READ_WRITE)
+    };
+
     Ok(FlagElement {
         container: pf.container().to_string(),
         default_value,
@@ -309,7 +344,7 @@ fn create_flag_element(
         flag_name: pf.name().to_string(),
         flag_name_constant_suffix: pf.name().to_ascii_uppercase(),
         flag_offset: get_flag_offset_in_storage_file(&flag_ids, pf)?,
-        is_read_write: pf.permission() == ProtoFlagPermission::READ_WRITE,
+        is_read_write,
         method_name: format_java_method_name(pf.name()),
         properties: format_property_name(pf.namespace()),
         finalized_sdk_present,
@@ -682,6 +717,8 @@ mod tests {
 
     // Test that the SDK check isn't added unless the library is exported (even
     // if the flag is present in finalized_flags).
+    #[cfg(finalize_internal_mode)] // Since we updated the golden, only run the
+    // test when the flag is enabled.
     #[test]
     fn test_generate_java_code_flags_with_sdk_check() {
         let parsed_flags = crate::test::parse_test_flags();

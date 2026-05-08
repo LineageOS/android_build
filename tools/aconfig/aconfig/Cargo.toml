@@ -39,4 +39,5 @@ check-cfg = [
     "cfg(enable_parse_v4)",
     "cfg(optimize_read_only_java)",
     "cfg(default_allow_java_impl_interface_removal)",
+    "cfg(finalize_internal_mode)",
 ]

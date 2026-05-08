@@ -51,6 +51,10 @@ rust_defaults {
             true: ["default_allow_java_impl_interface_removal"],
             default: [],
         }) +
+        select(release_flag("RELEASE_ACONFIG_FINALIZE_INTERNAL_MODE"), {
+            true: ["finalize_internal_mode"],
+            default: [],
+        }) +
         select(release_flag("RELEASE_ACONFIG_ENABLE_INT_FLAG"), {
             true: ["enable_int_flag"],
             default: [],
