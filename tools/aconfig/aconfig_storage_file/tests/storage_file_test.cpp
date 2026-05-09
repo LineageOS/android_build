@@ -72,7 +72,7 @@ Result<std::vector<FlagValueAndInfoSummary>> get_flag_list_result_with_info(
 
 TEST(AconfigStorageFileTest, test_list_flag) {
   auto flag_list_result = get_flag_list_result("1");
-  ASSERT_TRUE(flag_list_result.ok());
+  ASSERT_TRUE(flag_list_result.has_value());
 
   auto const& flag_list = *flag_list_result;
   ASSERT_EQ(flag_list.size(), 8);
@@ -97,7 +97,7 @@ TEST(AconfigStorageFileTest, test_list_flag) {
 // TODO: b/376256472 - Use parameterized tests.
 TEST(AconfigStorageFileTest, test_list_flag_v2) {
   auto flag_list_result = get_flag_list_result("2");
-  ASSERT_TRUE(flag_list_result.ok());
+  ASSERT_TRUE(flag_list_result.has_value());
 
   auto const& flag_list = *flag_list_result;
   ASSERT_EQ(flag_list.size(), 8);
@@ -122,7 +122,7 @@ TEST(AconfigStorageFileTest, test_list_flag_v2) {
 // TODO: b/376256472 - Use parameterized tests.
 TEST(AconfigStorageFileTest, test_list_flag_v3) {
   auto flag_list_result = get_flag_list_result("3");
-  ASSERT_TRUE(flag_list_result.ok());
+  ASSERT_TRUE(flag_list_result.has_value());
 
   auto const& flag_list = *flag_list_result;
   ASSERT_EQ(flag_list.size(), 8);
@@ -146,7 +146,7 @@ TEST(AconfigStorageFileTest, test_list_flag_v3) {
 
 TEST(AconfigStorageFileTest, test_list_flag_with_info) {
   auto flag_list_result = get_flag_list_result_with_info("1");
-  ASSERT_TRUE(flag_list_result.ok());
+  ASSERT_TRUE(flag_list_result.has_value());
 
   auto const& flag_list = *flag_list_result;
   ASSERT_EQ(flag_list.size(), 8);
@@ -178,7 +178,7 @@ TEST(AconfigStorageFileTest, test_list_flag_with_info) {
 
 TEST(AconfigStorageFileTest, test_list_flag_with_info_v2) {
   auto flag_list_result = get_flag_list_result_with_info("2");
-  ASSERT_TRUE(flag_list_result.ok());
+  ASSERT_TRUE(flag_list_result.has_value());
 
   auto const& flag_list = *flag_list_result;
   ASSERT_EQ(flag_list.size(), 8);
@@ -210,7 +210,7 @@ TEST(AconfigStorageFileTest, test_list_flag_with_info_v2) {
 
 TEST(AconfigStorageFileTest, test_list_flag_with_info_v3) {
   auto flag_list_result = get_flag_list_result_with_info("3");
-  ASSERT_TRUE(flag_list_result.ok());
+  ASSERT_TRUE(flag_list_result.has_value());
 
   auto const& flag_list = *flag_list_result;
   ASSERT_EQ(flag_list.size(), 8);
