@@ -19,10 +19,10 @@ if [[ "$(readlink $TOP/prebuilts/sdk/latest)" == "$MAJOR.$MINOR" ]]; then
     return
 fi
 
-# add Build.VERSION_CODES_FULL.CINNAMON_BUN_1
+# add Build.VERSION_CODES_FULL.CINNAMON_BUN_2
 apply_patches \
     frameworks/base \
-    "$BUNDLED_PATCHES"/frameworks/base/0001-Add-Build.VERSION_CODES_FULL.CINNAMON_BUN_1.patch
+    "$BUNDLED_PATCHES"/frameworks/base/0001-Add-Build.VERSION_CODES_FULL.CINNAMON_BUN_2.patch
 
 # Update SdkExtensions database (must be done in conjunction with updating
 # RELEASE_PLATFORM_SDK_EXTENSION_VERSION)
