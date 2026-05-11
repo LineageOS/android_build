@@ -1867,13 +1867,11 @@ $(SOONG_OUT_DIR)/compliance-metadata/$(TARGET_PRODUCT)/make_modules.csv:
 $(SOONG_OUT_DIR)/compliance-metadata/$(TARGET_PRODUCT)/installed_files.stamp: $(installed_files)
 	touch $@
 
-# -----------------------------------------------------------------
 # ==============================================================================
 # Soong API Integration (Analysis-Time)
 # ==============================================================================
-_MAKE_METADATA_JSON := $(SOONG_OUT_DIR)/soong_api/$(TARGET_PRODUCT)/make-modules.json
-_SOONG_API_ZIP := $(SOONG_OUT_DIR)/soong_api/$(TARGET_PRODUCT)/soong_api.zip
 
+# Make modules for Soong API
 # To populate the JSON 'static_libs' field, we merge two variables:
 # STATIC_LIBS (used by native modules) and LOCAL_STATIC_LIBRARIES (used by Java modules).
 #
@@ -1909,44 +1907,56 @@ endef
 # Preparing make module json content.
 _make_modules := $(strip $(foreach m,$(ALL_MODULES),$(if $(ALL_MODULES.$(m).IS_SOONG_MODULE),,$(m))))
 
-_json_contents := [$(newline)
-_json_indent := $(4space)
-
+$(call json_start_array)
 ifneq ($(_make_modules),)
   $(foreach m,$(_make_modules),$(call add-make-module-to-json,$(m)))
 endif
-
-_json_contents := $(subst $(comma)$(newline)__SV_END,$(newline),$(_json_contents)__SV_END)]$(newline)
+$(call json_end_array)
 
 # Write it to file
-_make_metadata_json := \
-  $(shell mkdir -p $(dir $(_MAKE_METADATA_JSON))) \
-  $(file >$(_MAKE_METADATA_JSON),$(_json_contents))
+_MAKE_MODULES_JSON := $(SOONG_OUT_DIR)/soong_api/$(TARGET_PRODUCT)/make-modules.json
+_make_modules_json := \
+  $(shell mkdir -p $(dir $(_MAKE_MODULES_JSON))) \
+  $(file >$(_MAKE_MODULES_JSON),$(json_contents))
 
-# Merge and update soong_api.zip IN-PLACE
-_make_metadata_soong_integration := \
-  $(shell \
-    if [ ! -f "$(_SOONG_API_ZIP)" ]; then \
-      echo "[SNAPI] ERROR: Soong API Zip not found at $(_SOONG_API_ZIP)"; \
-      exit 1; \
-    fi; \
-    \
-    if [ ! -f "$(_MAKE_METADATA_JSON)" ]; then \
-      echo "[SNAPI] ERROR: Make metadata JSON not found at $(_MAKE_METADATA_JSON)"; \
-      exit 1; \
-    fi; \
-    \
-    zip -qj "$(_SOONG_API_ZIP)" "$(_MAKE_METADATA_JSON)" \
-  )
+# Configs for Soong API
+define add-configs-to-json
+  $(call add_json_map_anon) \
+    $(call add_json_str, name, :configs) \
+    $(call add_json_str, type, :configs) \
+    $(call add_json_str, path, build/make/core) \
+    $(call add_json_str, INSTALLED_SYSTEM_OTHER_ODEX_MARKER, $(INSTALLED_SYSTEM_OTHER_ODEX_MARKER)) \
+    $(call add_json_str_array, installed_files,$(installed_files))
+    $(call add_json_str_array,PRODUCT_COPY_FILES,$(product_copy_files_without_owner)) \
+    $(call add_json_str_array,KERNEL_MODULE_COPY_FILES,$(KERNEL_MODULE_COPY_FILES)) \
+    $(call add_json_str_array,KERNEL_MODULES_BLOCKLIST,$(ALL_KERNEL_MODULES_BLOCKLIST)) \
+    $(call add_json_str_array,INSTALLED_BUILD_PROP_FILES,$(ALL_INSTALLED_BUILD_PROP_FILES)) \
+    $(call add_json_str_array,INSTALLED_PRODUCT_SYSTEM_OTHER_AVBKEY_TARGET,$(INSTALLED_PRODUCT_SYSTEM_OTHER_AVBKEY_TARGET)) \
+    $(call add_json_str_array,ALL_FSVERITY_BUILD_MANIFEST_APK,$(ALL_FSVERITY_BUILD_MANIFEST_APK)) \
+    $(call add_json_str_array,link_config_files,$(SYSTEM_LINKER_CONFIG) $(product_linker_config_file) $(vendor_linker_config_file)) \
+  $(call end_json_map)
+endef
+
+$(call json_start_array)
+$(call add-configs-to-json)
+$(call json_end_array)
+
+_CONFIGS_JSON := $(SOONG_OUT_DIR)/soong_api/$(TARGET_PRODUCT)/configs.json
+_configs_json := \
+  $(shell mkdir -p $(dir $(_CONFIGS_JSON))) \
+  $(file >$(_CONFIGS_JSON),$(json_contents))
+
+# Update soong_api.zip with make-modules.json and configs.json
+_SOONG_API_ZIP := $(SOONG_OUT_DIR)/soong_api/$(TARGET_PRODUCT)/soong_api.zip
+_update_soong_api_zip := $(shell zip -1 -qj "$(_SOONG_API_ZIP)" "$(_MAKE_MODULES_JSON)" "$(_CONFIGS_JSON)")
 
 ifneq ($(.SHELLSTATUS),0)
-  $(error $(_make_metadata_soong_integration))
+  $(error $(_update_soong_api_zip))
 endif
 
 # ==============================================================================
 # End Soong API Integration (Analysis-Time)
 # ==============================================================================
-# -----------------------------------------------------------------
 
 # Remove the always_dirty_file.txt whenever the makefile is evaluated
 $(shell rm -f $(PRODUCT_OUT)/always_dirty_file.txt)
