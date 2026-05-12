@@ -1724,7 +1724,7 @@ def CopyDir(input_dir, patterns, tmpdir_prefix=None):
       if any(fnmatch.fnmatch(rel_path, pattern) for pattern in patterns):
         dst_file = os.path.join(tmpdir, rel_path)
         os.makedirs(os.path.dirname(dst_file), exist_ok=True)
-        shutil.copy(src_file, dst_file)
+        shutil.copy(src_file, dst_file, follow_symlinks=False)
   return tmpdir
 
 
@@ -2152,7 +2152,7 @@ def main(argv):
   logger.info("Signing took %f seconds", signing_duration)
 
   if OPTIONS.vendor_partitions and OPTIONS.vendor_otatools:
-    BuildVendorPartitions(output_zip)
+    BuildVendorPartitions(output_tf_dir)
 
   # Skip building userdata.img and cache.img when signing the target files.
   new_args = ["--is_signing", "--add_missing", "--verbose"]
