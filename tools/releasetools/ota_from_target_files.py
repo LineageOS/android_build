@@ -261,6 +261,11 @@ A/B OTA specific options
   --security_patch_level
       Override the security patch level in target files
 
+  --chunk_size
+      Controls how much data is sent to BSDIFF/PUFFDIFF at a time. Larger chunk
+      size results in smaller OTA size, but longer OTA generation time and more
+      memory used on device for installing the OTA.
+
   --max_threads
       Specify max number of threads allowed when generating A/B OTA
 
@@ -343,6 +348,7 @@ OPTIONS.enable_puffdiff = None
 OPTIONS.enable_lz4diff = False
 OPTIONS.vabc_compression_param = None
 OPTIONS.security_patch_level = None
+OPTIONS.chunk_size = None
 OPTIONS.max_threads = None
 OPTIONS.vabc_cow_version = None
 OPTIONS.compression_factor = None
@@ -1000,6 +1006,9 @@ def GenerateAbOtaPackage(target_file, output_file, source_file=None):
 
   additional_args += ["--security_patch_level", security_patch_level]
 
+  if OPTIONS.chunk_size:
+    additional_args += ["--chunk_size", OPTIONS.chunk_size]
+
   if OPTIONS.max_threads:
     additional_args += ["--max_threads", OPTIONS.max_threads]
 
@@ -1225,6 +1234,21 @@ def main(argv):
                            "integers are allowed." % words[1])
     elif o == "--security_patch_level":
       OPTIONS.security_patch_level = a
+    elif o in ("--chunk_size"):
+      try:
+        val = a.upper()
+        if val.endswith("K"):
+          int_val = int(val[:-1]) * 1024
+        elif val.endswith("M"):
+          int_val = int(val[:-1]) * 1024 * 1024
+        elif val.endswith("G"):
+          int_val = int(val[:-1]) * 1024 * 1024 * 1024
+        else:
+          int_val = int(val)
+        OPTIONS.chunk_size = str(int_val)
+      except ValueError:
+        raise ValueError("Cannot parse value %r for option %r - expecting "
+                         "an integer or value with suffix K/M/G." % (a, o))
     elif o in ("--max_threads"):
       if a.isdigit():
         OPTIONS.max_threads = a
@@ -1302,6 +1326,7 @@ def main(argv):
                                  "enable_lz4diff=",
                                  "vabc_compression_param=",
                                  "security_patch_level=",
+                                 "chunk_size=",
                                  "max_threads=",
                                  "vabc_cow_version=",
                                  "compression_factor=",
