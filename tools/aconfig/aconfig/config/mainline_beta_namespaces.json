@@ -51,6 +51,22 @@
         "com_android_nfcservices": {
             "container": "com.android.nfcservices",
             "allow_exported": true
+        },
+        "com_android_telephonycore": {
+            "container": "com.android.telephonycore",
+            "allow_exported": true
+        },
+        "com_android_uprobestats": {
+            "container": "com.android.uprobestats",
+            "allow_exported": true
+        },
+        "com_android_uwb": {
+            "container": "com.android.uwb",
+            "allow_exported": true
+        },
+        "com_android_webapp": {
+            "container": "com.android.webapp",
+            "allow_exported": true
         }
     }
 }
