@@ -17,7 +17,7 @@
 use anyhow::Result;
 
 use aconfig_storage_file::{
-    get_table_size, PackageTable, PackageTableHeader, PackageTableNode, StorageFileType,
+    PackageTable, PackageTableHeader, PackageTableNode, StorageFileType, get_table_size,
 };
 
 use crate::storage::FlagPackage;
@@ -82,7 +82,7 @@ pub fn create_package_table(
         + node_wrappers.iter().map(|x| x.node.as_bytes(version).len()).sum::<usize>() as u32;
 
     // sort node_wrappers by bucket index for efficiency
-    node_wrappers.sort_by(|a, b| a.bucket_index.cmp(&b.bucket_index));
+    node_wrappers.sort_by_key(|a| a.bucket_index);
 
     // fill all node offset
     let mut offset = header.node_offset;

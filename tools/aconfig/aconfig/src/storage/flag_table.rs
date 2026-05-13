@@ -18,9 +18,9 @@ use crate::commands::{assign_flag_ids, should_include_flag};
 use crate::storage::FlagPackage;
 use aconfig_protos::ProtoFlagPermission;
 use aconfig_storage_file::{
-    get_table_size, FlagTable, FlagTableHeader, FlagTableNode, StorageFileType, StoredFlagType,
+    FlagTable, FlagTableHeader, FlagTableNode, StorageFileType, StoredFlagType, get_table_size,
 };
-use anyhow::{anyhow, Result};
+use anyhow::{Result, anyhow};
 
 fn new_header(container: &str, num_flags: u32, version: u32) -> FlagTableHeader {
     FlagTableHeader {
@@ -113,7 +113,7 @@ pub fn create_flag_table(
         + node_wrappers.iter().map(|x| x.node.into_bytes().len()).sum::<usize>() as u32;
 
     // sort nodes by bucket index for efficiency
-    node_wrappers.sort_by(|a, b| a.bucket_index.cmp(&b.bucket_index));
+    node_wrappers.sort_by_key(|a| a.bucket_index);
 
     // fill all node offset
     let mut offset = header.node_offset;
