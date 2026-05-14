@@ -31,6 +31,9 @@ service SoongApiService {
 
   // Returns a stream of modules that contribute to the specified installation paths.
   rpc GetModulesByInstallPaths(GetModulesByInstallPathsRequest) returns (stream Module);
+
+  // Returns a stream of modules that match the specified built files.
+  rpc GetModulesByBuiltFiles(GetModulesByBuiltFilesRequest) returns (stream Module);
 }
 
 // Request for GetAllModules. Currently empty but allows for future filtering options.
@@ -46,6 +49,12 @@ message GetModulesRequest {
 message GetModulesByInstallPathsRequest {
   // E.g. "out/target/product/vsoc_x86_64/system/lib64/libandroid_log_sys.dylib.so"
   repeated string install_path = 1;
+}
+
+// Request for GetModulesByBuiltFiles.
+message GetModulesByBuiltFilesRequest {
+  // E.g. "out/soong/.intermediates/bionic/libc/libc/android_x86_64_silvermont_shared/libc.so"
+  repeated string built_file = 1;
 }
 
 // Represents the structured metadata of a build module.
