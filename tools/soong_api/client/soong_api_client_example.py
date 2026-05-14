@@ -44,11 +44,11 @@ def main():
             if len(sys.argv) > 1:
                 query_name = sys.argv[1]
 
-            print(f"\n[1] Querying GetModule (Name: {query_name})")
+            print(f"\n[1] Querying GetModules (Name: {query_name})")
             print("-" * 50)
 
-            # Use the convenience method
-            modules = client.GetModule(query_name)
+            # Use the convenience method (Pass as list to demonstrate batch query)
+            modules = client.GetModules([query_name])
             for mod in modules:
                 print_module(mod)
 
@@ -57,11 +57,11 @@ def main():
             # ==========================================
             install_path = "out/target/product/vsoc_x86_64/system_other/product/app/Videos/oat/x86_64/Videos.odex"
 
-            print(f"\n[2] Querying GetModuleByInstallPath (Path: {install_path})")
+            print(f"\n[2] Querying GetModulesByInstallPaths (Path: {install_path})")
             print("-" * 50)
 
             # Use the convenience method
-            modules = client.GetModuleByInstallPath(install_path)
+            modules = client.GetModulesByInstallPaths([install_path])
             for mod in modules:
                 print_module(mod)
 

@@ -18,15 +18,14 @@ package com.android.soong.api.server;
 
 import com.android.soong.api.db.SoongApiDao;
 import com.android.soong.api.proto.GetAllModulesRequest;
-import com.android.soong.api.proto.GetModuleByInstallPathRequest;
-import com.android.soong.api.proto.GetModuleRequest;
+import com.android.soong.api.proto.GetModulesByInstallPathsRequest;
+import com.android.soong.api.proto.GetModulesRequest;
 import com.android.soong.api.proto.SoongApiServiceGrpc;
 import com.android.soong.api.proto.Module;
 
 import io.grpc.Status;
 import io.grpc.stub.StreamObserver;
 
-import java.sql.SQLException;
 import java.util.List;
 
 /**
@@ -41,7 +40,7 @@ public class SoongApiServiceImpl extends SoongApiServiceGrpc.SoongApiServiceImpl
     }
 
     /**
-     * Streams <b>all</b> aggregated modules found in the database.
+     * Streams <b>all</b> modules found in the database.
      */
     @Override
     public void getAllModules(GetAllModulesRequest request, StreamObserver<Module> responseObserver) {
@@ -51,7 +50,7 @@ public class SoongApiServiceImpl extends SoongApiServiceGrpc.SoongApiServiceImpl
                 responseObserver.onNext(module);
             }
             responseObserver.onCompleted();
-        } catch (SQLException e) {
+        } catch (Exception e) {
             responseObserver.onError(Status.INTERNAL
                 .withDescription("Database error during getAllModules: " + e.getMessage())
                 .asRuntimeException());
@@ -59,42 +58,59 @@ public class SoongApiServiceImpl extends SoongApiServiceGrpc.SoongApiServiceImpl
     }
 
     /**
-     * Streams modules matching the given name.
+     * Streams modules matching the given list of names.
      * <p>
-     * Returns a stream because a single name (e.g., "Videos") might map to multiple
-     * distinct module definitions (e.g., different source paths).
+     * Supports batch querying. Returns a stream because a single name (e.g., "Videos")
+     * might map to multiple distinct module definitions (e.g., different source paths,
+     * variants, or architectures).
      */
     @Override
-    public void getModule(GetModuleRequest request, StreamObserver<Module> responseObserver) {
+    public void getModules(GetModulesRequest request, StreamObserver<Module> responseObserver) {
+        List<String> names = request.getNameList();
+        if (names.isEmpty()) {
+            responseObserver.onCompleted();
+            return;
+        }
+
         try {
-            List<Module> modules = dao.getModule(request.getName());
+            // Batch Query: fetch by a list of names
+            List<Module> modules = dao.getModules(request.getNameList());
             for (Module module : modules) {
                 responseObserver.onNext(module);
             }
             responseObserver.onCompleted();
-        } catch (SQLException e) {
+        } catch (Exception e) {
             responseObserver.onError(Status.INTERNAL
-                .withDescription("Database error during getModule: " + e.getMessage())
+                .withDescription("Database error during getModules: " + e.getMessage())
                 .asRuntimeException());
         }
     }
 
     /**
-     * Streams modules that install the specified file.
+     * Streams modules that install the specified files.
      * <p>
-     * Returns a stream because multiple modules may claim to install the same file.
+     * Supports batch querying by taking a list of installation paths. Returns a stream
+     * because multiple modules may claim to install the same file, or multiple paths
+     * were requested.
      */
     @Override
-    public void getModuleByInstallPath(GetModuleByInstallPathRequest request, StreamObserver<Module> responseObserver) {
+    public void getModulesByInstallPaths(GetModulesByInstallPathsRequest request, StreamObserver<Module> responseObserver) {
+        List<String> installPaths = request.getInstallPathList();
+        if (installPaths.isEmpty()) {
+            responseObserver.onCompleted();
+            return;
+        }
+
         try {
-            List<Module> modules = dao.getModulesByInstallPath(request.getInstallPath());
+            // Batch Query: fetch by a list of install paths
+            List<Module> modules = dao.getModulesByInstallPaths(request.getInstallPathList());
             for (Module module : modules) {
                 responseObserver.onNext(module);
             }
             responseObserver.onCompleted();
-        } catch (SQLException e) {
+        } catch (Exception e) {
             responseObserver.onError(Status.INTERNAL
-                .withDescription("Database error during getModuleByInstallPath: " + e.getMessage())
+                .withDescription("Database error during getModulesByInstallPaths: " + e.getMessage())
                 .asRuntimeException());
         }
     }

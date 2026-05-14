@@ -18,6 +18,7 @@ package com.android.soong.api.client;
 
 import com.android.soong.api.proto.Module;
 import com.google.protobuf.util.JsonFormat;
+import java.util.Collections;
 import java.util.Iterator;
 
 public class SoongApiClientExample {
@@ -42,11 +43,11 @@ public class SoongApiClientExample {
                 queryName = args[0];
             }
 
-            System.out.println("\n[1] Querying GetModule (Name: " + queryName + ")");
+            System.out.println("\n[1] Querying GetModules (Name: " + queryName + ")");
             System.out.println("--------------------------------------------------");
 
             // Use the convenience method directly
-            Iterator<Module> nameResponses = client.getModule(queryName);
+            Iterator<Module> nameResponses = client.getModules(Collections.singletonList(queryName));
 
             while (nameResponses.hasNext()) {
                 printModule(jsonPrinter, nameResponses.next());
@@ -57,11 +58,11 @@ public class SoongApiClientExample {
             // ==========================================
             String installPath = "out/target/product/vsoc_x86_64/system_other/product/app/Videos/oat/x86_64/Videos.odex";
 
-            System.out.println("\n[2] Querying GetModuleByInstallPath (Path: " + installPath + ")");
+            System.out.println("\n[2] Querying GetModulesByInstallPaths (Path: " + installPath + ")");
             System.out.println("--------------------------------------------------");
 
             // Use the convenience method directly
-            Iterator<Module> pathResponses = client.getModuleByInstallPath(installPath);
+            Iterator<Module> pathResponses = client.getModulesByInstallPaths(Collections.singletonList(installPath));
 
             while (pathResponses.hasNext()) {
                 printModule(jsonPrinter, pathResponses.next());
@@ -72,7 +73,6 @@ public class SoongApiClientExample {
 
         } catch (Exception e) {
             System.err.println("Fatal Error: " + e.getMessage());
-            e.printStackTrace();
             System.exit(1);
         }
     }

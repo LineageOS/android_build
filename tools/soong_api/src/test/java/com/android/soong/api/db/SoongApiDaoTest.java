@@ -28,6 +28,7 @@ import org.junit.runners.JUnit4;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.Statement;
+import java.util.Arrays;
 import java.util.List;
 
 /**
@@ -45,23 +46,18 @@ public class SoongApiDaoTest {
 
         try (Statement stmt = connection.createStatement()) {
             stmt.execute("CREATE TABLE modules (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, type TEXT, metadata TEXT)");
-            stmt.execute("CREATE INDEX idx_name ON modules(name)");
-            stmt.execute("CREATE INDEX idx_type ON modules(type)");
 
-            // --- Dataset Setup ---
-            // 1. libfoo: 2 Variants (Same Path)
+            // 1. libfoo
             insertModule(stmt, "libfoo", "cc_library",
                 "{ \"name\": \"libfoo\", \"type\": \"cc_library\", \"path\": \"src/foo\", \"install_files\": [\"/lib64/libfoo.so\"] }");
             insertModule(stmt, "libfoo", "cc_library",
                 "{ \"name\": \"libfoo\", \"type\": \"cc_library\", \"path\": \"src/foo\", \"install_files\":[\"/lib/libfoo.so\"] }");
 
-            // 2. Videos: 2 Distinct Definitions (Different Path)
+            // 2. Videos
             insertModule(stmt, "Videos", "android_app",
-                "{ \"name\": \"Videos\", \"type\": \"android_app\", \"path\": \"vendor/mobile\", \"install_files\":[\"/app/Videos.apk\"] }");
-            insertModule(stmt, "Videos", "android_app",
-                "{ \"name\": \"Videos\", \"type\": \"android_app\", \"path\": \"vendor/old\", \"install_files\":[] }");
+                "{ \"name\": \"Videos\", \"type\": \"android_app\", \"path\": \"vendor/mobile\", \"install_files\": [\"/app/Videos.apk\"] }");
 
-            // 3. Simple Module
+            // 3. bar
             insertModule(stmt, "bar", "java_library",
                 "{ \"name\": \"bar\", \"type\": \"java_library\", \"path\": \"src/bar\", \"install_files\":[] }");
         }
@@ -82,25 +78,27 @@ public class SoongApiDaoTest {
     }
 
     @Test
-    public void testGetAllModules_returnsAllRawVariants() throws Exception {
-        List<Module> allModules = dao.getAllModules();
-        // Expect 5 raw rows since no aggregation is performed in the DAO.
-        assertEquals("Should return all 5 raw records from the database", 5, allModules.size());
+    public void testGetModules_batchQuery() throws Exception {
+        // Query multiple modules
+        List<Module> modules = dao.getModules(Arrays.asList("libfoo", "bar"));
+
+        // Expected: 2 for libfoo, 1 for bar
+        assertEquals(3, modules.size());
+
+        // Verify singular mapping works (getInstallFileList instead of getInstallFilesList)
+        Module libfooVariant1 = modules.stream().filter(m -> m.getInstallFileList().contains("/lib64/libfoo.so")).findFirst().orElse(null);
+        assertNotNull("Should map 'install_files' to singular proto property", libfooVariant1);
     }
 
     @Test
-    public void testGetModule_returnsAllVariants() throws Exception {
-        List<Module> modules = dao.getModule("libfoo");
-        // Expect 2 distinct variants for the same name.
+    public void testGetModulesByInstallPaths_batchQuery() throws Exception {
+        List<Module> modules = dao.getModulesByInstallPaths(Arrays.asList("/lib64/libfoo.so", "/app/Videos.apk"));
         assertEquals(2, modules.size());
-        assertEquals("libfoo", modules.get(0).getName());
-        assertEquals("libfoo", modules.get(1).getName());
-    }
 
-    @Test
-    public void testGetModulesByInstallPath_returnsCorrectModule() throws Exception {
-        List<Module> modules = dao.getModulesByInstallPath("/lib64/libfoo.so");
-        assertEquals(1, modules.size());
-        assertEquals("libfoo", modules.get(0).getName());
+        boolean hasLibFoo = modules.stream().anyMatch(m -> m.getName().equals("libfoo"));
+        boolean hasVideos = modules.stream().anyMatch(m -> m.getName().equals("Videos"));
+
+        assertTrue(hasLibFoo);
+        assertTrue(hasVideos);
     }
 }

@@ -17,8 +17,8 @@
 package com.android.soong.api.client;
 
 import com.android.soong.api.proto.GetAllModulesRequest;
-import com.android.soong.api.proto.GetModuleByInstallPathRequest;
-import com.android.soong.api.proto.GetModuleRequest;
+import com.android.soong.api.proto.GetModulesByInstallPathsRequest;
+import com.android.soong.api.proto.GetModulesRequest;
 import com.android.soong.api.proto.Module;
 import com.android.soong.api.proto.SoongApiServiceGrpc;
 import io.grpc.ManagedChannel;
@@ -28,6 +28,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.Iterator;
+import java.util.List;
 import java.util.concurrent.TimeUnit;
 
 /**
@@ -106,26 +107,26 @@ public class SoongApiClient implements AutoCloseable {
     }
 
     /**
-     * Convenience method to get modules by name, hiding the Request builder.
+     * Query modules by a list of names.
      *
-     * @param name The name of the module (e.g., "libc", "Settings").
-     * @return A stream of modules matching the name.
+     * @param names A list of module names (e.g., ["libc", "Settings"]).
+     * @return A stream of modules matching the names.
      */
-    public Iterator<Module> getModule(String name) {
-        GetModuleRequest request = GetModuleRequest.newBuilder().setName(name).build();
-        return blockingStub.getModule(request);
+    public Iterator<Module> getModules(List<String> names) {
+        GetModulesRequest request = GetModulesRequest.newBuilder().addAllName(names).build();
+        return blockingStub.getModules(request);
     }
 
     /**
-     * Convenience method to get modules by install path, hiding the Request builder.
+     * Query modules by their installation paths.
      *
-     * @param installPath The absolute installation path (e.g., "/system/lib64/libc.so").
-     * @return A stream of modules contributing to that path.
+     * @param installPaths A list of installation paths.
+     * @return A stream of modules contributing to those paths.
      */
-    public Iterator<Module> getModuleByInstallPath(String installPath) {
-        GetModuleByInstallPathRequest request =
-                GetModuleByInstallPathRequest.newBuilder().setInstallPath(installPath).build();
-        return blockingStub.getModuleByInstallPath(request);
+    public Iterator<Module> getModulesByInstallPaths(List<String> installPaths) {
+        GetModulesByInstallPathsRequest request =
+                GetModulesByInstallPathsRequest.newBuilder().addAllInstallPath(installPaths).build();
+        return blockingStub.getModulesByInstallPaths(request);
     }
 
     // --- Lifecycle and Internal Management Methods ---

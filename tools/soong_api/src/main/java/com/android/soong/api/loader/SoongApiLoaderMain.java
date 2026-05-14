@@ -46,7 +46,7 @@ public class SoongApiLoaderMain {
             loader.load(new File(inputPath), new File(dbPath));
             System.out.println("Successfully generated Soong API database: " + dbPath);
         } catch (Exception e) {
-            e.printStackTrace();
+            System.err.println("Error generating Soong API database: " + e.getMessage());
             System.exit(1);
         }
     }

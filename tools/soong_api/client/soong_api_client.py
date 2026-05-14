@@ -100,27 +100,37 @@ class SoongApiClient:
         request = soong_api_pb2.GetAllModulesRequest()
         return self.stub.GetAllModules(request)
 
-    def GetModule(self, name=None, **kwargs):
+    def GetModules(self, names=None, **kwargs):
         """
         Query modules by name.
         Args:
-            name (str): The name of the module (e.g., "libc").
+            names (str or list of str): The name(s) of the module(s) (e.g., "libc" or["libc", "libm"]).
         """
-        if not name:
-            raise ValueError("The '--name' argument is required for GetModule.")
-        request = soong_api_pb2.GetModuleRequest(name=name)
-        return self.stub.GetModule(request)
+        if not names:
+            raise ValueError("The 'names' argument is required for GetModules.")
 
-    def GetModuleByInstallPath(self, install_path=None, **kwargs):
+        # Auto-convert string to list for batch query support
+        if isinstance(names, str):
+            names = [names]
+
+        request = soong_api_pb2.GetModulesRequest(name=names)
+        return self.stub.GetModules(request)
+
+    def GetModulesByInstallPaths(self, install_paths=None, **kwargs):
         """
         Query modules by their installation path.
         Args:
-            install_path (str): The absolute installation path (e.g., "/system/lib64/libc.so").
+            install_paths (str or list of str): The installation path(s).
         """
-        if not install_path:
-            raise ValueError("The '--install_path' argument is required for GetModuleByInstallPath.")
-        request = soong_api_pb2.GetModuleByInstallPathRequest(install_path=install_path)
-        return self.stub.GetModuleByInstallPath(request)
+        if not install_paths:
+            raise ValueError("The 'install_paths' argument is required for GetModulesByInstallPaths.")
+
+        # Auto-convert string to list for batch query support
+        if isinstance(install_paths, str):
+            install_paths = [install_paths]
+
+        request = soong_api_pb2.GetModulesByInstallPathsRequest(install_path=install_paths)
+        return self.stub.GetModulesByInstallPaths(request)
 
     # --- Internal Methods ---
 
