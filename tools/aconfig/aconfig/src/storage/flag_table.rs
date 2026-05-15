@@ -113,7 +113,7 @@ pub fn create_flag_table(
         + node_wrappers.iter().map(|x| x.node.into_bytes().len()).sum::<usize>() as u32;
 
     // sort nodes by bucket index for efficiency
-    node_wrappers.sort_by(|a, b| a.bucket_index.cmp(&b.bucket_index));
+    node_wrappers.sort_by_key(|a| a.bucket_index);
 
     // fill all node offset
     let mut offset = header.node_offset;
