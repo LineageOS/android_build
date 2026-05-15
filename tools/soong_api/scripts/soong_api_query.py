@@ -130,6 +130,9 @@ Usage Examples:
             def GetModulesByBuiltFiles(self, built_files=None, **kwargs):
                 import soong_api_pb2
                 return self.stub.GetModulesByBuiltFiles(soong_api_pb2.GetModulesByBuiltFilesRequest(built_file=built_files))
+            def GetModulesByTypes(self, types=None, **kwargs):
+                import soong_api_pb2
+                return self.stub.GetModulesByTypes(soong_api_pb2.GetModulesByTypesRequest(type=types))
 
         remote_client = RemoteClient(stub)
         self._execute_query(remote_client, method_name, raw_params)
@@ -150,6 +153,8 @@ Usage Examples:
                     current_key = "install_paths"
                 elif current_key == "built_file":
                     current_key = "built_files"
+                elif current_key == "type":
+                    current_key = "types"
 
                 params[current_key] = []
             elif current_key:

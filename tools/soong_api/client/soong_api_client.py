@@ -148,6 +148,22 @@ class SoongApiClient:
         request = soong_api_pb2.GetModulesByBuiltFilesRequest(built_file=built_files)
         return self.stub.GetModulesByBuiltFiles(request)
 
+    def GetModulesByTypes(self, types=None, **kwargs):
+        """
+        Query modules by their types.
+        Args:
+            types (str or list of str): The module type(s).
+        """
+        if not types:
+            raise ValueError("The 'types' argument is required for GetModulesByTypes.")
+
+        # Auto-convert string to list for batch query support
+        if isinstance(types, str):
+            types = [types]
+
+        request = soong_api_pb2.GetModulesByTypesRequest(type=types)
+        return self.stub.GetModulesByTypes(request)
+
     # --- Internal Methods ---
 
     def _check_os(self):

@@ -68,6 +68,20 @@ public class SoongApiClientExample {
                 printModule(jsonPrinter, pathResponses.next());
             }
 
+            // ==========================================
+            // Example 3: Query by Module Type
+            // ==========================================
+            String queryType = "cc_library";
+
+            System.out.println("\n[3] Querying GetModulesByTypes (Type: " + queryType + ")");
+            System.out.println("--------------------------------------------------");
+
+            Iterator<Module> typeResponses = client.getModulesByTypes(Collections.singletonList(queryType));
+
+            while (typeResponses.hasNext()) {
+                printModule(jsonPrinter, typeResponses.next());
+            }
+
             System.out.println("--------------------------------------------------");
             System.out.println("Done.");
 

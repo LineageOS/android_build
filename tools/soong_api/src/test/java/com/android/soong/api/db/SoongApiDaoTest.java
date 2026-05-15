@@ -113,4 +113,16 @@ public class SoongApiDaoTest {
         assertTrue(hasLibFoo);
         assertTrue(hasVideos);
     }
+
+    @Test
+    public void testGetModulesByTypes_batchQuery() throws Exception {
+        List<Module> modules = dao.getModulesByTypes(Arrays.asList("cc_library", "java_library"));
+        assertEquals(3, modules.size()); // 2 libfoo (cc_library) + 1 bar (java_library)
+
+        boolean hasLibFoo = modules.stream().anyMatch(m -> m.getName().equals("libfoo"));
+        boolean hasBar = modules.stream().anyMatch(m -> m.getName().equals("bar"));
+
+        assertTrue(hasLibFoo);
+        assertTrue(hasBar);
+    }
 }

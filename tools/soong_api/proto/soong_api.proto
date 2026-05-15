@@ -34,6 +34,9 @@ service SoongApiService {
 
   // Returns a stream of modules that match the specified built files.
   rpc GetModulesByBuiltFiles(GetModulesByBuiltFilesRequest) returns (stream Module);
+
+  // Returns a stream of modules that match the specified module types.
+  rpc GetModulesByTypes(GetModulesByTypesRequest) returns (stream Module);
 }
 
 // Request for GetAllModules. Currently empty but allows for future filtering options.
@@ -55,6 +58,12 @@ message GetModulesByInstallPathsRequest {
 message GetModulesByBuiltFilesRequest {
   // E.g. "out/soong/.intermediates/bionic/libc/libc/android_x86_64_silvermont_shared/libc.so"
   repeated string built_file = 1;
+}
+
+// Request for GetModulesByTypes.
+message GetModulesByTypesRequest {
+  // The types of the modules to filter by (e.g., "cc_library_shared", "rust_library").
+  repeated string type = 1;
 }
 
 // Represents the structured metadata of a build module.

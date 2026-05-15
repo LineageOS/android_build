@@ -65,6 +65,18 @@ def main():
             for mod in modules:
                 print_module(mod)
 
+            # ==========================================
+            # Example 3: Query by Module Type
+            # ==========================================
+            query_type = "cc_library"
+
+            print(f"\n[3] Querying GetModulesByTypes (Type: {query_type})")
+            print("-" * 50)
+
+            modules = client.GetModulesByTypes([query_type])
+            for mod in modules:
+                print_module(mod)
+
             print("-" * 50)
             print("Done.")
 

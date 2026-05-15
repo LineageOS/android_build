@@ -20,6 +20,7 @@ import com.android.soong.api.db.SoongApiDao;
 import com.android.soong.api.proto.GetAllModulesRequest;
 import com.android.soong.api.proto.GetModulesByBuiltFilesRequest;
 import com.android.soong.api.proto.GetModulesByInstallPathsRequest;
+import com.android.soong.api.proto.GetModulesByTypesRequest;
 import com.android.soong.api.proto.GetModulesRequest;
 import com.android.soong.api.proto.SoongApiServiceGrpc;
 import com.android.soong.api.proto.Module;
@@ -136,6 +137,30 @@ public class SoongApiServiceImpl extends SoongApiServiceGrpc.SoongApiServiceImpl
         } catch (Exception e) {
             responseObserver.onError(Status.INTERNAL
                 .withDescription("Database error during getModulesByBuiltFiles: " + e.getMessage())
+                .asRuntimeException());
+        }
+    }
+
+    /**
+     * Streams modules that match the specified module types.
+     */
+    @Override
+    public void getModulesByTypes(GetModulesByTypesRequest request, StreamObserver<Module> responseObserver) {
+        List<String> types = request.getTypeList();
+        if (types.isEmpty()) {
+            responseObserver.onCompleted();
+            return;
+        }
+
+        try {
+            List<Module> modules = dao.getModulesByTypes(types);
+            for (Module module : modules) {
+                responseObserver.onNext(module);
+            }
+            responseObserver.onCompleted();
+        } catch (Exception e) {
+            responseObserver.onError(Status.INTERNAL
+                .withDescription("Database error during getModulesByTypes: " + e.getMessage())
                 .asRuntimeException());
         }
     }

@@ -88,6 +88,20 @@ public class SoongApiDao {
     }
 
     /**
+     * Retrieves modules by a list of types. Returns all distinct variants found.
+     */
+    public List<Module> getModulesByTypes(List<String> types) throws SQLException {
+        String placeholders = String.join(",", Collections.nCopies(types.size(), "?"));
+        String sql = "SELECT metadata FROM modules WHERE type IN (" + placeholders + ") " +
+                     "OR json_extract(metadata, '$.base_type') IN (" + placeholders + ")";
+
+        List<String> params = new ArrayList<>(types);
+        params.addAll(types);
+
+        return executeQuery(sql, params);
+    }
+
+    /**
      * Executes the SQL query and converts each row's metadata JSON into a Module proto.
      */
     private List<Module> executeQuery(String sql, List<String> params) throws SQLException {
