@@ -132,6 +132,22 @@ class SoongApiClient:
         request = soong_api_pb2.GetModulesByInstallPathsRequest(install_path=install_paths)
         return self.stub.GetModulesByInstallPaths(request)
 
+    def GetModulesByBuiltFiles(self, built_files=None, **kwargs):
+        """
+        Query modules by their built files.
+        Args:
+            built_files (str or list of str): The built file path(s).
+        """
+        if not built_files:
+            raise ValueError("The 'built_files' argument is required for GetModulesByBuiltFiles.")
+
+        # Auto-convert string to list for batch query support
+        if isinstance(built_files, str):
+            built_files = [built_files]
+
+        request = soong_api_pb2.GetModulesByBuiltFilesRequest(built_file=built_files)
+        return self.stub.GetModulesByBuiltFiles(request)
+
     # --- Internal Methods ---
 
     def _check_os(self):

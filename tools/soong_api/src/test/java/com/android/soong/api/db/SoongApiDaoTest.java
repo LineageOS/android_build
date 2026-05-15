@@ -49,13 +49,13 @@ public class SoongApiDaoTest {
 
             // 1. libfoo
             insertModule(stmt, "libfoo", "cc_library",
-                "{ \"name\": \"libfoo\", \"type\": \"cc_library\", \"path\": \"src/foo\", \"install_files\": [\"/lib64/libfoo.so\"] }");
+                "{ \"name\": \"libfoo\", \"type\": \"cc_library\", \"path\": \"src/foo\", \"install_files\": [\"/lib64/libfoo.so\"], \"built_files\": [\"out/soong/.intermediates/libfoo.cil\"] }");
             insertModule(stmt, "libfoo", "cc_library",
                 "{ \"name\": \"libfoo\", \"type\": \"cc_library\", \"path\": \"src/foo\", \"install_files\":[\"/lib/libfoo.so\"] }");
 
             // 2. Videos
             insertModule(stmt, "Videos", "android_app",
-                "{ \"name\": \"Videos\", \"type\": \"android_app\", \"path\": \"vendor/mobile\", \"install_files\": [\"/app/Videos.apk\"] }");
+                "{ \"name\": \"Videos\", \"type\": \"android_app\", \"path\": \"vendor/mobile\", \"install_files\": [\"/app/Videos.apk\"], \"built_files\": [\"out/soong/.intermediates/Videos.cil\"] }");
 
             // 3. bar
             insertModule(stmt, "bar", "java_library",
@@ -93,6 +93,18 @@ public class SoongApiDaoTest {
     @Test
     public void testGetModulesByInstallPaths_batchQuery() throws Exception {
         List<Module> modules = dao.getModulesByInstallPaths(Arrays.asList("/lib64/libfoo.so", "/app/Videos.apk"));
+        assertEquals(2, modules.size());
+
+        boolean hasLibFoo = modules.stream().anyMatch(m -> m.getName().equals("libfoo"));
+        boolean hasVideos = modules.stream().anyMatch(m -> m.getName().equals("Videos"));
+
+        assertTrue(hasLibFoo);
+        assertTrue(hasVideos);
+    }
+
+    @Test
+    public void testGetModulesByBuiltFiles_batchQuery() throws Exception {
+        List<Module> modules = dao.getModulesByBuiltFiles(Arrays.asList("out/soong/.intermediates/libfoo.cil", "out/soong/.intermediates/Videos.cil"));
         assertEquals(2, modules.size());
 
         boolean hasLibFoo = modules.stream().anyMatch(m -> m.getName().equals("libfoo"));

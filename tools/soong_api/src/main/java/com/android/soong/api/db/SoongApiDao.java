@@ -75,6 +75,19 @@ public class SoongApiDao {
     }
 
     /**
+     * Retrieves modules that match specific built files.
+     */
+    public List<Module> getModulesByBuiltFiles(List<String> builtFiles) throws SQLException {
+        String placeholders = String.join(",", Collections.nCopies(builtFiles.size(), "?"));
+        String sql = "SELECT metadata FROM modules WHERE EXISTS (" +
+                     "  SELECT 1 FROM json_each(modules.metadata, '$.built_files') " +
+                     "  WHERE value IN (" + placeholders + ")" +
+                     ")";
+
+        return executeQuery(sql, builtFiles);
+    }
+
+    /**
      * Executes the SQL query and converts each row's metadata JSON into a Module proto.
      */
     private List<Module> executeQuery(String sql, List<String> params) throws SQLException {

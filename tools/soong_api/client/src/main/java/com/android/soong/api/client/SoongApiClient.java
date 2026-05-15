@@ -17,6 +17,7 @@
 package com.android.soong.api.client;
 
 import com.android.soong.api.proto.GetAllModulesRequest;
+import com.android.soong.api.proto.GetModulesByBuiltFilesRequest;
 import com.android.soong.api.proto.GetModulesByInstallPathsRequest;
 import com.android.soong.api.proto.GetModulesRequest;
 import com.android.soong.api.proto.Module;
@@ -127,6 +128,18 @@ public class SoongApiClient implements AutoCloseable {
         GetModulesByInstallPathsRequest request =
                 GetModulesByInstallPathsRequest.newBuilder().addAllInstallPath(installPaths).build();
         return blockingStub.getModulesByInstallPaths(request);
+    }
+
+    /**
+     * Query modules by their built files.
+     *
+     * @param builtFiles A list of built files.
+     * @return A stream of modules matching the built files.
+     */
+    public Iterator<Module> getModulesByBuiltFiles(List<String> builtFiles) {
+        GetModulesByBuiltFilesRequest request =
+                GetModulesByBuiltFilesRequest.newBuilder().addAllBuiltFile(builtFiles).build();
+        return blockingStub.getModulesByBuiltFiles(request);
     }
 
     // --- Lifecycle and Internal Management Methods ---

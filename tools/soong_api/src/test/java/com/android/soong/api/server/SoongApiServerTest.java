@@ -22,6 +22,7 @@ import static org.junit.Assert.assertFalse;
 
 import com.android.soong.api.db.SoongApiDao;
 import com.android.soong.api.proto.GetAllModulesRequest;
+import com.android.soong.api.proto.GetModulesByBuiltFilesRequest;
 import com.android.soong.api.proto.GetModulesByInstallPathsRequest;
 import com.android.soong.api.proto.GetModulesRequest;
 import com.android.soong.api.proto.SoongApiServiceGrpc;
@@ -68,7 +69,7 @@ public class SoongApiServerTest {
             stmt.execute("CREATE INDEX idx_type ON modules(type)");
 
             String jsonFoo = "{ \"name\": \"libfoo\", \"type\": \"cc_library\", \"path\": \"src/foo\", " +
-                             "  \"install_files\": [\"/system/lib64/libfoo.so\"] }";
+                             "  \"install_files\": [\"/system/lib64/libfoo.so\"], \"built_files\": [\"out/soong/.intermediates/libfoo.so\"] }";
             stmt.execute(String.format("INSERT INTO modules (name, type, metadata) VALUES ('libfoo', 'cc_library', '%s')", jsonFoo));
 
             String jsonBar = "{ \"name\": \"app_bar\", \"type\": \"android_app\", \"path\": \"src/bar\", " +
@@ -137,5 +138,16 @@ public class SoongApiServerTest {
         Iterator<Module> iterator = blockingStub.getModulesByInstallPaths(request);
         assertTrue(iterator.hasNext());
         assertEquals("app_bar", iterator.next().getName());
+    }
+
+    @Test
+    public void testGetModulesByBuiltFiles_returnsCorrectModule() {
+        GetModulesByBuiltFilesRequest request = GetModulesByBuiltFilesRequest.newBuilder()
+                .addAllBuiltFile(List.of("out/soong/.intermediates/libfoo.so"))
+                .build();
+
+        Iterator<Module> iterator = blockingStub.getModulesByBuiltFiles(request);
+        assertTrue(iterator.hasNext());
+        assertEquals("libfoo", iterator.next().getName());
     }
 }
