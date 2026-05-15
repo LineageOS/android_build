@@ -17,6 +17,8 @@
 package com.android.soong.api.db;
 
 import com.android.soong.api.proto.Module;
+import com.android.soong.api.proto.PackageInfo;
+import com.android.soong.api.proto.LicenseInfo;
 import com.android.soong.api.proto.TestConfig;
 import com.android.soong.api.proto.TestTrigger;
 import com.android.soong.api.proto.TestWorkflow;
@@ -75,6 +77,13 @@ public class SoongApiModuleConverter {
     private static final String KEY_MODULE_ARGS = "module_args";
     private static final String KEY_TEST_RELATED_PLANS = "test_related_plans";
 
+    private static final String KEY_PACKAGE_DEFAULT_APPLICABLE_LICENSES = "package_default_applicable_licenses";
+    private static final String KEY_LICENSE_TEXT = "license_text";
+    private static final String KEY_LICENSE_KINDS = "license_kinds";
+    private static final String KEY_LICENSES = "licenses";
+    private static final String TYPE_PACKAGE = "package";
+    private static final String TYPE_LICENSE = "license";
+
     /**
      * Converts a raw JSON string into a Protobuf Module object explicitly.
      */
@@ -114,34 +123,43 @@ public class SoongApiModuleConverter {
         if (obj.has(KEY_VARIANT))
             builder.getVariantInfoBuilder().setVariant(obj.get(KEY_VARIANT).getAsString());
 
-        // 3. Extended Info (Test Configs)
-        // Determine the logical type by checking both type and base_type
-        String logicalTestType = getLogicalTestConfigType(builder.getType(), builder.getBaseType());
-        if (logicalTestType != null) {
-            // Pass the internal builder directly
-            buildTestConfig(obj, logicalTestType, builder.getTestConfigBuilder());
+        // Map defined licenses
+        if (obj.has(KEY_LICENSES)) {
+            populateRepeatedString(obj, KEY_LICENSES, builder::addLicense);
         }
 
+        // 3. Extended Info Parsing based on module Type
+        String moduleType = getModuleType(builder.getType(), builder.getBaseType());
+        switch (moduleType) {
+            case TYPE_PACKAGE:
+                PackageInfo.Builder pkgBuilder = builder.getPackageInfoBuilder();
+                populateRepeatedString(obj, KEY_PACKAGE_DEFAULT_APPLICABLE_LICENSES, pkgBuilder::addDefaultApplicableLicense);
+                break;
+
+            case TYPE_LICENSE:
+                LicenseInfo.Builder licBuilder = builder.getLicenseInfoBuilder();
+                populateRepeatedString(obj, KEY_LICENSE_KINDS, licBuilder::addLicenseKind);
+                populateRepeatedString(obj, KEY_LICENSE_TEXT, licBuilder::addLicenseText);
+                break;
+
+            case TYPE_TEST_TRIGGER:
+            case TYPE_TEST_WORKFLOW:
+            case TYPE_TEST_EXECUTION_PLAN:
+            case TYPE_TEST_SCHEDULING_PLAN:
+                buildTestConfig(obj, moduleType, builder.getTestConfigBuilder());
+                break;
+        }
         return builder.build();
     }
 
     /**
-     * Returns the effective Test Config module type, considering
-     * soong_config_module_type wrappers.
+     * Returns the effective module type.
      */
-    private static String getLogicalTestConfigType(String type, String baseType) {
-        if (isTestConfigModule(type))
-            return type;
-        if (isTestConfigModule(baseType))
+    private static String getModuleType(String type, String baseType) {
+        if (baseType != null && !baseType.isEmpty()) {
             return baseType;
-        return null;
-    }
-
-    private static boolean isTestConfigModule(String type) {
-        return TYPE_TEST_TRIGGER.equals(type) ||
-                TYPE_TEST_WORKFLOW.equals(type) ||
-                TYPE_TEST_EXECUTION_PLAN.equals(type) ||
-                TYPE_TEST_SCHEDULING_PLAN.equals(type);
+        }
+        return type;
     }
 
     /**

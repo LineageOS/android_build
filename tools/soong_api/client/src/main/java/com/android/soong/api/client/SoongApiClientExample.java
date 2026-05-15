@@ -18,8 +18,10 @@ package com.android.soong.api.client;
 
 import com.android.soong.api.proto.Module;
 import com.google.protobuf.util.JsonFormat;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.Iterator;
+import java.util.List;
 
 public class SoongApiClientExample {
 
@@ -35,22 +37,35 @@ public class SoongApiClientExample {
         // Try-with-resources ensures the client (and the server process) is closed automatically.
         try (SoongApiClient client = new SoongApiClient()) {
 
-            // ==========================================
-            // Example 1: Query by Module Name
-            // ==========================================
-            String queryName = "Videos"; // Default query
+            // ==================================================================
+            // Example 1A: Batch Query by Module & Package Names
+            // ==================================================================
+            List<String> queryNames = Arrays.asList("Videos", "//art");
             if (args.length > 0) {
-                queryName = args[0];
+                queryNames = Arrays.asList(args);
             }
 
-            System.out.println("\n[1] Querying GetModules (Name: " + queryName + ")");
+            System.out.println("\n[1A] Querying GetModules (Names: " + queryNames + ")");
             System.out.println("--------------------------------------------------");
 
             // Use the convenience method directly
-            Iterator<Module> nameResponses = client.getModules(Collections.singletonList(queryName));
+            Iterator<Module> nameResponses = client.getModules(queryNames);
 
             while (nameResponses.hasNext()) {
                 printModule(jsonPrinter, nameResponses.next());
+            }
+
+            // ==================================================================
+            // Example 1B: Query by Fully-Qualified Module Name (Namespace)
+            // ==================================================================
+            String fqName = "//hardware/interfaces/automotive/vehicle/aidl/impl/current/utils/common:VehicleHalUtilHeaders";
+            System.out.println("\n[1B] Querying GetModules by Fully-Qualified Name (Namespace: " + fqName + ")");
+            System.out.println("--------------------------------------------------------------------------------");
+
+            Iterator<Module> fqResponses = client.getModules(Collections.singletonList(fqName));
+
+            while (fqResponses.hasNext()) {
+                printModule(jsonPrinter, fqResponses.next());
             }
 
             // ==========================================
@@ -78,8 +93,13 @@ public class SoongApiClientExample {
 
             Iterator<Module> typeResponses = client.getModulesByTypes(Collections.singletonList(queryType));
 
+            int count = 0;
             while (typeResponses.hasNext()) {
                 printModule(jsonPrinter, typeResponses.next());
+                count++;
+                if (count >= 5) {
+                    break;
+                }
             }
 
             System.out.println("--------------------------------------------------");

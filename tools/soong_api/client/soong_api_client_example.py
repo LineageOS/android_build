@@ -37,18 +37,29 @@ def main():
     try:
         with SoongApiClient() as client:
 
-            # ==========================================
-            # Example 1: Query by Module Name
-            # ==========================================
-            query_name = "Videos"
+            # ==================================================================
+            # Example 1A: Batch Query by Module & Package Names
+            # ==================================================================
+            query_names = ["Videos", "//art"]
             if len(sys.argv) > 1:
-                query_name = sys.argv[1]
+                query_names = sys.argv[1:]
 
-            print(f"\n[1] Querying GetModules (Name: {query_name})")
+            print(f"\n[1A] Querying GetModules (Names: {query_names})")
             print("-" * 50)
 
             # Use the convenience method (Pass as list to demonstrate batch query)
-            modules = client.GetModules([query_name])
+            modules = client.GetModules(query_names)
+            for mod in modules:
+                print_module(mod)
+
+            # ==================================================================
+            # Example 1B: Query by Fully-Qualified Module Name (Namespace)
+            # ==================================================================
+            fq_name = "//hardware/interfaces/automotive/vehicle/aidl/impl/current/utils/common:VehicleHalUtilHeaders"
+            print(f"\n[1B] Querying GetModules by Fully-Qualified Name (Namespace: {fq_name})")
+            print("-" * 80)
+
+            modules = client.GetModules([fq_name])
             for mod in modules:
                 print_module(mod)
 
@@ -73,8 +84,8 @@ def main():
             print(f"\n[3] Querying GetModulesByTypes (Type: {query_type})")
             print("-" * 50)
 
-            modules = client.GetModulesByTypes([query_type])
-            for mod in modules:
+            modules = list(client.GetModulesByTypes([query_type]))
+            for mod in modules[:5]:
                 print_module(mod)
 
             print("-" * 50)

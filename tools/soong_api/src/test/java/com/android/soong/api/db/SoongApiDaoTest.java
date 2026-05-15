@@ -60,6 +60,14 @@ public class SoongApiDaoTest {
             // 3. bar
             insertModule(stmt, "bar", "java_library",
                 "{ \"name\": \"bar\", \"type\": \"java_library\", \"path\": \"src/bar\", \"install_files\":[] }");
+
+            // 4. libfoo under a different path to test module path filtering
+            insertModule(stmt, "libfoo", "cc_library",
+                "{ \"name\": \"libfoo\", \"type\": \"cc_library\", \"path\": \"src/other_foo\", \"install_files\":[\"/other/libfoo.so\"] }");
+
+            // 5. package module for testing package lookup
+            insertModule(stmt, "//src/bar", "package",
+                "{ \"name\": \"//src/bar\", \"type\": \"package\", \"package_default_applicable_licenses\": [\"my_license\"] }");
         }
 
         dao = new SoongApiDao(connection);
@@ -82,12 +90,51 @@ public class SoongApiDaoTest {
         // Query multiple modules
         List<Module> modules = dao.getModules(Arrays.asList("libfoo", "bar"));
 
-        // Expected: 2 for libfoo, 1 for bar
-        assertEquals(3, modules.size());
+        // Expected: 3 for libfoo, 1 for bar
+        assertEquals(4, modules.size());
 
         // Verify singular mapping works (getInstallFileList instead of getInstallFilesList)
         Module libfooVariant1 = modules.stream().filter(m -> m.getInstallFileList().contains("/lib64/libfoo.so")).findFirst().orElse(null);
         assertNotNull("Should map 'install_files' to singular proto property", libfooVariant1);
+    }
+
+    @Test
+    public void testGetModules_packagePathQuery() throws Exception {
+        // Query by fully-qualified name: //package:module
+        List<Module> fqModules = dao.getModules(Arrays.asList("//src/foo:libfoo"));
+
+        // Expected: only the 2 variants of libfoo residing under "src/foo" path
+        assertEquals(2, fqModules.size());
+        assertTrue(fqModules.stream().allMatch(m -> m.getPath().equals("src/foo")));
+
+        // Query by standard name without package path
+        List<Module> allModules = dao.getModules(Arrays.asList("libfoo"));
+
+        // Expected: all 3 variants across both "src/foo" and "src/other_foo" paths
+        assertEquals(3, allModules.size());
+    }
+
+    @Test
+    public void testGetModules_packageQuery() throws Exception {
+        // Query by package name: //src/bar (Rule 2)
+        List<Module> pkgModules = dao.getModules(Arrays.asList("//src/bar"));
+
+        assertEquals(1, pkgModules.size());
+        assertEquals("//src/bar", pkgModules.get(0).getName());
+        assertEquals("package", pkgModules.get(0).getType());
+    }
+
+    @Test
+    public void testGetModules_invalidQueryThrowsException() {
+        // Query with invalid package path format: has colon but doesn't start with //
+        try {
+            dao.getModules(Arrays.asList("src/foo:libfoo"));
+            fail("Should have thrown IllegalArgumentException for package path query not starting with //");
+        } catch (IllegalArgumentException e) {
+            assertTrue(e.getMessage().contains("FQN query containing a colon must start with '//'"));
+        } catch (Exception e) {
+            fail("Should have thrown IllegalArgumentException, but got: " + e);
+        }
     }
 
     @Test
@@ -117,7 +164,7 @@ public class SoongApiDaoTest {
     @Test
     public void testGetModulesByTypes_batchQuery() throws Exception {
         List<Module> modules = dao.getModulesByTypes(Arrays.asList("cc_library", "java_library"));
-        assertEquals(3, modules.size()); // 2 libfoo (cc_library) + 1 bar (java_library)
+        assertEquals(4, modules.size()); // 3 libfoo (cc_library) + 1 bar (java_library)
 
         boolean hasLibFoo = modules.stream().anyMatch(m -> m.getName().equals("libfoo"));
         boolean hasBar = modules.stream().anyMatch(m -> m.getName().equals("bar"));

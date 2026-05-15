@@ -81,4 +81,55 @@ public class SoongApiModuleConverterTest {
         assertEquals("mod1", config.getExecutionPlan().getTest(0).getModule());
         assertEquals("--flag", config.getExecutionPlan().getTest(0).getModuleArg(0));
     }
+
+    @Test
+    public void testConvertToProto_licenseMapping() {
+        // Verify that a module of logical type 'license' is correctly mapped to LicenseInfo.
+        String json = "{" +
+                "  \"name\": \"art_license\"," +
+                "  \"type\": \"license\"," +
+                "  \"license_kinds\": [\"SPDX-license-identifier-Apache-2.0\"]," +
+                "  \"license_text\": [\"art/NOTICE\"]" +
+                "}";
+
+        Module module = SoongApiModuleConverter.convertToProto(json);
+
+        assertNotNull(module);
+        assertTrue(module.hasLicenseInfo());
+        assertEquals("SPDX-license-identifier-Apache-2.0", module.getLicenseInfo().getLicenseKind(0));
+        assertEquals("art/NOTICE", module.getLicenseInfo().getLicenseText(0));
+    }
+
+    @Test
+    public void testConvertToProto_packageMapping() {
+        // Verify that a module of logical type 'package' is correctly mapped to PackageInfo.
+        String json = "{" +
+                "  \"name\": \"art\"," +
+                "  \"type\": \"package\"," +
+                "  \"package_default_applicable_licenses\": [\"art_license\"]" +
+                "}";
+
+        Module module = SoongApiModuleConverter.convertToProto(json);
+
+        assertNotNull(module);
+        assertTrue(module.hasPackageInfo());
+        assertEquals("art_license", module.getPackageInfo().getDefaultApplicableLicense(0));
+    }
+
+    @Test
+    public void testConvertToProto_wrappedModuleMapping() {
+        // Verify that a custom soong config module type is resolved to its underlying built-in type via base_type.
+        String json = "{" +
+                "  \"name\": \"my_wrapped_package\"," +
+                "  \"type\": \"soong_custom_package\"," +
+                "  \"base_type\": \"package\"," +
+                "  \"package_default_applicable_licenses\": [\"my_license\"]" +
+                "}";
+
+        Module module = SoongApiModuleConverter.convertToProto(json);
+
+        assertNotNull(module);
+        assertTrue(module.hasPackageInfo());
+        assertEquals("my_license", module.getPackageInfo().getDefaultApplicableLicense(0));
+    }
 }
