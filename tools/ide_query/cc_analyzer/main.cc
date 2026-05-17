@@ -58,7 +58,6 @@ cc_analyzer::IdeAnalysis ReturnError(llvm::StringRef message) {
 }  // namespace
 
 int main(int argc, char* argv[]) {
-  llvm::InitializeAllTargetInfos();
   llvm::cl::ParseCommandLineOptions(argc, argv);
 
   cc_analyzer::RepoState state;
