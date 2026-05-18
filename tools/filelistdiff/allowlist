@@ -1,11 +1,3 @@
 # Known diffs that are installed in either system image with the configuration
 # b/353429422
 init.environ.rc
-
-# b/513458623: AAOS Specific File List Diff Allowlist
-app/Stk/Stk.apk
-etc/permissions/android.software.live_wallpaper.xml
-priv-app/LiveWallpapersPicker/LiveWallpapersPicker.apk
-priv-app/Tag/Tag.apk
-app/PartnerBookmarksProvider/PartnerBookmarksProvider.apk
-priv-app/DynamicSystemInstallationService/DynamicSystemInstallationService.apk
