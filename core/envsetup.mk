@@ -142,10 +142,30 @@ endif
 # BUILD_OS is the real host doing the build.
 BUILD_OS := $(HOST_OS)
 
+# HOST_ARCH
+ifneq (,$(findstring x86_64,$(UNAME)))
+  HOST_ARCH := x86_64
+  HOST_2ND_ARCH := x86
+  HOST_IS_64_BIT := true
+else ifneq (,$(findstring Darwin arm64,$(UNAME)))
+  # Pretend Darwin arm64 is x86_64 for now
+  HOST_ARCH := x86_64
+  HOST_IS_64_BIT := true
+else ifneq (,$(findstring Linux aarch64,$(UNAME)))
+  HOST_ARCH := arm64
+  HOST_2ND_ARCH :=
+  HOST_IS_64_BIT := true
+else ifneq (,$(findstring i686,$(UNAME))$(findstring x86,$(UNAME)))
+$(error Building on a 32-bit x86 host is not supported: $(UNAME)!)
+endif
+
 # We can do the cross-build only on Linux
 ifeq ($(HOST_OS),linux)
+  # Windows host_cross OS is not supported for linux arm64
+  ifeq ($(HOST_ARCH),arm64)
+    # pass
   # Windows has been the default host_cross OS
-  ifeq (,$(filter-out windows,$(HOST_CROSS_OS)))
+  else ifeq (,$(filter-out windows,$(HOST_CROSS_OS)))
     # We can only create static host binaries for Linux, so if static host
     # binaries are requested, turn off Windows cross-builds.
     ifeq ($(BUILD_HOST_static),)
@@ -169,23 +189,6 @@ endif
 
 ifeq ($(HOST_OS),)
 $(error Unable to determine HOST_OS from uname -sm: $(UNAME)!)
-endif
-
-# HOST_ARCH
-ifneq (,$(findstring x86_64,$(UNAME)))
-  HOST_ARCH := x86_64
-  HOST_2ND_ARCH := x86
-  HOST_IS_64_BIT := true
-else ifneq (,$(findstring Darwin arm64,$(UNAME)))
-  # Pretend Darwin arm64 is x86_64 for now
-  HOST_ARCH := x86_64
-  HOST_IS_64_BIT := true
-else ifneq (,$(findstring Linux aarch64,$(UNAME)))
-  HOST_ARCH := arm64
-  HOST_2ND_ARCH :=
-  HOST_IS_64_BIT := true
-else ifneq (,$(findstring i686,$(UNAME))$(findstring x86,$(UNAME)))
-$(error Building on a 32-bit x86 host is not supported: $(UNAME)!)
 endif
 
 ifeq ($(HOST_OS),darwin)
