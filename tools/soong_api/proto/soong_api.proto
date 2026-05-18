@@ -82,37 +82,41 @@ message Module {
   // E.g. "system/core/libcutils", "build/soong/cc"
   string path = 3;
 
+  // The unique identifier of the variant of the module in a build.
+  // The same variant of a module might have different IDs in different builds.
+  string id = 4;
+
   // A list of files that this module installs to the device partitions.
   // E.g. "out/target/product/vsoc_x86_64/system/lib64/libandroid_log_sys.dylib.so"
-  repeated string install_file = 4;
+  repeated string install_file = 5;
 
   // 2. Extended Identity & Status
 
   // Underlying module type if a module is defined with soong_config_module_type.
   // E.g. "cc_library", "filegroup"
-  string base_type = 5;
+  string base_type = 6;
 
   // True if the module is disabled in the build.
-  bool disabled = 6;
+  bool disabled = 7;
 
   // True if the module is strictly for testing purposes.
-  bool test_only = 7;
+  bool test_only = 8;
 
   // True if this is a top-level testing target.
-  bool top_level_target = 8;
+  bool top_level_target = 9;
 
   // 3. Build Variant Info
   // Applicable to most compiled modules.
-  VariantInfo variant_info = 9;
+  VariantInfo variant_info = 10;
 
   // 4. Module-Specific Extended Info
   // Utilizing `oneof` to enforce strict boundaries between mutually exclusive
   // module properties (e.g. language-specific properties vs test configs).
   oneof extended_info {
-    CcInfo cc_info = 10;
-    JavaInfo java_info = 11;
-    RustInfo rust_info = 12;
-    TestConfig test_config = 13;
+    CcInfo cc_info = 11;
+    JavaInfo java_info = 12;
+    RustInfo rust_info = 13;
+    TestConfig test_config = 14;
   }
 }
 
