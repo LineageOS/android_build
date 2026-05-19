@@ -29,3 +29,12 @@ python_binary_host {
     ],
     embedded_launcher: true,
 }
+
+python_binary_host {
+    name: "soong_api_audit_dups",
+    main: "soong_api_audit_dups.py",
+    srcs: [
+        "soong_api_audit_dups.py",
+    ],
+    embedded_launcher: true,
+}
