@@ -22,7 +22,7 @@ SDK_EXT_VERSION=23
 MARKETING_VERSION=17
 BUG=480974361
 TARGET_RELEASE=cp3a
-BRANCH="re-finalize-$MAJOR.$MINOR"
+BRANCH="finalization"
 
 # Reset to what the version was before finalization (this hides the prebuilts/sdk/<TARGET_SDK> folder)
 RE_FINALIZE_PREVIOUS_SDK_MAJOR=37
