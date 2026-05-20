@@ -33,4 +33,4 @@ BUG=511977987
 RELEASE_CONFIG=cp4a
 
 # The topic branch to perform the work on
-BRANCH="finalize-$MAJOR.$MINOR"
+BRANCH="finalization"
