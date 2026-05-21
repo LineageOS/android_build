@@ -112,6 +112,9 @@ message Module {
   // The team (defined by the owner/vendor) who owns the module.
   string team = 15;
 
+  // The licenses declared on the module
+  repeated string license = 16;
+
   // 4. Module-Specific Extended Info
   // Utilizing `oneof` to enforce strict boundaries between mutually exclusive
   // module properties (e.g. language-specific properties vs test configs).
@@ -120,6 +123,9 @@ message Module {
     JavaInfo java_info = 12;
     RustInfo rust_info = 13;
     TestConfig test_config = 14;
+    LicenseInfo license_info = 17;
+    PackageInfo package_info = 18;
+    // Next ID: 19
   }
 }
 
@@ -320,4 +326,19 @@ message TestModulePlan {
   // Test arguments specific to this individual test module.
   // E.g. "native-test-timeout=900000"
   repeated string module_arg = 4;
+}
+
+// Metadata of a package module, defining package-wide defaults.
+message PackageInfo {
+  // The list of default licenses applicable to the package. (e.g. "Android-Apache-2.0)
+  repeated string default_applicable_license = 1;
+}
+
+// Details of a license module, containing metadata about a specific license.
+message LicenseInfo {
+  // The license kind or SPDX license identifier (e.g., "SPDX-license-identifier-Apache-2.0").
+  repeated string license_kind = 1;
+
+  // Paths to the license text files (e.g., "build/soong/LICENSE").
+  repeated string license_text = 2;
 }
