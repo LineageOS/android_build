@@ -109,6 +109,9 @@ message Module {
   // Applicable to most compiled modules.
   VariantInfo variant_info = 10;
 
+  // The team (defined by the owner/vendor) who owns the module.
+  string team = 15;
+
   // 4. Module-Specific Extended Info
   // Utilizing `oneof` to enforce strict boundaries between mutually exclusive
   // module properties (e.g. language-specific properties vs test configs).
