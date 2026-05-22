@@ -30,6 +30,10 @@ python_library_host {
         "libprotobuf-python",
         "py-grpcio",
     ],
+    visibility: [
+        "//build/make/tools/soong_api:__subpackages__",
+        "//build/make/tools/sbom",
+    ],
 }
 
 // Soong API Python Client Example

@@ -238,3 +238,68 @@ class MetadataDb:
       return rows[0]['cipd_version']
 
     return None
+
+class SoongApiMetadata:
+  def __init__(self, db_path=None):
+    from soong_api_client import SoongApiClient
+    self.client = SoongApiClient(db_path=db_path, rebuild=False)
+
+  def _get_license_texts(self, license_names):
+    resolved_licenses = {}
+    lic_modules = self.client.GetModules(names=license_names)
+    for lic_module in lic_modules:
+      if lic_module.license_info.license_text:
+        resolved_licenses[lic_module.name] = ' '.join(lic_module.license_info.license_text)
+
+    return resolved_licenses
+
+  def dump_debug_db(self, *args, **kwargs):
+    pass
+
+  def get_package_licenses(self, package_name):
+    """Queries default_applicable_licenses of a package and resolves their license_text paths.
+
+    Args:
+      package_name: The package name to query.
+
+    Returns:
+      A dictionary mapping each resolved license name/FQNM to its space-separated
+      license_text file paths. e.g.
+      {
+        'Android-Apache-2.0': 'build/soong/licenses/LICENSE',
+        'darwinn2_janeiro_license': 'vendor/google_devices/gs201/prebuilts/gchips/tpu/LICENSE'
+      }
+    """
+    if not package_name.startswith('//'):
+      package_name = '//' + package_name
+
+    package_module = self.client.GetModules(names=[package_name])[0]
+    if package_module.package_info.default_applicable_licenses:
+      return self._get_license_texts(package_module.package_info.default_applicable_licenses)
+
+    return {}
+
+  def get_module_licenses(self, module_name, package_name):
+    """Fetches module-level licenses, falling back to package-level if undefined.
+
+    Args:
+      module_name: The name of the target Soong module.
+      package_name: The package directory path containing the module.
+
+    Returns:
+      A dictionary mapping each resolved license name/FQN to its space-separated
+      license_text file paths. e.g.
+      {
+        'Android-Apache-2.0': 'build/soong/licenses/LICENSE',
+        'darwinn2_janeiro_license': 'vendor/google_devices/gs201/prebuilts/gchips/tpu/LICENSE'
+      }
+    """
+    pruned_pkg = package_name.removeprefix('//')
+    fqpn = f"{pruned_pkg}:{module_name}"
+    modules = self.client.GetModules(names=[fqpn])
+
+    if modules[0].licenses:
+      return self._get_license_texts(modules[0].licenses)
+
+    # Use default package license if module doesn't have license
+    return self.get_package_licenses(package_name)
