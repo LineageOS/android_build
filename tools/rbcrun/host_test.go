@@ -16,9 +16,7 @@ package rbcrun
 
 import (
 	"fmt"
-	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"testing"
 
@@ -40,16 +38,10 @@ func starlarktestSetup() {
 	resolve.AllowLambda = true
 	starlarktest.DataFile = func(pkgdir, filename string) string {
 		// The caller expects this function to return the path to the
-		// data file. The implementation assumes that the source file
-		// containing the caller and the data file are in the same
-		// directory. It's ugly. Not sure what's the better way.
-		// TODO(asmundak): handle Bazel case
-		_, starlarktestSrcFile, _, _ := runtime.Caller(1)
-		if filepath.Base(starlarktestSrcFile) != "starlarktest.go" {
-			panic(fmt.Errorf("this function should be called from starlarktest.go, got %s",
-				starlarktestSrcFile))
-		}
-		return filepath.Join(filepath.Dir(starlarktestSrcFile), filename)
+		// data file in starlark-go. This implementation assumes that
+		// starlark-go is located in a fixed position relative to rbcrun.
+		// It's ugly. Not sure what's the better way.
+		return filepath.Join("../../../../external/starlark-go", pkgdir, filename)
 	}
 }
 
@@ -63,24 +55,14 @@ func testSetup(t *testing.T) *starlark.Thread {
 			return nil, fmt.Errorf("load not implemented")
 		}}
 	starlarktest.SetReporter(thread, t)
-	if err := os.Chdir(dataDir()); err != nil {
-		t.Fatal(err)
-	}
 	return thread
-}
-
-func dataDir() string {
-	_, thisSrcFile, _, _ := runtime.Caller(0)
-	return filepath.Join(filepath.Dir(thisSrcFile), "testdata")
 }
 
 func exerciseStarlarkTestFile(t *testing.T, starFile string) {
 	// In order to use "assert.star" from go/starlark.net/starlarktest in the tests, provide:
 	//  * load function that handles "assert.star"
 	//  * starlarktest.DataFile function that finds its location
-	if err := os.Chdir(dataDir()); err != nil {
-		t.Fatal(err)
-	}
+	starFile = filepath.Join("testdata", starFile)
 	thread := &starlark.Thread{
 		Load: func(thread *starlark.Thread, module string) (starlark.StringDict, error) {
 			if module == "assert.star" {
@@ -89,11 +71,9 @@ func exerciseStarlarkTestFile(t *testing.T, starFile string) {
 			return nil, fmt.Errorf("load not implemented")
 		}}
 	starlarktest.SetReporter(thread, t)
-	_, thisSrcFile, _, _ := runtime.Caller(0)
-	filename := filepath.Join(filepath.Dir(thisSrcFile), starFile)
 	thread.SetLocal(executionModeKey, ExecutionModeRbc)
 	thread.SetLocal(shellKey, "/bin/sh")
-	if _, err := starlark.ExecFile(thread, filename, nil, rbcBuiltins); err != nil {
+	if _, err := starlark.ExecFile(thread, starFile, nil, rbcBuiltins); err != nil {
 		if err, ok := err.(*starlark.EvalError); ok {
 			t.Fatal(err.Backtrace())
 		}
@@ -104,7 +84,7 @@ func exerciseStarlarkTestFile(t *testing.T, starFile string) {
 func TestFileOps(t *testing.T) {
 	// TODO(asmundak): convert this to use exerciseStarlarkTestFile
 	thread := testSetup(t)
-	if _, err := starlark.ExecFile(thread, "file_ops.star", nil, rbcBuiltins); err != nil {
+	if _, err := starlark.ExecFile(thread, "testdata/file_ops.star", nil, rbcBuiltins); err != nil {
 		if err, ok := err.(*starlark.EvalError); ok {
 			t.Fatal(err.Backtrace())
 		}
@@ -122,10 +102,6 @@ func TestLoad(t *testing.T) {
 			return loader(thread, module)
 		}
 	}
-	dir := dataDir()
-	if err := os.Chdir(filepath.Dir(dir)); err != nil {
-		t.Fatal(err)
-	}
 	thread.SetLocal(allowExternalEntrypointKey, false)
 	thread.SetLocal(callingFileKey, "testdata/load.star")
 	thread.SetLocal(executionModeKey, ExecutionModeRbc)
@@ -139,10 +115,6 @@ func TestLoad(t *testing.T) {
 
 func TestBzlLoadsScl(t *testing.T) {
 	moduleCache = make(map[string]*modentry)
-	dir := dataDir()
-	if err := os.Chdir(filepath.Dir(dir)); err != nil {
-		t.Fatal(err)
-	}
 	vars, _, err := Run("testdata/bzl_loads_scl.bzl", nil, ExecutionModeRbc, false)
 	if err != nil {
 		t.Fatal(err)
@@ -156,10 +128,6 @@ func TestBzlLoadsScl(t *testing.T) {
 
 func TestNonEntrypointBzlLoadsScl(t *testing.T) {
 	moduleCache = make(map[string]*modentry)
-	dir := dataDir()
-	if err := os.Chdir(filepath.Dir(dir)); err != nil {
-		t.Fatal(err)
-	}
 	vars, _, err := Run("testdata/bzl_loads_scl_2.bzl", nil, ExecutionModeRbc, false)
 	if err != nil {
 		t.Fatal(err)
@@ -173,10 +141,6 @@ func TestNonEntrypointBzlLoadsScl(t *testing.T) {
 
 func TestSclLoadsBzl(t *testing.T) {
 	moduleCache = make(map[string]*modentry)
-	dir := dataDir()
-	if err := os.Chdir(filepath.Dir(dir)); err != nil {
-		t.Fatal(err)
-	}
 	_, _, err := Run("testdata/scl_incorrectly_loads_bzl.scl", nil, ExecutionModeScl, false)
 	if err == nil {
 		t.Fatal("Expected failure")
@@ -188,10 +152,6 @@ func TestSclLoadsBzl(t *testing.T) {
 
 func TestCantLoadSymlink(t *testing.T) {
 	moduleCache = make(map[string]*modentry)
-	dir := dataDir()
-	if err := os.Chdir(filepath.Dir(dir)); err != nil {
-		t.Fatal(err)
-	}
 	_, _, err := Run("testdata/test_scl_symlink.scl", nil, ExecutionModeScl, false)
 	if err == nil {
 		t.Fatal("Expected failure")
@@ -202,5 +162,5 @@ func TestCantLoadSymlink(t *testing.T) {
 }
 
 func TestShell(t *testing.T) {
-	exerciseStarlarkTestFile(t, "testdata/shell.star")
+	exerciseStarlarkTestFile(t, "shell.star")
 }
