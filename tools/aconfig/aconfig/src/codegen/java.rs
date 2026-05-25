@@ -266,7 +266,7 @@ struct FlagElement {
     pub properties: String,
     pub finalized_sdk_present: bool,
     pub finalized_sdk_check: String,
-    pub finalized_sdk_annotation: String,
+    pub finalized_in_sdk: u32,
     pub type_info: &'static JavaFlagTypeInfo,
 }
 
@@ -291,7 +291,7 @@ fn create_flag_element(
         (false, ApiLevel(0))
     };
     let finalized_sdk_check = finalized_sdk_value.conditional();
-    let finalized_sdk_annotation = finalized_sdk_value.annotation();
+    let ApiLevel(finalized_in_sdk) = finalized_sdk_value;
 
     let (type_info, default_value) = match pf.type_() {
         ProtoFlagType::FLAG_TYPE_INTEGER => {
@@ -349,7 +349,7 @@ fn create_flag_element(
         properties: format_property_name(pf.namespace()),
         finalized_sdk_present,
         finalized_sdk_check,
-        finalized_sdk_annotation,
+        finalized_in_sdk,
         type_info,
     })
 }
