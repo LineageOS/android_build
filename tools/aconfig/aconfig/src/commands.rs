@@ -73,7 +73,7 @@ pub struct OutputFile {
 
 pub const DEFAULT_FLAG_STATE: ProtoFlagState = ProtoFlagState::DISABLED;
 pub const DEFAULT_FLAG_PERMISSION: ProtoFlagPermission = ProtoFlagPermission::READ_WRITE;
-pub const DEFAULT_FLAG_VALUE_INT: i64 = i64::MAX;
+pub const UNINITIALIZED_INT_FLAG_VALUE: i64 = i64::MAX;
 
 pub const PLATFORM_CONTAINERS: [&str; 4] = ["system", "system_ext", "product", "vendor"];
 
@@ -257,7 +257,7 @@ pub fn parse_flags(
                 _ => flag_type,
             });
             if parsed_flag.type_() == ProtoFlagType::FLAG_TYPE_INTEGER {
-                parsed_flag.set_value_int(DEFAULT_FLAG_VALUE_INT);
+                parsed_flag.set_value_int(UNINITIALIZED_INT_FLAG_VALUE);
             }
             // for fixed read only or forced read only flags, set to read only.
             let flag_permission = if flag_declaration.is_fixed_read_only()
@@ -275,7 +275,7 @@ pub fn parse_flags(
             tracepoint.set_state(DEFAULT_FLAG_STATE);
             tracepoint.set_permission(flag_permission);
             if parsed_flag.type_() == ProtoFlagType::FLAG_TYPE_INTEGER {
-                tracepoint.set_value_int(DEFAULT_FLAG_VALUE_INT);
+                tracepoint.set_value_int(UNINITIALIZED_INT_FLAG_VALUE);
             }
             parsed_flag.trace.push(tracepoint);
 
@@ -1417,7 +1417,7 @@ mod tests {
         "#;
         let parsed_flag = get_parsed_flag_proto("test", "com.first", int_flag, None, None).unwrap();
         assert_eq!(ProtoFlagType::FLAG_TYPE_INTEGER, parsed_flag.type_());
-        assert_eq!(DEFAULT_FLAG_VALUE_INT, parsed_flag.value_int());
+        assert_eq!(UNINITIALIZED_INT_FLAG_VALUE, parsed_flag.value_int());
 
         let bool_flag = r#"
         package: "com.first"
