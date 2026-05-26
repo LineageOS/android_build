@@ -98,7 +98,10 @@ aconfig_declarations {
     name: "aconfig.test.flags",
     package: "com.android.aconfig.test",
     container: "system",
-    srcs: ["tests/test.aconfig"],
+    srcs: ["tests/test.aconfig"] + select(release_flag("RELEASE_ACONFIG_ENABLE_INT_FLAG"), {
+        true: ["tests/test_int.aconfig"],
+        default: [],
+    }),
 }
 
 aconfig_declarations {

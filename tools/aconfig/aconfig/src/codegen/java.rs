@@ -907,20 +907,56 @@ mod tests {
         compare_with_goldens("test_generate_java_code_force_read_only_optimized", generated_files);
     }
 
-    // TODO(b/481848731): Add test to verify that java code can be generated for int flags correctly.
+    #[test]
+    fn test_generate_java_code_int_flags() {
+        let mut parsed_flags = aconfig_protos::ProtoParsedFlags::new();
+        let mut flag = aconfig_protos::ProtoParsedFlag::new();
+        flag.set_package("com.android.aconfig.test".to_string());
+        flag.set_name("rw_int_flag".to_string());
+        flag.set_namespace("aconfig_test".to_string());
+        flag.set_description("This is an int flag".to_string());
+        flag.set_state(aconfig_protos::ProtoFlagState::DISABLED);
+        flag.set_permission(aconfig_protos::ProtoFlagPermission::READ_WRITE);
+        flag.set_type(aconfig_protos::ProtoFlagType::FLAG_TYPE_INTEGER);
+        flag.set_value_int(44);
+        flag.set_container("system".to_string());
+        parsed_flags.parsed_flag.push(flag);
+
+        let flag_ids =
+            assign_flag_ids("com.android.aconfig.test", parsed_flags.parsed_flag.iter()).unwrap();
+        let config = JavaCodegenConfig {
+            codegen_mode: CodegenMode::Production,
+            flag_ids,
+            package_fingerprint: 5801144784618221668,
+            ..Default::default()
+        };
+        let generated_files = generate_java_code(
+            "com.android.aconfig.test",
+            parsed_flags.parsed_flag.into_iter(),
+            config,
+        )
+        .unwrap();
+
+        let feature_flags_impl =
+            generated_files.iter().find(|f| f.path.ends_with("FeatureFlagsImpl.java")).unwrap();
+        let content = String::from_utf8_lossy(&feature_flags_impl.contents);
+        assert!(content.contains("private static long rwIntFlag = 44L;"));
+        assert!(content.contains("rwIntFlag = reader.getInt64FlagValue(0);"));
+        assert!(content.contains("public long rwIntFlag() {"));
+    }
 
     #[test]
     fn test_finalized_non_boolean_flag_fails() {
         let mut parsed_flags = aconfig_protos::ProtoParsedFlags::new();
         let mut flag = aconfig_protos::ProtoParsedFlag::new();
         flag.set_package("com.android.aconfig.test".to_string());
-        flag.set_name("int_flag".to_string());
+        flag.set_name("rw_int_flag".to_string());
         flag.set_namespace("aconfig_test".to_string());
         flag.set_description("This is an int flag".to_string());
         flag.set_state(aconfig_protos::ProtoFlagState::DISABLED);
         flag.set_permission(aconfig_protos::ProtoFlagPermission::READ_WRITE);
         flag.set_type(aconfig_protos::ProtoFlagType::FLAG_TYPE_INTEGER);
-        flag.set_value_int(42);
+        flag.set_value_int(44);
         flag.set_container("system".to_string());
         parsed_flags.parsed_flag.push(flag);
 
@@ -931,7 +967,7 @@ mod tests {
         finalized_flags.insert_if_new(
             ApiLevel::from_sdk_int(36),
             FinalizedFlag {
-                flag_name: "int_flag".to_string(),
+                flag_name: "rw_int_flag".to_string(),
                 package_name: "com.android.aconfig.test".to_string(),
             },
         );
@@ -951,7 +987,7 @@ mod tests {
         .unwrap_err();
         assert_eq!(
             error.to_string(),
-            "flag int_flag has both non-boolean type and finalized SDK, which currently is not supported."
+            "flag rw_int_flag has both non-boolean type and finalized SDK, which currently is not supported."
         );
     }
 

@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-use anyhow::{ensure, Result};
+use anyhow::{Result, ensure};
 use serde::Serialize;
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -25,7 +25,7 @@ use aconfig_protos::{
     ProtoParsedFlag,
 };
 
-use crate::codegen::{self, get_flag_offset_in_storage_file, CodegenMode};
+use crate::codegen::{self, CodegenMode, get_flag_offset_in_storage_file};
 use crate::commands::OutputFile;
 
 pub fn generate_cpp_code<I>(
@@ -302,6 +302,10 @@ public:
     virtual bool enabled_ro_exported() = 0;
 
     virtual bool enabled_rw() = 0;
+
+    virtual int64_t ro_int_flag() = 0;
+
+    virtual int64_t rw_int_flag() = 0;
 };
 
 ACONFIG_NO_DESTROY extern std::unique_ptr<flag_provider_interface> provider_;
@@ -342,6 +346,14 @@ inline bool enabled_rw() {
     return provider_->enabled_rw();
 }
 
+inline int64_t ro_int_flag() {
+    return -11;
+}
+
+inline int64_t rw_int_flag() {
+    return provider_->rw_int_flag();
+}
+
 }
 
 extern "C" {
@@ -364,6 +376,10 @@ bool com_android_aconfig_test_enabled_ro();
 bool com_android_aconfig_test_enabled_ro_exported();
 
 bool com_android_aconfig_test_enabled_rw();
+
+int64_t com_android_aconfig_test_ro_int_flag();
+
+int64_t com_android_aconfig_test_rw_int_flag();
 
 #ifdef __cplusplus
 } // extern "C"
@@ -394,6 +410,9 @@ public:
     virtual bool enabled_ro_exported() = 0;
     virtual bool enabled_rw() = 0;
 
+    virtual int64_t ro_int_flag() = 0;
+    virtual int64_t rw_int_flag() = 0;
+
     virtual void disabled_ro(bool val) = 0;
     virtual void disabled_rw(bool val) = 0;
     virtual void disabled_rw_exported(bool val) = 0;
@@ -403,6 +422,9 @@ public:
     virtual void enabled_ro(bool val) = 0;
     virtual void enabled_ro_exported(bool val) = 0;
     virtual void enabled_rw(bool val) = 0;
+
+    virtual void ro_int_flag(int64_t val) = 0;
+    virtual void rw_int_flag(int64_t val) = 0;
 
     virtual void reset_flags() {}
 };
@@ -481,6 +503,22 @@ inline void enabled_rw(bool val) {
     provider_->enabled_rw(val);
 }
 
+inline int64_t ro_int_flag() {
+    return provider_->ro_int_flag();
+}
+
+inline void ro_int_flag(int64_t val) {
+    provider_->ro_int_flag(val);
+}
+
+inline int64_t rw_int_flag() {
+    return provider_->rw_int_flag();
+}
+
+inline void rw_int_flag(int64_t val) {
+    provider_->rw_int_flag(val);
+}
+
 inline void reset_flags() {
     return provider_->reset_flags();
 }
@@ -526,6 +564,14 @@ bool com_android_aconfig_test_enabled_rw();
 
 void set_com_android_aconfig_test_enabled_rw(bool val);
 
+int64_t com_android_aconfig_test_ro_int_flag();
+
+void set_com_android_aconfig_test_ro_int_flag(int64_t val);
+
+int64_t com_android_aconfig_test_rw_int_flag();
+
+void set_com_android_aconfig_test_rw_int_flag(int64_t val);
+
 void com_android_aconfig_test_reset_flags();
 
 
@@ -568,6 +614,10 @@ public:
     virtual bool enabled_ro() = 0;
 
     virtual bool enabled_rw() = 0;
+
+    virtual int64_t ro_int_flag() = 0;
+
+    virtual int64_t rw_int_flag() = 0;
 };
 
 extern std::unique_ptr<flag_provider_interface> provider_;
@@ -596,6 +646,14 @@ inline bool enabled_rw() {
     return true;
 }
 
+inline int64_t ro_int_flag() {
+    return -11;
+}
+
+inline int64_t rw_int_flag() {
+    return 44;
+}
+
 }
 
 extern "C" {
@@ -613,6 +671,10 @@ bool com_android_aconfig_test_enabled_ro();
 
 bool com_android_aconfig_test_enabled_rw();
 
+int64_t com_android_aconfig_test_ro_int_flag();
+
+int64_t com_android_aconfig_test_rw_int_flag();
+
 #ifdef __cplusplus
 } // extern "C"
 #endif
@@ -627,178 +689,209 @@ bool com_android_aconfig_test_enabled_rw();
 #define LOG_TAG "aconfig_cpp_codegen"
 #define ALOGE(...) __android_log_print(ANDROID_LOG_ERROR, LOG_TAG, __VA_ARGS__)
 #define ALOGI(...) __android_log_print(ANDROID_LOG_INFO, LOG_TAG, __VA_ARGS__)
+
 #include <atomic>
 #include <vector>
+#include <cstdint>
 
 namespace com::android::aconfig::test {
 
-    class flag_provider : public flag_provider_interface {
-        public:
+class flag_provider : public flag_provider_interface {
+    public:
 
-            flag_provider()
-                : flag_value_file_(nullptr)
-                , boolean_cache_(4)
-                , boolean_start_index_()
-                , package_exists_in_storage_(true) {
-                for (size_t i = 0; i < 4; i++) {
-                    boolean_cache_[i] = -1;
-                }
+        flag_provider()
+            : flag_value_file_(nullptr)
+            , boolean_cache_(4)
+            , boolean_start_index_()
+            , int64_cache_(1)
+            , int_start_index_()
+
+            , package_exists_in_storage_(true) {
+            for (size_t i = 0; i < 4; i++) {
+                boolean_cache_[i] = -1;
+            }
+            for (size_t i = 0; i < 1; i++) {
+                int64_cache_[i] = INT64_MIN;
+            }
 
 // Storage files are only available on Android, not on host.
 #ifndef __ANDROID__
+            package_exists_in_storage_ = false;
+            return;
+#endif
+            auto package_map_file_ret = aconfig_storage::get_mapped_file(
+                 "system",
+                 aconfig_storage::StorageFileType::package_map);
+            if (!package_map_file_ret.ok()) {
+                ALOGE("error: failed to get package map file: %s", package_map_file_ret.error().c_str());
                 package_exists_in_storage_ = false;
                 return;
-#endif
+            }
+            std::unique_ptr<aconfig_storage::MappedStorageFile> package_map_file(*package_map_file_ret);
+            auto context = aconfig_storage::get_package_read_context(
+                *package_map_file, "com.android.aconfig.test");
+            if (!context.ok()) {
+                ALOGE("error: failed to get package read context: %s", context.error().c_str());
+                package_exists_in_storage_ = false;
+                return;
+            }
 
-                auto package_map_file_ret = aconfig_storage::get_mapped_file(
-                    "system",
-                    aconfig_storage::StorageFileType::package_map);
-                if (!package_map_file_ret.ok()) {
-                    ALOGE("error: failed to get package map file: %s", package_map_file_ret.error().c_str());
-                    package_exists_in_storage_ = false;
-                    return;
+            if (!(context->package_exists)) {
+                package_exists_in_storage_ = false;
+                return;
+            }
+
+
+            // cache package boolean flag start index
+            boolean_start_index_ = context->boolean_start_index;
+            // cache package integer flag start index
+            int_start_index_ = context->int_start_index;
+
+            auto flag_value_file = aconfig_storage::get_mapped_file(
+                "system",
+                aconfig_storage::StorageFileType::flag_val);
+            if (!flag_value_file.ok()) {
+                ALOGE("error: failed to get flag value file: %s", flag_value_file.error().c_str());
+                package_exists_in_storage_ = false;
+                return;
+            }
+
+            // cache flag value file
+            flag_value_file_ = std::unique_ptr<aconfig_storage::MappedStorageFile>(
+                *flag_value_file);
+
+        }
+        virtual bool disabled_ro() override {
+            return false;
+        }
+        virtual bool disabled_rw() override {
+            if (boolean_cache_[0].load(std::memory_order_relaxed) == -1) {
+                if (!package_exists_in_storage_) {
+                    return false;
                 }
-                std::unique_ptr<aconfig_storage::MappedStorageFile> package_map_file(*package_map_file_ret);
-                auto context = aconfig_storage::get_package_read_context(
-                    *package_map_file, "com.android.aconfig.test");
-                if (!context.ok()) {
-                    ALOGE("error: failed to get package read context: %s", context.error().c_str());
-                    package_exists_in_storage_ = false;
-                    return;
+
+
+                auto value = aconfig_storage::get_boolean_flag_value(
+                    *flag_value_file_,
+                    boolean_start_index_ + 0);
+
+                if (!value.ok()) {
+                    ALOGE("error: failed to read flag value: %s", value.error().c_str());
+                    return false;
                 }
 
-                if (!(context->package_exists)) {
-                    package_exists_in_storage_ = false;
-                    return;
+                boolean_cache_[0].store(*value, std::memory_order_relaxed);
+            }
+            return boolean_cache_[0].load(std::memory_order_relaxed);
+        }
+        virtual bool disabled_rw_exported() override {
+            if (boolean_cache_[1].load(std::memory_order_relaxed) == -1) {
+                if (!package_exists_in_storage_) {
+                    return false;
                 }
 
-                // cache package boolean flag start index
-                boolean_start_index_ = context->boolean_start_index;
 
-                auto flag_value_file = aconfig_storage::get_mapped_file(
-                    "system",
-                    aconfig_storage::StorageFileType::flag_val);
-                if (!flag_value_file.ok()) {
-                    ALOGE("error: failed to get flag value file: %s", flag_value_file.error().c_str());
-                    package_exists_in_storage_ = false;
-                    return;
+                auto value = aconfig_storage::get_boolean_flag_value(
+                    *flag_value_file_,
+                    boolean_start_index_ + 1);
+
+                if (!value.ok()) {
+                    ALOGE("error: failed to read flag value: %s", value.error().c_str());
+                    return false;
                 }
 
-                // cache flag value file
-                flag_value_file_ = std::unique_ptr<aconfig_storage::MappedStorageFile>(
-                    *flag_value_file);
-
+                boolean_cache_[1].store(*value, std::memory_order_relaxed);
             }
-
-
-            virtual bool disabled_ro() override {
-                return false;
-            }
-
-            virtual bool disabled_rw() override {
-                if (boolean_cache_[0].load(std::memory_order_relaxed) == -1) {
-                    if (!package_exists_in_storage_) {
-                        return false;
-                    }
-
-                    auto value = aconfig_storage::get_boolean_flag_value(
-                        *flag_value_file_,
-                        boolean_start_index_ + 0);
-
-                    if (!value.ok()) {
-                        ALOGE("error: failed to read flag value: %s", value.error().c_str());
-                        return false;
-                    }
-
-                    boolean_cache_[0].store(*value, std::memory_order_relaxed);
+            return boolean_cache_[1].load(std::memory_order_relaxed);
+        }
+        virtual bool disabled_rw_in_other_namespace() override {
+            if (boolean_cache_[2].load(std::memory_order_relaxed) == -1) {
+                if (!package_exists_in_storage_) {
+                    return false;
                 }
-                return boolean_cache_[0].load(std::memory_order_relaxed);
-            }
 
-            virtual bool disabled_rw_exported() override {
-                if (boolean_cache_[1].load(std::memory_order_relaxed) == -1) {
-                    if (!package_exists_in_storage_) {
-                        return false;
-                    }
 
-                    auto value = aconfig_storage::get_boolean_flag_value(
-                        *flag_value_file_,
-                        boolean_start_index_ + 1);
+                auto value = aconfig_storage::get_boolean_flag_value(
+                    *flag_value_file_,
+                    boolean_start_index_ + 2);
 
-                    if (!value.ok()) {
-                        ALOGE("error: failed to read flag value: %s", value.error().c_str());
-                        return false;
-                    }
-
-                    boolean_cache_[1].store(*value, std::memory_order_relaxed);
+                if (!value.ok()) {
+                    ALOGE("error: failed to read flag value: %s", value.error().c_str());
+                    return false;
                 }
-                return boolean_cache_[1].load(std::memory_order_relaxed);
+
+                boolean_cache_[2].store(*value, std::memory_order_relaxed);
             }
-
-            virtual bool disabled_rw_in_other_namespace() override {
-                if (boolean_cache_[2].load(std::memory_order_relaxed) == -1) {
-                    if (!package_exists_in_storage_) {
-                        return false;
-                    }
-
-                    auto value = aconfig_storage::get_boolean_flag_value(
-                        *flag_value_file_,
-                        boolean_start_index_ + 2);
-
-                    if (!value.ok()) {
-                        ALOGE("error: failed to read flag value: %s", value.error().c_str());
-                        return false;
-                    }
-
-                    boolean_cache_[2].store(*value, std::memory_order_relaxed);
+            return boolean_cache_[2].load(std::memory_order_relaxed);
+        }
+        virtual bool enabled_fixed_ro() override {
+            return COM_ANDROID_ACONFIG_TEST_ENABLED_FIXED_RO;
+        }
+        virtual bool enabled_fixed_ro_exported() override {
+            return COM_ANDROID_ACONFIG_TEST_ENABLED_FIXED_RO_EXPORTED;
+        }
+        virtual bool enabled_ro() override {
+            return true;
+        }
+        virtual bool enabled_ro_exported() override {
+            return true;
+        }
+        virtual bool enabled_rw() override {
+            if (boolean_cache_[3].load(std::memory_order_relaxed) == -1) {
+                if (!package_exists_in_storage_) {
+                    return true;
                 }
-                return boolean_cache_[2].load(std::memory_order_relaxed);
-            }
 
-            virtual bool enabled_fixed_ro() override {
-                return COM_ANDROID_ACONFIG_TEST_ENABLED_FIXED_RO;
-            }
 
-            virtual bool enabled_fixed_ro_exported() override {
-                return COM_ANDROID_ACONFIG_TEST_ENABLED_FIXED_RO_EXPORTED;
-            }
+                auto value = aconfig_storage::get_boolean_flag_value(
+                    *flag_value_file_,
+                    boolean_start_index_ + 7);
 
-            virtual bool enabled_ro() override {
-                return true;
-            }
-
-            virtual bool enabled_ro_exported() override {
-                return true;
-            }
-
-            virtual bool enabled_rw() override {
-                if (boolean_cache_[3].load(std::memory_order_relaxed) == -1) {
-                    if (!package_exists_in_storage_) {
-                        return true;
-                    }
-
-                    auto value = aconfig_storage::get_boolean_flag_value(
-                        *flag_value_file_,
-                        boolean_start_index_ + 7);
-
-                    if (!value.ok()) {
-                        ALOGE("error: failed to read flag value: %s", value.error().c_str());
-                        return true;
-                    }
-
-                    boolean_cache_[3].store(*value, std::memory_order_relaxed);
+                if (!value.ok()) {
+                    ALOGE("error: failed to read flag value: %s", value.error().c_str());
+                    return true;
                 }
-                return boolean_cache_[3].load(std::memory_order_relaxed);
+
+                boolean_cache_[3].store(*value, std::memory_order_relaxed);
             }
+            return boolean_cache_[3].load(std::memory_order_relaxed);
+        }
+        virtual int64_t ro_int_flag() override {
+            return -11;
+        }
+        virtual int64_t rw_int_flag() override {
+            if (int64_cache_[0].load(std::memory_order_relaxed) == INT64_MIN) {
+                if (!package_exists_in_storage_) {
+                    return 44;
+                }
+
+
+                auto value = aconfig_storage::get_int64_flag_value(
+                    *flag_value_file_,
+                    int_start_index_ + 9);
+
+                if (!value.ok()) {
+                    ALOGE("error: failed to read flag value: %s", value.error().c_str());
+                    return 44;
+                }
+
+                int64_cache_[0].store(*value, std::memory_order_relaxed);
+            }
+            return int64_cache_[0].load(std::memory_order_relaxed);
+        }
 
     private:
         std::unique_ptr<aconfig_storage::MappedStorageFile> flag_value_file_;
-
         std::vector<std::atomic_int8_t> boolean_cache_;
 
         uint32_t boolean_start_index_;
 
+        std::vector<std::atomic_int64_t> int64_cache_;
+
+        uint32_t int_start_index_;
+
         bool package_exists_in_storage_;
+
 
     };
 
@@ -809,6 +902,7 @@ namespace com::android::aconfig::test {
 
     std::unique_ptr<flag_provider_interface> provider_(get_provider_instance());
 }
+
 
 bool com_android_aconfig_test_disabled_ro() {
     return false;
@@ -846,6 +940,13 @@ bool com_android_aconfig_test_enabled_rw() {
     return com::android::aconfig::test::enabled_rw();
 }
 
+int64_t com_android_aconfig_test_ro_int_flag() {
+    return -11;
+}
+
+int64_t com_android_aconfig_test_rw_int_flag() {
+    return com::android::aconfig::test::rw_int_flag();
+}
 "#;
 
     const PROD_SOURCE_FILE_EXPECTED_WITH_FINGERPRINT: &str = r#"
@@ -857,214 +958,234 @@ bool com_android_aconfig_test_enabled_rw() {
 #define LOG_TAG "aconfig_cpp_codegen"
 #define ALOGE(...) __android_log_print(ANDROID_LOG_ERROR, LOG_TAG, __VA_ARGS__)
 #define ALOGI(...) __android_log_print(ANDROID_LOG_INFO, LOG_TAG, __VA_ARGS__)
+
 #include <atomic>
 #include <vector>
+#include <cstdint>
 
 namespace com::android::aconfig::test {
 
-    class flag_provider : public flag_provider_interface {
-        public:
+class flag_provider : public flag_provider_interface {
+    public:
 
-            flag_provider()
-                : flag_value_file_(nullptr)
-                , boolean_cache_(4)
-                , boolean_start_index_()
-                , package_exists_in_storage_(true)
-                , fingerprint_matches_(true) {
-                for (size_t i = 0; i < 4; i++) {
-                    boolean_cache_[i] = -1;
-                }
+        flag_provider()
+            : flag_value_file_(nullptr)
+            , boolean_cache_(4)
+            , boolean_start_index_()
+            , int64_cache_(1)
+            , int_start_index_()
+            , package_exists_in_storage_(true)
+            , fingerprint_matches_(true) {
+            for (size_t i = 0; i < 4; i++) {
+                boolean_cache_[i] = -1;
+            }
+            for (size_t i = 0; i < 1; i++) {
+                int64_cache_[i] = INT64_MIN;
+            }
 
 // Storage files are only available on Android, not on host.
 #ifndef __ANDROID__
+            package_exists_in_storage_ = false;
+            return;
+#endif
+            auto package_map_file_ret = aconfig_storage::get_mapped_file(
+                 "system",
+                 aconfig_storage::StorageFileType::package_map);
+            if (!package_map_file_ret.ok()) {
+                ALOGE("error: failed to get package map file: %s", package_map_file_ret.error().c_str());
                 package_exists_in_storage_ = false;
                 return;
-#endif
+            }
+            std::unique_ptr<aconfig_storage::MappedStorageFile> package_map_file(*package_map_file_ret);
+            auto context = aconfig_storage::get_package_read_context(
+                *package_map_file, "com.android.aconfig.test");
+            if (!context.ok()) {
+                ALOGE("error: failed to get package read context: %s", context.error().c_str());
+                package_exists_in_storage_ = false;
+                return;
+            }
 
-                auto package_map_file_ret = aconfig_storage::get_mapped_file(
-                    "system",
-                    aconfig_storage::StorageFileType::package_map);
-                if (!package_map_file_ret.ok()) {
-                    ALOGE("error: failed to get package map file: %s", package_map_file_ret.error().c_str());
-                    package_exists_in_storage_ = false;
-                    return;
-                }
-                std::unique_ptr<aconfig_storage::MappedStorageFile> package_map_file(*package_map_file_ret);
-                auto context = aconfig_storage::get_package_read_context(
-                    *package_map_file, "com.android.aconfig.test");
-                if (!context.ok()) {
-                    ALOGE("error: failed to get package read context: %s", context.error().c_str());
-                    package_exists_in_storage_ = false;
-                    return;
-                }
-
-                if (!(context->package_exists)) {
-                    package_exists_in_storage_ = false;
-                    return;
-                }
-
-                if (context->fingerprint != 5801144784618221668ULL) {
+            if (!(context->package_exists)) {
+                package_exists_in_storage_ = false;
+                return;
+            }
+            if (context->fingerprint != 5801144784618221668ULL) {
                     ALOGE("Fingerprint mismatch for package com.android.aconfig.test.");
                     fingerprint_matches_ = false;
                     return;
                 }
 
-                // cache package boolean flag start index
-                boolean_start_index_ = context->boolean_start_index;
+            // cache package boolean flag start index
+            boolean_start_index_ = context->boolean_start_index;
+            // cache package integer flag start index
+            int_start_index_ = context->int_start_index;
 
-                auto flag_value_file = aconfig_storage::get_mapped_file(
-                    "system",
-                    aconfig_storage::StorageFileType::flag_val);
-                if (!flag_value_file.ok()) {
-                    ALOGE("error: failed to get flag value file: %s", flag_value_file.error().c_str());
-                    package_exists_in_storage_ = false;
-                    return;
+            auto flag_value_file = aconfig_storage::get_mapped_file(
+                "system",
+                aconfig_storage::StorageFileType::flag_val);
+            if (!flag_value_file.ok()) {
+                ALOGE("error: failed to get flag value file: %s", flag_value_file.error().c_str());
+                package_exists_in_storage_ = false;
+                return;
+            }
+
+            // cache flag value file
+            flag_value_file_ = std::unique_ptr<aconfig_storage::MappedStorageFile>(
+                *flag_value_file);
+
+        }
+        virtual bool disabled_ro() override {
+            return false;
+        }
+        virtual bool disabled_rw() override {
+            if (boolean_cache_[0].load(std::memory_order_relaxed) == -1) {
+                if (!package_exists_in_storage_) {
+                    return false;
+                }
+                if (!fingerprint_matches_) {
+                    // TODO (b/480204891)
+                    // ALOGI("error: package fingerprint mismatch for package com.android.aconfig.test, returning flag default value.");
+                    return false;
                 }
 
-                // cache flag value file
-                flag_value_file_ = std::unique_ptr<aconfig_storage::MappedStorageFile>(
-                    *flag_value_file);
+                auto value = aconfig_storage::get_boolean_flag_value(
+                    *flag_value_file_,
+                    boolean_start_index_ + 0);
 
-            }
-
-
-            virtual bool disabled_ro() override {
-                return false;
-            }
-
-            virtual bool disabled_rw() override {
-                if (boolean_cache_[0].load(std::memory_order_relaxed) == -1) {
-                    if (!package_exists_in_storage_) {
-                        return false;
-                    }
-
-                    if (!fingerprint_matches_) {
-                        // TODO (b/480204891)
-                        // ALOGI("error: package fingerprint mismatch for package com.android.aconfig.test, returning flag default value.");
-                        return false;
-                    }
-
-                    auto value = aconfig_storage::get_boolean_flag_value(
-                        *flag_value_file_,
-                        boolean_start_index_ + 0);
-
-                    if (!value.ok()) {
-                        ALOGE("error: failed to read flag value: %s", value.error().c_str());
-                        return false;
-                    }
-
-                    boolean_cache_[0].store(*value, std::memory_order_relaxed);
+                if (!value.ok()) {
+                    ALOGE("error: failed to read flag value: %s", value.error().c_str());
+                    return false;
                 }
-                return boolean_cache_[0].load(std::memory_order_relaxed);
+
+                boolean_cache_[0].store(*value, std::memory_order_relaxed);
             }
-
-            virtual bool disabled_rw_exported() override {
-                if (boolean_cache_[1].load(std::memory_order_relaxed) == -1) {
-                    if (!package_exists_in_storage_) {
-                        return false;
-                    }
-
-
-                    if (!fingerprint_matches_) {
-                      // TODO (b/480204891)
-                      // ALOGI("error: package fingerprint mismatch for package com.android.aconfig.test, returning flag default value.");
-                      return false;
-                    }
-
-                    auto value = aconfig_storage::get_boolean_flag_value(
-                        *flag_value_file_,
-                        boolean_start_index_ + 1);
-
-                    if (!value.ok()) {
-                        ALOGE("error: failed to read flag value: %s", value.error().c_str());
-                        return false;
-                    }
-
-                    boolean_cache_[1].store(*value, std::memory_order_relaxed);
+            return boolean_cache_[0].load(std::memory_order_relaxed);
+        }
+        virtual bool disabled_rw_exported() override {
+            if (boolean_cache_[1].load(std::memory_order_relaxed) == -1) {
+                if (!package_exists_in_storage_) {
+                    return false;
                 }
-                return boolean_cache_[1].load(std::memory_order_relaxed);
-            }
-
-            virtual bool disabled_rw_in_other_namespace() override {
-                if (boolean_cache_[2].load(std::memory_order_relaxed) == -1) {
-                    if (!package_exists_in_storage_) {
-                        return false;
-                    }
-
-
-                    if (!fingerprint_matches_) {
-                      // TODO (b/480204891)
-                      // ALOGI("error: package fingerprint mismatch for package com.android.aconfig.test, returning flag default value.");
-                      return false;
-                    }
-
-                    auto value = aconfig_storage::get_boolean_flag_value(
-                        *flag_value_file_,
-                        boolean_start_index_ + 2);
-
-                    if (!value.ok()) {
-                        ALOGE("error: failed to read flag value: %s", value.error().c_str());
-                        return false;
-                    }
-
-                    boolean_cache_[2].store(*value, std::memory_order_relaxed);
+                if (!fingerprint_matches_) {
+                    // TODO (b/480204891)
+                    // ALOGI("error: package fingerprint mismatch for package com.android.aconfig.test, returning flag default value.");
+                    return false;
                 }
-                return boolean_cache_[2].load(std::memory_order_relaxed);
-            }
 
-            virtual bool enabled_fixed_ro() override {
-                return COM_ANDROID_ACONFIG_TEST_ENABLED_FIXED_RO;
-            }
+                auto value = aconfig_storage::get_boolean_flag_value(
+                    *flag_value_file_,
+                    boolean_start_index_ + 1);
 
-            virtual bool enabled_fixed_ro_exported() override {
-                return COM_ANDROID_ACONFIG_TEST_ENABLED_FIXED_RO_EXPORTED;
-            }
-
-            virtual bool enabled_ro() override {
-                return true;
-            }
-
-            virtual bool enabled_ro_exported() override {
-                return true;
-            }
-
-            virtual bool enabled_rw() override {
-                if (boolean_cache_[3].load(std::memory_order_relaxed) == -1) {
-                    if (!package_exists_in_storage_) {
-                        return true;
-                    }
-
-
-                    if (!fingerprint_matches_) {
-                      // TODO (b/480204891)
-                      // ALOGI("error: package fingerprint mismatch for package com.android.aconfig.test, returning flag default value.");
-                      return true;
-                    }
-
-                    auto value = aconfig_storage::get_boolean_flag_value(
-                        *flag_value_file_,
-                        boolean_start_index_ + 7);
-
-                    if (!value.ok()) {
-                        ALOGE("error: failed to read flag value: %s", value.error().c_str());
-                        return true;
-                    }
-
-                    boolean_cache_[3].store(*value, std::memory_order_relaxed);
+                if (!value.ok()) {
+                    ALOGE("error: failed to read flag value: %s", value.error().c_str());
+                    return false;
                 }
-                return boolean_cache_[3].load(std::memory_order_relaxed);
+
+                boolean_cache_[1].store(*value, std::memory_order_relaxed);
             }
+            return boolean_cache_[1].load(std::memory_order_relaxed);
+        }
+        virtual bool disabled_rw_in_other_namespace() override {
+            if (boolean_cache_[2].load(std::memory_order_relaxed) == -1) {
+                if (!package_exists_in_storage_) {
+                    return false;
+                }
+                if (!fingerprint_matches_) {
+                    // TODO (b/480204891)
+                    // ALOGI("error: package fingerprint mismatch for package com.android.aconfig.test, returning flag default value.");
+                    return false;
+                }
+
+                auto value = aconfig_storage::get_boolean_flag_value(
+                    *flag_value_file_,
+                    boolean_start_index_ + 2);
+
+                if (!value.ok()) {
+                    ALOGE("error: failed to read flag value: %s", value.error().c_str());
+                    return false;
+                }
+
+                boolean_cache_[2].store(*value, std::memory_order_relaxed);
+            }
+            return boolean_cache_[2].load(std::memory_order_relaxed);
+        }
+        virtual bool enabled_fixed_ro() override {
+            return COM_ANDROID_ACONFIG_TEST_ENABLED_FIXED_RO;
+        }
+        virtual bool enabled_fixed_ro_exported() override {
+            return COM_ANDROID_ACONFIG_TEST_ENABLED_FIXED_RO_EXPORTED;
+        }
+        virtual bool enabled_ro() override {
+            return true;
+        }
+        virtual bool enabled_ro_exported() override {
+            return true;
+        }
+        virtual bool enabled_rw() override {
+            if (boolean_cache_[3].load(std::memory_order_relaxed) == -1) {
+                if (!package_exists_in_storage_) {
+                    return true;
+                }
+                if (!fingerprint_matches_) {
+                    // TODO (b/480204891)
+                    // ALOGI("error: package fingerprint mismatch for package com.android.aconfig.test, returning flag default value.");
+                    return true;
+                }
+
+                auto value = aconfig_storage::get_boolean_flag_value(
+                    *flag_value_file_,
+                    boolean_start_index_ + 7);
+
+                if (!value.ok()) {
+                    ALOGE("error: failed to read flag value: %s", value.error().c_str());
+                    return true;
+                }
+
+                boolean_cache_[3].store(*value, std::memory_order_relaxed);
+            }
+            return boolean_cache_[3].load(std::memory_order_relaxed);
+        }
+        virtual int64_t ro_int_flag() override {
+            return -11;
+        }
+        virtual int64_t rw_int_flag() override {
+            if (int64_cache_[0].load(std::memory_order_relaxed) == INT64_MIN) {
+                if (!package_exists_in_storage_) {
+                    return 44;
+                }
+                if (!fingerprint_matches_) {
+                    // TODO (b/480204891)
+                    // ALOGI("error: package fingerprint mismatch for package com.android.aconfig.test, returning flag default value.");
+                    return 44;
+                }
+
+                auto value = aconfig_storage::get_int64_flag_value(
+                    *flag_value_file_,
+                    int_start_index_ + 9);
+
+                if (!value.ok()) {
+                    ALOGE("error: failed to read flag value: %s", value.error().c_str());
+                    return 44;
+                }
+
+                int64_cache_[0].store(*value, std::memory_order_relaxed);
+            }
+            return int64_cache_[0].load(std::memory_order_relaxed);
+        }
 
     private:
         std::unique_ptr<aconfig_storage::MappedStorageFile> flag_value_file_;
-
         std::vector<std::atomic_int8_t> boolean_cache_;
 
         uint32_t boolean_start_index_;
 
-        bool package_exists_in_storage_;
+        std::vector<std::atomic_int64_t> int64_cache_;
 
+        uint32_t int_start_index_;
+
+        bool package_exists_in_storage_;
         bool fingerprint_matches_;
+
     };
 
     static flag_provider_interface* get_provider_instance() {
@@ -1074,6 +1195,7 @@ namespace com::android::aconfig::test {
 
     std::unique_ptr<flag_provider_interface> provider_(get_provider_instance());
 }
+
 
 bool com_android_aconfig_test_disabled_ro() {
     return false;
@@ -1111,6 +1233,13 @@ bool com_android_aconfig_test_enabled_rw() {
     return com::android::aconfig::test::enabled_rw();
 }
 
+int64_t com_android_aconfig_test_ro_int_flag() {
+    return -11;
+}
+
+int64_t com_android_aconfig_test_rw_int_flag() {
+    return com::android::aconfig::test::rw_int_flag();
+}
 "#;
 
     const TEST_SOURCE_FILE_EXPECTED: &str = r#"
@@ -1125,27 +1254,32 @@ bool com_android_aconfig_test_enabled_rw() {
 
 #include <unordered_map>
 #include <string>
+#include <cstdint>
 
 namespace com::android::aconfig::test {
 
     class flag_provider : public flag_provider_interface {
-        private:
-            std::unordered_map<std::string, bool> bool_overrides_;
-            std::unordered_map<std::string, int64_t> i64_overrides_;
+    private:
+        std::unordered_map<std::string, bool> bool_overrides_;
+        std::unordered_map<std::string, int64_t> i64_overrides_;
 
-            uint32_t boolean_start_index_;
+    uint32_t boolean_start_index_;
 
-            std::unique_ptr<aconfig_storage::MappedStorageFile> flag_value_file_;
+        uint32_t int_start_index_;
+
+        std::unique_ptr<aconfig_storage::MappedStorageFile> flag_value_file_;
 
             bool package_exists_in_storage_;
 
-        public:
-            flag_provider()
-                : bool_overrides_()
-                , i64_overrides_()
-                , boolean_start_index_()
-                , flag_value_file_(nullptr)
-                , package_exists_in_storage_(true) {
+    public:
+    flag_provider()
+            : bool_overrides_()
+            , i64_overrides_()
+            , boolean_start_index_()
+            , int_start_index_()
+            , flag_value_file_(nullptr)
+
+            , package_exists_in_storage_(true) {
 
 // Storage files are only available on Android, not on host.
 #ifndef __ANDROID__
@@ -1177,10 +1311,12 @@ namespace com::android::aconfig::test {
                     return;
                 }
 
-                // cache package boolean flag start index
-                boolean_start_index_ = context->boolean_start_index;
+            // cache package boolean flag start index
+            boolean_start_index_ = context->boolean_start_index;
+            // cache package integer flag start index
+            int_start_index_ = context->int_start_index;
 
-                auto flag_value_file = aconfig_storage::get_mapped_file(
+            auto flag_value_file = aconfig_storage::get_mapped_file(
                     "system",
                 aconfig_storage::StorageFileType::flag_val);
                 if (!flag_value_file.ok()) {
@@ -1364,6 +1500,47 @@ namespace com::android::aconfig::test {
                 bool_overrides_["enabled_rw"] = val;
             }
 
+        virtual int64_t ro_int_flag() override {
+            auto it = i64_overrides_.find("ro_int_flag");
+            if (it != i64_overrides_.end()) {
+                return it->second;
+            } else {
+
+                return -11;
+            }
+        }
+
+        virtual void ro_int_flag(int64_t val) override {
+            i64_overrides_["ro_int_flag"] = val;
+        }
+
+        virtual int64_t rw_int_flag() override {
+            auto it = i64_overrides_.find("rw_int_flag");
+            if (it != i64_overrides_.end()) {
+                return it->second;
+            } else {
+                if (!package_exists_in_storage_) {
+                    return 44;
+                }
+
+
+                auto value = aconfig_storage::get_int64_flag_value(
+                    *flag_value_file_,
+                    int_start_index_ + 9);
+
+                if (!value.ok()) {
+                    ALOGE("error: failed to read flag value: %s", value.error().c_str());
+                    return 44;
+                } else {
+                    return *value;
+                }
+            }
+        }
+
+        virtual void rw_int_flag(int64_t val) override {
+            i64_overrides_["rw_int_flag"] = val;
+        }
+
             virtual void reset_flags() override {
                 bool_overrides_.clear();
                 i64_overrides_.clear();
@@ -1460,10 +1637,23 @@ void set_com_android_aconfig_test_enabled_rw(bool val) {
     com::android::aconfig::test::enabled_rw(val);
 }
 
+int64_t com_android_aconfig_test_ro_int_flag() {
+    return com::android::aconfig::test::ro_int_flag();
+}
+void set_com_android_aconfig_test_ro_int_flag(int64_t val) {
+    com::android::aconfig::test::ro_int_flag(val);
+}
+
+int64_t com_android_aconfig_test_rw_int_flag() {
+    return com::android::aconfig::test::rw_int_flag();
+}
+void set_com_android_aconfig_test_rw_int_flag(int64_t val) {
+    com::android::aconfig::test::rw_int_flag(val);
+}
+
 void com_android_aconfig_test_reset_flags() {
      com::android::aconfig::test::reset_flags();
 }
-
 "#;
 
     const FORCE_READ_ONLY_SOURCE_FILE_EXPECTED: &str = r#"
@@ -1497,6 +1687,14 @@ namespace com::android::aconfig::test {
             virtual bool enabled_rw() override {
                 return true;
             }
+
+            virtual int64_t ro_int_flag() override {
+                return -11;
+            }
+
+            virtual int64_t rw_int_flag() override {
+                return 44;
+            }
     };
 
     static flag_provider_interface* get_provider_instance() {
@@ -1529,6 +1727,14 @@ bool com_android_aconfig_test_enabled_ro() {
 
 bool com_android_aconfig_test_enabled_rw() {
     return true;
+}
+
+int64_t com_android_aconfig_test_ro_int_flag() {
+    return -11;
+}
+
+int64_t com_android_aconfig_test_rw_int_flag() {
+    return 44;
 }
 
 "#;

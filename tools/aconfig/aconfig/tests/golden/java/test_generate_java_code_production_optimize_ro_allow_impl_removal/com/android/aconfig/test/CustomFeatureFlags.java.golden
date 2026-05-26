@@ -50,6 +50,12 @@ public class CustomFeatureFlags implements FeatureFlags {
             FeatureFlags::enabledRw);
     }
 
+    @Override
+    public long rwIntFlag() {
+        return getGenericValue(Flags.FLAG_RW_INT_FLAG,
+            FeatureFlags::rwIntFlag);
+    }
+
     public boolean isFlagReadOnlyOptimized(String flagName) {
         if (mReadOnlyFlagsSet.contains(flagName) &&
             isOptimizationEnabled()) {
@@ -85,7 +91,9 @@ public class CustomFeatureFlags implements FeatureFlags {
             Flags.FLAG_ENABLED_FIXED_RO_EXPORTED,
             Flags.FLAG_ENABLED_RO,
             Flags.FLAG_ENABLED_RO_EXPORTED,
-            Flags.FLAG_ENABLED_RW
+            Flags.FLAG_ENABLED_RW,
+            Flags.FLAG_RO_INT_FLAG,
+            Flags.FLAG_RW_INT_FLAG
         );
     }
 
@@ -96,6 +104,7 @@ public class CustomFeatureFlags implements FeatureFlags {
             Flags.FLAG_ENABLED_FIXED_RO_EXPORTED,
             Flags.FLAG_ENABLED_RO,
             Flags.FLAG_ENABLED_RO_EXPORTED,
+            Flags.FLAG_RO_INT_FLAG,
             ""
         )
     );

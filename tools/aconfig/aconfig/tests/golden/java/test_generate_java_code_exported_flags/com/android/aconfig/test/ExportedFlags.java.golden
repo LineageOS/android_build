@@ -39,7 +39,7 @@ public final class ExportedFlags {
 
     public static boolean disabledRwExported() {
         if (Build.VERSION.SDK_INT >= 36) {
-            return true;
+          return true;
         }
         if (!featureFlags.isCached) {
             featureFlags.init();

@@ -66,4 +66,18 @@ public final class FeatureFlagsImpl implements FeatureFlags {
             "Method is not implemented.");
     }
 
+    @Override
+    @com.android.aconfig.annotations.AconfigFlagAccessor
+    public long roIntFlag() {
+        throw new UnsupportedOperationException(
+            "Method is not implemented.");
+    }
+
+    @Override
+    @com.android.aconfig.annotations.AconfigFlagAccessor
+    public long rwIntFlag() {
+        throw new UnsupportedOperationException(
+            "Method is not implemented.");
+    }
+
 }
