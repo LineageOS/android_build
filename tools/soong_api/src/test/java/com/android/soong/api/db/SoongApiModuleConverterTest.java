@@ -31,7 +31,14 @@ public class SoongApiModuleConverterTest {
 
     @Test
     public void testConvertToProto_baseModuleAttributes() {
-        String json = "{ \"name\": \"libc\", \"type\": \"cc_library\", \"install_files\":[\"/system/lib/libc.so\"] }";
+        String json = """
+                {
+                  "name": "libc",
+                  "type": "cc_library",
+                  "install_files": ["/system/lib/libc.so"],
+                  "team": "my_team"
+                }
+                """;
 
         Module module = SoongApiModuleConverter.convertToProto(json);
 
@@ -40,16 +47,37 @@ public class SoongApiModuleConverterTest {
         assertEquals("cc_library", module.getType());
         assertEquals(1, module.getInstallFileList().size());
         assertEquals("/system/lib/libc.so", module.getInstallFile(0));
+        assertEquals("my_team", module.getTeam());
+    }
+
+    @Test
+    public void testConvertToProto_TeamModuleAttributes() {
+        String json = """
+                {
+                  "name": "team1",
+                  "type": "team",
+                  "trendy_team_id": "my_team_id"
+                }
+                """;
+
+        Module module = SoongApiModuleConverter.convertToProto(json);
+
+        assertNotNull(module);
+        assertEquals("team1", module.getName());
+        assertEquals("team", module.getType());
+        assertEquals("my_team_id", module.getTeamInfo().getTrendyTeamId());
     }
 
     @Test
     public void testConvertToProto_testTriggerMapping() {
-        String json = "{" +
-                "  \"name\": \"my_test_trigger\"," +
-                "  \"type\": \"test_trigger\"," +
-                "  \"test_imports\": [\"path/to/import/A\"]," +
-                "  \"test_workflows\":[\"wf_desktop_postsubmit\"]" +
-                "}";
+        String json = """
+                {
+                  "name": "my_test_trigger",
+                  "type": "test_trigger",
+                  "test_imports": ["path/to/import/A"],
+                  "test_workflows": ["wf_desktop_postsubmit"]
+                }
+                """;
 
         Module module = SoongApiModuleConverter.convertToProto(json);
 
@@ -64,12 +92,19 @@ public class SoongApiModuleConverterTest {
 
     @Test
     public void testConvertToProto_testExecutionPlanMapping() {
-        String json = "{" +
-                "  \"name\": \"my_ep\"," +
-                "  \"type\": \"test_execution_plan\"," +
-                "  \"test_modules\":[{\"module\": \"mod1\", \"module_args\": [\"--flag\"]}]," +
-                "  \"test_args\":[\"--global-arg\"]" +
-                "}";
+        String json = """
+                {
+                  "name": "my_ep",
+                  "type": "test_execution_plan",
+                  "test_modules": [
+                    {
+                      "module": "mod1",
+                      "module_args": ["--flag"]
+                    }
+                  ],
+                  "test_args": ["--global-arg"]
+                }
+                """;
 
         Module module = SoongApiModuleConverter.convertToProto(json);
 
@@ -85,12 +120,14 @@ public class SoongApiModuleConverterTest {
     @Test
     public void testConvertToProto_licenseMapping() {
         // Verify that a module of logical type 'license' is correctly mapped to LicenseInfo.
-        String json = "{" +
-                "  \"name\": \"art_license\"," +
-                "  \"type\": \"license\"," +
-                "  \"license_kinds\": [\"SPDX-license-identifier-Apache-2.0\"]," +
-                "  \"license_text\": [\"art/NOTICE\"]" +
-                "}";
+        String json = """
+                {
+                  "name": "art_license",
+                  "type": "license",
+                  "license_kinds": ["SPDX-license-identifier-Apache-2.0"],
+                  "license_text": ["art/NOTICE"]
+                }
+                """;
 
         Module module = SoongApiModuleConverter.convertToProto(json);
 
@@ -103,11 +140,13 @@ public class SoongApiModuleConverterTest {
     @Test
     public void testConvertToProto_packageMapping() {
         // Verify that a module of logical type 'package' is correctly mapped to PackageInfo.
-        String json = "{" +
-                "  \"name\": \"art\"," +
-                "  \"type\": \"package\"," +
-                "  \"package_default_applicable_licenses\": [\"art_license\"]" +
-                "}";
+        String json = """
+                {
+                  "name": "art",
+                  "type": "package",
+                  "package_default_applicable_licenses": ["art_license"]
+                }
+                """;
 
         Module module = SoongApiModuleConverter.convertToProto(json);
 
@@ -119,17 +158,42 @@ public class SoongApiModuleConverterTest {
     @Test
     public void testConvertToProto_wrappedModuleMapping() {
         // Verify that a custom soong config module type is resolved to its underlying built-in type via base_type.
-        String json = "{" +
-                "  \"name\": \"my_wrapped_package\"," +
-                "  \"type\": \"soong_custom_package\"," +
-                "  \"base_type\": \"package\"," +
-                "  \"package_default_applicable_licenses\": [\"my_license\"]" +
-                "}";
+        String json = """
+                {
+                  "name": "my_wrapped_package",
+                  "type": "soong_custom_package",
+                  "base_type": "package",
+                  "package_default_applicable_licenses": ["my_license"]
+                }
+                """;
 
         Module module = SoongApiModuleConverter.convertToProto(json);
 
         assertNotNull(module);
         assertTrue(module.hasPackageInfo());
         assertEquals("my_license", module.getPackageInfo().getDefaultApplicableLicense(0));
+    }
+
+    @Test
+    public void testConvertToProto_nullAndMissingFields() {
+        // Verify that null values and missing properties in raw JSON do not break parsing.
+        String json = """
+                {
+                  "name": "safe_module",
+                  "type": "cc_library",
+                  "base_type": null,
+                  "disabled": null,
+                  "team": null
+                }
+                """;
+
+        Module module = SoongApiModuleConverter.convertToProto(json);
+
+        assertNotNull(module);
+        assertEquals("safe_module", module.getName());
+        assertEquals("cc_library", module.getType());
+        assertEquals("", module.getBaseType());
+        assertEquals(false, module.getDisabled());
+        assertEquals("", module.getTeam());
     }
 }
