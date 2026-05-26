@@ -17,11 +17,11 @@
 //! package table module defines the package table file format and methods for serialization
 //! and deserialization
 
-use crate::{
-    get_bucket_index, read_str_from_bytes, read_u32_from_bytes, read_u64_from_bytes,
-    read_u8_from_bytes,
-};
 use crate::{AconfigStorageError, StorageFileType};
+use crate::{
+    get_bucket_index, read_str_from_bytes, read_u8_from_bytes, read_u32_from_bytes,
+    read_u64_from_bytes,
+};
 use anyhow::anyhow;
 use serde::{Deserialize, Serialize};
 use std::fmt;
@@ -382,7 +382,7 @@ impl PackageTable {
 mod tests {
     use super::*;
     use crate::test_utils::create_test_package_table;
-    use crate::{read_u32_from_start_of_bytes, DEFAULT_FILE_VERSION, MAX_SUPPORTED_FILE_VERSION};
+    use crate::{DEFAULT_FILE_VERSION, MAX_SUPPORTED_FILE_VERSION, read_u32_from_start_of_bytes};
 
     #[test]
     // this test point locks down the table serialization
