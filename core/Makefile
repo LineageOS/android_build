@@ -3868,17 +3868,24 @@ ifeq (REL,$(PLATFORM_VERSION_CODENAME))
 system_file_diff_allowlist_next := $(ALL_MODULES.system_image_diff_allowlist_next.INSTALLED)
 $(system_file_diff_timestamp): PRIVATE_ALLOWLIST_NEXT := $(system_file_diff_allowlist_next)
 endif
+# Targets defining the soong system image for the first time may use a temporary
+# allowlist before all diffs are cleared and ready to use the soong system
+# image by defining the allowlist file in PRODUCT_TEMP_SYSTEM_DIFF_ALLOWLIST.
+# Targets must clear the allowlist for their final release.
+$(system_file_diff_timestamp): PRIVATE_ALLOWLIST_TEMP := $(PRODUCT_TEMP_SYSTEM_DIFF_ALLOWLIST)
 $(system_file_diff_timestamp): \
 	    $(systemimage_intermediates)/file_list.txt \
 	    $(ALL_MODULES.$(PRODUCT_SOONG_DEFINED_SYSTEM_IMAGE).FILESYSTEM_FILELIST) \
 	    $(ALL_MODULES.system_image_diff_allowlist.INSTALLED) \
 	    $(system_file_diff_allowlist_next) \
+	    $(PRODUCT_TEMP_SYSTEM_DIFF_ALLOWLIST) \
 	    $(file_list_diff)
 	$(file_list_diff) $(systemimage_intermediates)/file_list.txt \
 	  $(ALL_MODULES.$(PRODUCT_SOONG_DEFINED_SYSTEM_IMAGE).FILESYSTEM_FILELIST) \
 	  $(PRODUCT_SOONG_DEFINED_SYSTEM_IMAGE) \
 	  --allowlists $(ALL_MODULES.system_image_diff_allowlist.INSTALLED) \
-	  $(PRIVATE_ALLOWLIST_NEXT)
+	  $(PRIVATE_ALLOWLIST_NEXT) \
+	  $(PRIVATE_ALLOWLIST_TEMP)
 	touch $@
 
 $(BUILT_SYSTEMIMAGE): $(system_file_diff_timestamp)
