@@ -58,9 +58,13 @@ use crate::AconfigStorageError::{
     BytesParseFail, HashTableSizeLimit, InvalidFlagValueType, InvalidStoredFlagType,
 };
 
+/// The minimum file version that supports integer flags.
+pub const INT_FLAG_MIN_VERSION: u32 = 4;
+
 /// The max storage file version from which we can safely read/write. May be
 /// experimental.
-pub const MAX_SUPPORTED_FILE_VERSION: u32 = if cfg!(enable_parse_v4) { 4 } else { 3 } as u32;
+pub const MAX_SUPPORTED_FILE_VERSION: u32 =
+    if cfg!(enable_parse_v4) { INT_FLAG_MIN_VERSION } else { 3 } as u32;
 
 /// The newest fully-released version. Unless otherwise specified, this is the
 /// version we will write.
