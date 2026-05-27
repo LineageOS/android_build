@@ -19,6 +19,28 @@ if [[ "$(build-flag --quiet --release=$RELEASE_CONFIG get RELEASE_PLATFORM_SDK_V
     return
 fi
 
+# add Build.VERSION_CODES_FULL.CINNAMON_BUN_2
+apply_patches \
+    frameworks/base \
+    "$BUNDLED_PATCHES"/frameworks/base/0001-Add-Build.VERSION_CODES_FULL.CINNAMON_BUN_2.patch
+
+# Update SdkExtensions database (must be done in conjunction with updating
+# RELEASE_PLATFORM_SDK_EXTENSION_VERSION)
+m gen_sdk
+gen_sdk --database \
+    "$TOP/packages/modules/SdkExtensions/gen_sdk/extensions_db.textpb" \
+    --action new_sdk \
+    --sdk $SDK_EXT_VERSION
+git_commit \
+    packages/modules/SdkExtensions \
+<<EOF
+Add new SDK extension version $SDK_EXT_VERSION
+
+Bug: $BUG
+Test: N/A
+Flag: NONE platform SDK finalization
+EOF
+
 # Set SDK ZIP properties
 pushd "$TOP/development"
 
@@ -58,6 +80,7 @@ EOF
 # Set codename to REL and other build flags
 set_build_flag_and_commit $RELEASE_CONFIG \
     RELEASE_PLATFORM_SDK_VERSION_FULL=$MAJOR.$MINOR \
+    RELEASE_PLATFORM_SDK_EXTENSION_VERSION=$SDK_EXT_VERSION \
     RELEASE_PLATFORM_BASE_SDK_EXTENSION_VERSION=$SDK_EXT_VERSION \
     RELEASE_PLATFORM_VERSION_ALL_CODENAMES=REL \
     RELEASE_PLATFORM_VERSION_CODENAME=REL \
@@ -66,5 +89,6 @@ set_build_flag_and_commit $RELEASE_CONFIG \
 for release_config in trunk trunk_staging; do
     set_build_flag_and_commit $release_config \
         RELEASE_PLATFORM_SDK_VERSION_FULL=$MAJOR.$MINOR \
+        RELEASE_PLATFORM_SDK_EXTENSION_VERSION=$SDK_EXT_VERSION \
         RELEASE_PLATFORM_BASE_SDK_EXTENSION_VERSION=$SDK_EXT_VERSION
 done
