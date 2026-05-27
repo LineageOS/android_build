@@ -380,6 +380,11 @@ function temp_set_prospective_sdk_version_full() {
     temp_set_flag_value "RELEASE_PLATFORM_PROSPECTIVE_SDK_VERSION_FULL=$value"
 }
 
+function temp_set_sdk_ext_version() {
+    local value="$1"
+    temp_set_flag_value "RELEASE_PLATFORM_SDK_EXTENSION_VERSION=$value"
+}
+
 # Temporarily set RELEASE_PLATFORM_SDK_VERSION_FULL and RELEASE_PLATFORM_SDK_VERSION.
 # Must be manually cleaned up by calling cleanup_temp_overrides.
 #
