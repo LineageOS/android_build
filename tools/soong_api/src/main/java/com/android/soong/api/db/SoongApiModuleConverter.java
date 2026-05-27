@@ -47,6 +47,7 @@ public class SoongApiModuleConverter {
     private static final String KEY_NAME = "name";
     private static final String KEY_TYPE = "type";
     private static final String KEY_PATH = "path";
+    private static final String KEY_NAMESPACE = "namespace";
     private static final String KEY_BASE_TYPE = "base_type";
     private static final String KEY_DISABLED = "disabled";
     private static final String KEY_TEST_ONLY = "test_only";
@@ -112,6 +113,7 @@ public class SoongApiModuleConverter {
         setStringIfPresent(obj, KEY_NAME, builder::setName);
         setStringIfPresent(obj, KEY_TYPE, builder::setType);
         setStringIfPresent(obj, KEY_PATH, builder::setPath);
+        setStringIfPresent(obj, KEY_NAMESPACE, builder::setNamespace);
         setStringIfPresent(obj, KEY_BASE_TYPE, builder::setBaseType);
         setBooleanIfPresent(obj, KEY_DISABLED, builder::setDisabled);
         setBooleanIfPresent(obj, KEY_TEST_ONLY, builder::setTestOnly);

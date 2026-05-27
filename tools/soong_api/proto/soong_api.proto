@@ -82,6 +82,10 @@ message Module {
   // E.g. "system/core/libcutils", "build/soong/cc"
   string path = 3;
 
+  // The namespace the module belongs to.
+  // E.g. ""vendor/unbundled_google/packages/PlayVideos/4.20.6"
+  string namespace = 20;
+
   // The unique identifier of the variant of the module in a build.
   // The same variant of a module might have different IDs in different builds.
   string id = 4;
@@ -126,7 +130,7 @@ message Module {
     LicenseInfo license_info = 17;
     PackageInfo package_info = 18;
     TeamInfo team_info = 19;
-    // Next ID: 20
+    // Next ID: 21
   }
 }
 
