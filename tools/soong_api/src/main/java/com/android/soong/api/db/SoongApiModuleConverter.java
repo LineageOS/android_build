@@ -19,6 +19,7 @@ package com.android.soong.api.db;
 import com.android.soong.api.proto.Module;
 import com.android.soong.api.proto.PackageInfo;
 import com.android.soong.api.proto.LicenseInfo;
+import com.android.soong.api.proto.TeamInfo;
 import com.android.soong.api.proto.TestConfig;
 import com.android.soong.api.proto.TestTrigger;
 import com.android.soong.api.proto.TestWorkflow;
@@ -50,12 +51,29 @@ public class SoongApiModuleConverter {
     private static final String KEY_DISABLED = "disabled";
     private static final String KEY_TEST_ONLY = "test_only";
     private static final String KEY_TOP_LEVEL_TARGET = "top_level_target";
+    private static final String KEY_TEAM = "team";
+    private static final String KEY_LICENSES = "licenses";
     private static final String KEY_INSTALL_FILES = "install_files";
 
     // Variant Info Constants
     private static final String KEY_OS = "os";
     private static final String KEY_ARCH = "arch";
     private static final String KEY_VARIANT = "variant";
+
+    // Properties for module type: team
+    private static final String KEY_TRENDY_TEAM_ID = "trendy_team_id";
+
+    // Properties for module type: package
+    private static final String KEY_PACKAGE_DEFAULT_APPLICABLE_LICENSES = "package_default_applicable_licenses";
+
+    // Properties for module type: license
+    private static final String KEY_LICENSE_TEXT = "license_text";
+    private static final String KEY_LICENSE_KINDS = "license_kinds";
+
+    // Module Types
+    private static final String TYPE_PACKAGE = "package";
+    private static final String TYPE_LICENSE = "license";
+    private static final String TYPE_TEAM = "team";
 
     // Test Config Constants
     private static final String TYPE_TEST_TRIGGER = "test_trigger";
@@ -77,13 +95,6 @@ public class SoongApiModuleConverter {
     private static final String KEY_MODULE_ARGS = "module_args";
     private static final String KEY_TEST_RELATED_PLANS = "test_related_plans";
 
-    private static final String KEY_PACKAGE_DEFAULT_APPLICABLE_LICENSES = "package_default_applicable_licenses";
-    private static final String KEY_LICENSE_TEXT = "license_text";
-    private static final String KEY_LICENSE_KINDS = "license_kinds";
-    private static final String KEY_LICENSES = "licenses";
-    private static final String TYPE_PACKAGE = "package";
-    private static final String TYPE_LICENSE = "license";
-
     /**
      * Converts a raw JSON string into a Protobuf Module object explicitly.
      */
@@ -98,30 +109,22 @@ public class SoongApiModuleConverter {
         Module.Builder builder = Module.newBuilder();
 
         // 1. Core Identity & Status
-        if (obj.has(KEY_NAME))
-            builder.setName(obj.get(KEY_NAME).getAsString());
-        if (obj.has(KEY_TYPE))
-            builder.setType(obj.get(KEY_TYPE).getAsString());
-        if (obj.has(KEY_PATH))
-            builder.setPath(obj.get(KEY_PATH).getAsString());
-        if (obj.has(KEY_BASE_TYPE))
-            builder.setBaseType(obj.get(KEY_BASE_TYPE).getAsString());
-        if (obj.has(KEY_DISABLED))
-            builder.setDisabled(obj.get(KEY_DISABLED).getAsBoolean());
-        if (obj.has(KEY_TEST_ONLY))
-            builder.setTestOnly(obj.get(KEY_TEST_ONLY).getAsBoolean());
-        if (obj.has(KEY_TOP_LEVEL_TARGET))
-            builder.setTopLevelTarget(obj.get(KEY_TOP_LEVEL_TARGET).getAsBoolean());
+        setStringIfPresent(obj, KEY_NAME, builder::setName);
+        setStringIfPresent(obj, KEY_TYPE, builder::setType);
+        setStringIfPresent(obj, KEY_PATH, builder::setPath);
+        setStringIfPresent(obj, KEY_BASE_TYPE, builder::setBaseType);
+        setBooleanIfPresent(obj, KEY_DISABLED, builder::setDisabled);
+        setBooleanIfPresent(obj, KEY_TEST_ONLY, builder::setTestOnly);
+        setBooleanIfPresent(obj, KEY_TOP_LEVEL_TARGET, builder::setTopLevelTarget);
+        setStringIfPresent(obj, KEY_TEAM, builder::setTeam);
 
         populateRepeatedString(obj, KEY_INSTALL_FILES, builder::addInstallFile);
 
         // 2. Variant Info
-        if (obj.has(KEY_OS))
-            builder.getVariantInfoBuilder().setOs(obj.get(KEY_OS).getAsString());
-        if (obj.has(KEY_ARCH))
-            builder.getVariantInfoBuilder().setArch(obj.get(KEY_ARCH).getAsString());
-        if (obj.has(KEY_VARIANT))
-            builder.getVariantInfoBuilder().setVariant(obj.get(KEY_VARIANT).getAsString());
+        VariantInfo.Builder variantBuilder = builder.getVariantInfoBuilder();
+        setStringIfPresent(obj, KEY_OS, variantBuilder::setOs);
+        setStringIfPresent(obj, KEY_ARCH, variantBuilder::setArch);
+        setStringIfPresent(obj, KEY_VARIANT, variantBuilder::setVariant);
 
         // Map defined licenses
         if (obj.has(KEY_LICENSES)) {
@@ -140,6 +143,11 @@ public class SoongApiModuleConverter {
                 LicenseInfo.Builder licBuilder = builder.getLicenseInfoBuilder();
                 populateRepeatedString(obj, KEY_LICENSE_KINDS, licBuilder::addLicenseKind);
                 populateRepeatedString(obj, KEY_LICENSE_TEXT, licBuilder::addLicenseText);
+                break;
+
+            case TYPE_TEAM:
+                TeamInfo.Builder teamBuilder = builder.getTeamInfoBuilder();
+                setStringIfPresent(obj, KEY_TRENDY_TEAM_ID, teamBuilder::setTrendyTeamId);
                 break;
 
             case TYPE_TEST_TRIGGER:
@@ -189,8 +197,7 @@ public class SoongApiModuleConverter {
                     if (obj.has(KEY_SCHEDULING_PLAN)) {
                         JsonObject spObj = obj.getAsJsonObject(KEY_SCHEDULING_PLAN);
                         TestWorkflow.InlineSchedulingPlan.Builder inlineSp = inlineBuilder.getSchedulingPlanBuilder();
-                        if (spObj.has(KEY_NAME))
-                            inlineSp.setName(spObj.get(KEY_NAME).getAsString());
+                        setStringIfPresent(spObj, KEY_NAME, inlineSp::setName);
                         parseTestSchedulingPlan(spObj, inlineSp.getPlanBuilder());
                     }
                 }
@@ -201,15 +208,13 @@ public class SoongApiModuleConverter {
                 if (obj.has(KEY_EXECUTION_PLAN)) {
                     JsonObject epObj = obj.getAsJsonObject(KEY_EXECUTION_PLAN);
                     TestWorkflow.InlineExecutionPlan.Builder inlineEp = workflowBuilder.getExecutionPlanBuilder();
-                    if (epObj.has(KEY_NAME))
-                        inlineEp.setName(epObj.get(KEY_NAME).getAsString());
+                    setStringIfPresent(epObj, KEY_NAME, inlineEp::setName);
                     parseTestExecutionPlan(epObj, inlineEp.getPlanBuilder());
                 }
                 if (obj.has(KEY_SCHEDULING_PLAN)) {
                     JsonObject spObj = obj.getAsJsonObject(KEY_SCHEDULING_PLAN);
                     TestWorkflow.InlineSchedulingPlan.Builder inlineSp = workflowBuilder.getSchedulingPlanBuilder();
-                    if (spObj.has(KEY_NAME))
-                        inlineSp.setName(spObj.get(KEY_NAME).getAsString());
+                    setStringIfPresent(spObj, KEY_NAME, inlineSp::setName);
                     parseTestSchedulingPlan(spObj, inlineSp.getPlanBuilder());
                 }
                 break;
@@ -253,8 +258,7 @@ public class SoongApiModuleConverter {
                 // epBuilder.addTestBuilder())
                 TestModulePlan.Builder modBuilder = builderSupplier.get();
 
-                if (modObj.has(KEY_MODULE))
-                    modBuilder.setModule(modObj.get(KEY_MODULE).getAsString());
+                setStringIfPresent(modObj, KEY_MODULE, modBuilder::setModule);
                 populateRepeatedString(modObj, KEY_INCLUDE, modBuilder::addInclude);
                 populateRepeatedString(modObj, KEY_EXCLUDE, modBuilder::addExclude);
                 populateRepeatedString(modObj, KEY_MODULE_ARGS, modBuilder::addModuleArg);
@@ -278,6 +282,24 @@ public class SoongApiModuleConverter {
                 }
                 setter.accept(e.getAsString());
             }
+        }
+    }
+
+    /**
+     * Extracts a string field from a JsonObject and applies it via a setter if present.
+     */
+    private static void setStringIfPresent(JsonObject obj, String key, Consumer<String> setter) {
+        if (obj.has(key) && !obj.get(key).isJsonNull()) {
+            setter.accept(obj.get(key).getAsString());
+        }
+    }
+
+    /**
+     * Extracts a boolean field from a JsonObject and applies it via a setter if present.
+     */
+    private static void setBooleanIfPresent(JsonObject obj, String key, Consumer<Boolean> setter) {
+        if (obj.has(key) && !obj.get(key).isJsonNull()) {
+            setter.accept(obj.get(key).getAsBoolean());
         }
     }
 }

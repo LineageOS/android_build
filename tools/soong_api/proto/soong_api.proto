@@ -125,7 +125,8 @@ message Module {
     TestConfig test_config = 14;
     LicenseInfo license_info = 17;
     PackageInfo package_info = 18;
-    // Next ID: 19
+    TeamInfo team_info = 19;
+    // Next ID: 20
   }
 }
 
@@ -210,6 +211,27 @@ message RustInfo {
   repeated string whole_static_lib = 3;
 
   repeated string whole_static_lib_file = 4;
+}
+
+// Metadata of a package module, defining package-wide defaults.
+message PackageInfo {
+  // The list of default licenses applicable to the package. (e.g. "Android-Apache-2.0)
+  repeated string default_applicable_license = 1;
+}
+
+// Details of a license module, containing metadata about a specific license.
+message LicenseInfo {
+  // The license kind or SPDX license identifier (e.g., "SPDX-license-identifier-Apache-2.0").
+  repeated string license_kind = 1;
+
+  // Paths to the license text files (e.g., "build/soong/LICENSE").
+  repeated string license_text = 2;
+}
+
+// Details of a team module.
+message TeamInfo {
+  // Trendy Team ID of the team module.
+  string trendy_team_id = 1;
 }
 
 // ==========================================
@@ -326,19 +348,4 @@ message TestModulePlan {
   // Test arguments specific to this individual test module.
   // E.g. "native-test-timeout=900000"
   repeated string module_arg = 4;
-}
-
-// Metadata of a package module, defining package-wide defaults.
-message PackageInfo {
-  // The list of default licenses applicable to the package. (e.g. "Android-Apache-2.0)
-  repeated string default_applicable_license = 1;
-}
-
-// Details of a license module, containing metadata about a specific license.
-message LicenseInfo {
-  // The license kind or SPDX license identifier (e.g., "SPDX-license-identifier-Apache-2.0").
-  repeated string license_kind = 1;
-
-  // Paths to the license text files (e.g., "build/soong/LICENSE").
-  repeated string license_text = 2;
 }
