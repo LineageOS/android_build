@@ -15,10 +15,7 @@ rust_defaults {
         "libserde_json",
         "libtinytemplate",
     ],
-    features: select(release_flag("RELEASE_ACONFIG_SUPPORT_MINOR_SDK"), {
-        true: ["support_minor_sdk"],
-        default: [],
-    }),
+    features: ["support_minor_sdk"],
 }
 
 rust_binary_host {
@@ -51,10 +48,7 @@ rust_defaults {
     clippy_lints: "android",
     lints: "android",
     rustlibs: [],
-    features: select(release_flag("RELEASE_ACONFIG_SUPPORT_MINOR_SDK"), {
-        true: ["support_minor_sdk"],
-        default: [],
-    }),
+    features: ["support_minor_sdk"],
 }
 
 rust_library {
