@@ -14,13 +14,13 @@
 * limitations under the License.
 */
 
-use anyhow::{ensure, Result};
+use anyhow::{Result, ensure};
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 use tinytemplate::TinyTemplate;
 
-use crate::codegen::{self, get_flag_offset_in_storage_file, CodegenMode};
+use crate::codegen::{self, CodegenMode, get_flag_offset_in_storage_file};
 use crate::commands::OutputFile;
 use aconfig_protos::{
     ProtoFlagPermission, ProtoFlagState, ProtoFlagStorageBackend, ProtoFlagType, ProtoParsedFlag,
@@ -36,8 +36,6 @@ pub struct JavaCodegenConfig {
     pub package_fingerprint: u64,
     pub single_exported_file: bool,
     pub finalized_flags: FinalizedFlagMap,
-    // Whether to add the "@UnsupportedAppUsage" (UAU) annotation in the generated code.
-    pub support_uau_annotation: bool,
     // Whether to optimize read-only flag reads by short-circuiting test override support.
     pub optimize_read_only_getter: bool,
     // Whether to allow streamlining and/or omission of the internal impl interface for
@@ -117,7 +115,6 @@ where
         single_exported_file: config.single_exported_file,
         preserve_impl_interface,
         use_device_config,
-        support_uau_annotation: config.support_uau_annotation,
         optimize_read_only_getter: config.optimize_read_only_getter,
         generate_checks_sdk_annotation: config.generate_checks_sdk_annotation,
         is_read_only_optimized,
@@ -206,7 +203,6 @@ struct Context {
     pub single_exported_file: bool,
     pub preserve_impl_interface: bool,
     pub use_device_config: bool,
-    pub support_uau_annotation: bool,
     pub optimize_read_only_getter: bool,
     pub generate_checks_sdk_annotation: bool,
     pub is_read_only_optimized: bool,

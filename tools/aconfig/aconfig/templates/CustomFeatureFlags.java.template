@@ -1,11 +1,5 @@
 package {package_name};
 
-{{ if not library_exported- }}
-{{ if support_uau_annotation- }}
-// TODO(b/303773055): Remove the annotation after access issue is resolved.
-import android.compat.annotation.UnsupportedAppUsage;
-{{ -endif }}
-{{ -endif }}
 import java.util.Arrays;
 {{ -if library_exported }}
 import java.util.HashMap;
@@ -47,11 +41,6 @@ public class CustomFeatureFlags implements FeatureFlags \{
 
 {{ for item in overridable_flag_elements }}
     @Override
-{{ -if not library_exported }}
-{{ -if support_uau_annotation }}
-    @UnsupportedAppUsage
-{{ -endif }}
-{{ -endif }}
     public {item.type_info.type_name} {item.method_name}() \{
 {{ -if item.type_info.is_boolean }}
         return getValue(Flags.FLAG_{item.flag_name_constant_suffix},

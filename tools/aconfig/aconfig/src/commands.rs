@@ -401,7 +401,6 @@ pub fn create_java_lib(
         single_exported_file,
         allow_impl_interface_removal,
         finalized_flags,
-        support_uau_annotation: !cfg!(enable_jarjar_flags_in_framwork),
         optimize_read_only_getter,
         generate_checks_sdk_annotation: cfg!(feature = "generate_checks_sdk_annotation"),
     };

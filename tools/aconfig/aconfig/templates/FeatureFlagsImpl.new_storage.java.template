@@ -1,8 +1,4 @@
 package {package_name}; {#- CODEGEN FOR INTERNAL MODE FOR NEW STORAGE #}
-{{ if support_uau_annotation- }}
-// TODO(b/303773055): Remove the annotation after access issue is resolved.
-import android.compat.annotation.UnsupportedAppUsage;
-{{ -endif }}
 {{ -if runtime_lookup_required }}
 {{ if is_platform_container }}
 import android.os.flagging.PlatformAconfigPackageInternal;
@@ -49,9 +45,6 @@ import android.util.Log;
 {{ for flag in overridable_flag_elements }}
     @Override
     @com.android.aconfig.annotations.AconfigFlagAccessor
-{{ -if support_uau_annotation }}
-    @UnsupportedAppUsage
-{{ -endif }}
     public {flag.type_info.type_name} {flag.method_name}() \{
 {{ -if flag.is_read_write }}
         if (!isCached) \{
