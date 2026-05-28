@@ -21,7 +21,7 @@
 // TODO(b/481981256): refactor code to more readable
 
 use ::zip::ZipArchive;
-use anyhow::{anyhow, Context, Result};
+use anyhow::{Context, Result, anyhow};
 use clap::Parser;
 use glob::glob;
 use regex::Regex;
@@ -118,9 +118,12 @@ fn decide_what_to_unpack<P: AsRef<Path>>(
     Ok(ops)
 }
 
-fn update_readme<P: AsRef<Path>>(path: P, entry: &str) -> Result<()> {
-    let mut file = OpenOptions::new().append(true).open(path)?;
-    writeln!(file, "{}", entry)?;
+fn update_readme_if_needed<P: AsRef<Path>>(path: P, entry: &str) -> Result<()> {
+    let contents = fs::read_to_string(&path)?;
+    if !contents.contains(entry) {
+        let mut file = OpenOptions::new().append(true).open(&path)?;
+        writeln!(file, "{}", entry)?;
+    }
     Ok(())
 }
 
@@ -157,7 +160,7 @@ fn main() -> Result<()> {
         }
     }
 
-    update_readme(
+    update_readme_if_needed(
         args.android_top.join("prebuilts").join("sdk").join("extensions").join("README.md"),
         &format!(
             "- {}: Finalized together with Android {} (all modules)",
@@ -170,4 +173,23 @@ fn main() -> Result<()> {
     println!("{}", modified_projects.join("\n"));
 
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tempfile::NamedTempFile;
+
+    #[test]
+    fn test_update_readme_if_needed() {
+        // it doesn't matter if the README contents is "foo" or "foo\bbar", adding "bar" results in
+        // "foo\nbar"
+        for initial in ["foo", "foo\nbar"] {
+            let mut file = NamedTempFile::new().unwrap();
+            writeln!(file, "{}", initial).unwrap();
+            update_readme_if_needed(file.path(), "bar").unwrap();
+            let contents = fs::read_to_string(file.path()).unwrap();
+            assert_eq!(contents, "foo\nbar\n");
+        }
+    }
 }

@@ -32,5 +32,8 @@ rust_test_host {
     srcs: [
         "src/*.rs",
     ],
+    rustlibs: [
+        "libtempfile",
+    ],
     test_suites: ["general-tests"],
 }
