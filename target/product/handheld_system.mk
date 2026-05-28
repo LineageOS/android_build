@@ -53,7 +53,6 @@ PRODUCT_PACKAGES += \
     CredentialManager \
     DeviceAsWebcam \
     DeviceDiagnostics \
-    DocumentsUI \
     DownloadProviderUi \
     EasterEgg \
     ExternalStorageProvider \
@@ -87,6 +86,13 @@ endif
 
 ifeq ($(RELEASE_ACONFIG_INCLUDE_EYE_DROPPER_APP),true)
   PRODUCT_PACKAGES += EyeDropper
+endif
+
+# DocumentsUI is the legacy file manager, but it should not be added
+# if the Files apex is part of this release.
+# Its either com.android.files apex, or DocumentsUI, never both.
+ifneq ($(RELEASE_FILES_MODULE),true)
+ PRODUCT_PACKAGES += DocumentsUI
 endif
 
 # Choose the correct products based on HSUM status

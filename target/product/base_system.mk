@@ -412,6 +412,10 @@ ifeq ($(RELEASE_PROCESS_MEMORY_GUARDIAN_DAEMON),true)
         pmg_daemon
 endif
 
+ifeq ($(RELEASE_FILES_MODULE),true)
+    PRODUCT_PACKAGES += com.android.files
+endif
+
 # VINTF data for system image
 PRODUCT_PACKAGES += \
     system_manifest.xml \
