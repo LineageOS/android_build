@@ -68,12 +68,6 @@ impl ApiLevel {
         ApiLevel(level)
     }
 
-    /// Returns the annotation to signal that calling this method is equvialent to
-    /// doing an sdk level check vs when this flag was finalized.
-    pub fn annotation(&self) -> String {
-        format!("@androidx.annotation.ChecksSdkIntAtLeast(api={})", self.0)
-    }
-
     /// Returns the string condition to check if the flag is finalized on device
     /// in Java.
     pub fn conditional(&self) -> String {
