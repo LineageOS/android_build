@@ -84,6 +84,7 @@ PRODUCT_APEX_BOOT_JARS := \
     com.android.permission:framework-permission-s \
     com.android.scheduling:framework-scheduling \
     com.android.sdkext:framework-sdkextensions \
+    com.android.telephonycore:framework-telephony \
     com.android.tethering:framework-connectivity \
     com.android.tethering:framework-connectivity-t \
     com.android.tethering:framework-connectivity-b \
@@ -148,16 +149,6 @@ ifeq ($(RELEASE_TELECOM_MAINLINE_MODULE),true)
 else
     PRODUCT_BOOT_JARS += \
         framework-telecom \
-
-endif
-
-ifeq ($(RELEASE_TELEPHONY_MODULE),true)
-    PRODUCT_APEX_BOOT_JARS += \
-        com.android.telephonycore:framework-telephony \
-
-else
-    PRODUCT_BOOT_JARS += \
-        framework-platformtelephony \
 
 endif
 

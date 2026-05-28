@@ -83,6 +83,7 @@ PRODUCT_PACKAGES += \
     com.android.neuralnetworks \
     com.android.scheduling \
     com.android.sdkext \
+    com.android.telephonycore \
     com.android.tethering \
     $(RELEASE_PACKAGE_TZDATA_MODULE) \
     com.android.uprobestats \
@@ -375,15 +376,6 @@ endif
 ifeq ($(RELEASE_USE_WEBVIEW_BOOTSTRAP_MODULE),true)
     PRODUCT_PACKAGES += \
         com.android.webview.bootstrap
-endif
-
-ifeq ($(RELEASE_TELEPHONY_MODULE),true)
-    PRODUCT_PACKAGES += \
-       com.android.telephonycore
-
-else
-    PRODUCT_PACKAGES += \
-        framework-platformtelephony
 endif
 
 ifeq ($(RELEASE_NPUMANAGER_MODULE),true)
