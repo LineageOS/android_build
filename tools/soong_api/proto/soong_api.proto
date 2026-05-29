@@ -100,6 +100,9 @@ message Module {
   // E.g. "cc_library", "filegroup"
   string base_type = 6;
 
+  // Relationship details for overridden or overriding modules.
+  OverrideInfo override_info = 21;
+
   // True if the module is disabled in the build.
   bool disabled = 7;
 
@@ -130,7 +133,7 @@ message Module {
     LicenseInfo license_info = 17;
     PackageInfo package_info = 18;
     TeamInfo team_info = 19;
-    // Next ID: 21
+    // Next ID: 22
   }
 }
 
@@ -148,6 +151,17 @@ message VariantInfo {
 
   // E.g. "android_product_x86_64_silvermont_dylib"
   string variant = 3;
+}
+
+// Override relationship information for modules.
+message OverrideInfo {
+  // Name of the base module overridden by this override module.
+  // E.g., "Browser2" for "BrowserGoogle".
+  string overrides_module = 1;
+
+  // Name of the override module overriding this base module variant.
+  // E.g., "BrowserGoogle" for "Browser2".
+  string overridden_by = 2;
 }
 
 // ==========================================

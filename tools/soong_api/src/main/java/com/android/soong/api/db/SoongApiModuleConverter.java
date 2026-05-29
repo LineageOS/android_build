@@ -19,6 +19,7 @@ package com.android.soong.api.db;
 import com.android.soong.api.proto.Module;
 import com.android.soong.api.proto.PackageInfo;
 import com.android.soong.api.proto.LicenseInfo;
+import com.android.soong.api.proto.OverrideInfo;
 import com.android.soong.api.proto.TeamInfo;
 import com.android.soong.api.proto.TestConfig;
 import com.android.soong.api.proto.TestTrigger;
@@ -49,6 +50,8 @@ public class SoongApiModuleConverter {
     private static final String KEY_PATH = "path";
     private static final String KEY_NAMESPACE = "namespace";
     private static final String KEY_BASE_TYPE = "base_type";
+    private static final String KEY_OVERRIDES_MODULE = "overrides_module";
+    private static final String KEY_OVERRIDDEN_BY = "overridden_by";
     private static final String KEY_DISABLED = "disabled";
     private static final String KEY_TEST_ONLY = "test_only";
     private static final String KEY_TOP_LEVEL_TARGET = "top_level_target";
@@ -115,6 +118,8 @@ public class SoongApiModuleConverter {
         setStringIfPresent(obj, KEY_PATH, builder::setPath);
         setStringIfPresent(obj, KEY_NAMESPACE, builder::setNamespace);
         setStringIfPresent(obj, KEY_BASE_TYPE, builder::setBaseType);
+        setStringIfPresent(obj, KEY_OVERRIDES_MODULE, val -> builder.getOverrideInfoBuilder().setOverridesModule(val));
+        setStringIfPresent(obj, KEY_OVERRIDDEN_BY, val -> builder.getOverrideInfoBuilder().setOverriddenBy(val));
         setBooleanIfPresent(obj, KEY_DISABLED, builder::setDisabled);
         setBooleanIfPresent(obj, KEY_TEST_ONLY, builder::setTestOnly);
         setBooleanIfPresent(obj, KEY_TOP_LEVEL_TARGET, builder::setTopLevelTarget);

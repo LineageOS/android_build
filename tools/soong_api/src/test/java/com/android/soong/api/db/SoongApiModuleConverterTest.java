@@ -198,4 +198,25 @@ public class SoongApiModuleConverterTest {
         assertEquals(false, module.getDisabled());
         assertEquals("", module.getTeam());
     }
+
+    @Test
+    public void testConvertToProto_overrideModuleFields() {
+        String json = """
+                {
+                  "name": "BrowserGoogle",
+                  "type": "override_android_app",
+                  "overrides_module": "Browser2",
+                  "overridden_by": "SomeOtherOverride"
+                }
+                """;
+
+        Module module = SoongApiModuleConverter.convertToProto(json);
+
+        assertNotNull(module);
+        assertEquals("BrowserGoogle", module.getName());
+        assertEquals("override_android_app", module.getType());
+        assertTrue(module.hasOverrideInfo());
+        assertEquals("Browser2", module.getOverrideInfo().getOverridesModule());
+        assertEquals("SomeOtherOverride", module.getOverrideInfo().getOverriddenBy());
+    }
 }
