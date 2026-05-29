@@ -35,6 +35,7 @@ public class SoongApiModuleConverterTest {
                 {
                   "name": "libc",
                   "type": "cc_library",
+                  "namespace": "my_namespace",
                   "install_files": ["/system/lib/libc.so"],
                   "team": "my_team"
                 }
@@ -45,6 +46,7 @@ public class SoongApiModuleConverterTest {
         assertNotNull(module);
         assertEquals("libc", module.getName());
         assertEquals("cc_library", module.getType());
+        assertEquals("my_namespace", module.getNamespace());
         assertEquals(1, module.getInstallFileList().size());
         assertEquals("/system/lib/libc.so", module.getInstallFile(0));
         assertEquals("my_team", module.getTeam());
