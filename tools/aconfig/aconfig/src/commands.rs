@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-use anyhow::{anyhow, bail, ensure, Context, Result};
+use anyhow::{Context, Result, anyhow, bail, ensure};
 use convert_finalized_flags::FinalizedFlagMap;
 use itertools::Itertools;
 use protobuf::Message;
@@ -26,18 +26,18 @@ use std::hash::Hasher;
 use std::io::Read;
 use std::path::PathBuf;
 
-use crate::codegen::cpp::generate_cpp_code;
-use crate::codegen::java::{generate_java_code, JavaCodegenConfig};
-use crate::codegen::rust::generate_rust_code;
 use crate::codegen::CodegenMode;
+use crate::codegen::cpp::generate_cpp_code;
+use crate::codegen::java::{JavaCodegenConfig, generate_java_code};
+use crate::codegen::rust::generate_rust_code;
 use crate::dump::{DumpFormat, DumpPredicate};
 use crate::storage::generate_storage_file;
 use aconfig_protos::{
     ParsedFlagExt, ProtoFlagMetadata, ProtoFlagPermission, ProtoFlagState, ProtoFlagStorageBackend,
     ProtoFlagType, ProtoParsedFlag, ProtoParsedFlags, ProtoTracepoint,
 };
-use aconfig_storage_file::sip_hasher13::SipHasher13;
 use aconfig_storage_file::StorageFileType;
+use aconfig_storage_file::sip_hasher13::SipHasher13;
 
 pub struct Input {
     pub source: String,
@@ -401,7 +401,6 @@ pub fn create_java_lib(
         single_exported_file,
         allow_impl_interface_removal,
         finalized_flags,
-        support_uau_annotation: !cfg!(enable_jarjar_flags_in_framwork),
         optimize_read_only_getter,
         generate_checks_sdk_annotation: cfg!(feature = "generate_checks_sdk_annotation"),
     };
@@ -451,11 +450,9 @@ pub fn create_rust_lib(mut input: Input, codegen_mode: CodegenMode) -> Result<Ou
     };
     let package = package.to_string();
 
-    let package_fingerprint: Option<u64> = if cfg!(enable_fingerprint_rust) {
+    let package_fingerprint: Option<u64> = {
         let mut flag_names = extract_flag_names(parsed_flags)?;
         Some(compute_flags_fingerprint(&mut flag_names))
-    } else {
-        None
     };
 
     let flag_ids = assign_flag_ids(&package, modified_parsed_flags.iter())?;
@@ -861,8 +858,10 @@ mod tests {
             /*allow_int= */ false,
         );
         assert!(result.is_err());
-        assert!(format!("{:?}", result.unwrap_err())
-            .contains("bad flag declaration: int flag usage is not enabled"));
+        assert!(
+            format!("{:?}", result.unwrap_err())
+                .contains("bad flag declaration: int flag usage is not enabled")
+        );
     }
 
     #[test]

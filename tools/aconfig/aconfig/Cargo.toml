@@ -33,9 +33,7 @@ convert_finalized_flags = { path = "../convert_finalized_flags" }
 [lints.rust.unexpected_cfgs]
 level = "warn"
 check-cfg = [
-    "cfg(enable_fingerprint_rust)",
     "cfg(enable_fingerprint_cpp)",
-    "cfg(enable_jarjar_flags_in_framwork)",
     "cfg(enable_parse_v4)",
     "cfg(optimize_read_only_java)",
     "cfg(enable_int_flag)",
