@@ -159,6 +159,38 @@ impl FlagInfoHeader {
             int_flag_offset: read_u32_from_bytes(bytes, head)?,
         })
     }
+
+    // Helper methods for read/write.
+    pub fn get_offset_for_boolean_flag(
+        &self,
+        flag_index: u32,
+    ) -> Result<usize, AconfigStorageError> {
+        let offset = (self.boolean_flag_offset + flag_index) as usize;
+        if offset >= self.file_size as usize {
+            return Err(AconfigStorageError::InvalidStorageFileOffset(anyhow!(
+                "Flag info offset goes beyond the end of the file."
+            )));
+        }
+        if flag_index >= self.num_boolean_flags {
+            return Err(AconfigStorageError::InvalidStorageFileOffset(anyhow!(
+                "Flag info offset goes beyond the end of the boolean section."
+            )));
+        }
+        Ok(offset)
+    }
+
+    pub fn get_offset_for_int_flag(&self, flag_index: u32) -> Result<usize, AconfigStorageError> {
+        check_int_flag_support(self.version)?;
+
+        let offset = (self.int_flag_offset + flag_index) as usize;
+
+        if offset >= self.file_size as usize {
+            return Err(AconfigStorageError::InvalidStorageFileOffset(anyhow!(
+                "Flag info offset goes beyond the end of the file."
+            )));
+        }
+        Ok(offset)
+    }
 }
 
 /// bit field for flag info
@@ -332,5 +364,56 @@ mod tests {
             format!("{:?}", error)
                 .starts_with("BytesParseFail(binary file is not a flag info file")
         );
+    }
+
+    #[test]
+    fn test_get_offset_for_boolean_flag() {
+        let flag_info_list = create_test_flag_info_list(2);
+        let header = &flag_info_list.header;
+        let offset = header.get_offset_for_boolean_flag(3).unwrap();
+        // boolean flag offset is 27 + 3 = 30
+        assert_eq!(offset, 30usize);
+    }
+
+    #[test]
+    fn test_get_offset_for_boolean_flag_error() {
+        let flag_info_list = create_test_flag_info_list(2);
+        let header = &flag_info_list.header;
+        let err = header.get_offset_for_boolean_flag(99);
+        assert!(format!("{:?}", err).starts_with(
+            "Err(InvalidStorageFileOffset(Flag info offset goes beyond the end of the file."
+        ));
+    }
+
+    #[test]
+    #[cfg(enable_parse_v4)]
+    fn test_get_offset_for_int_flag() {
+        let flag_info_list = create_test_flag_info_list(4);
+        let header = &flag_info_list.header;
+        let offset = header.get_offset_for_int_flag(3).unwrap();
+        // int flag offset is 43 + 3 = 46
+        assert_eq!(offset, 46usize);
+    }
+
+    #[test]
+    #[cfg(enable_parse_v4)]
+    fn test_get_offset_for_int_flag_error() {
+        let flag_info_list = create_test_flag_info_list(4);
+        let header = &flag_info_list.header;
+        let err = header.get_offset_for_int_flag(99);
+        assert!(format!("{:?}", err).starts_with(
+            "Err(InvalidStorageFileOffset(Flag info offset goes beyond the end of the file."
+        ));
+    }
+
+    #[test]
+    #[cfg(not(enable_parse_v4))]
+    fn test_get_offset_for_int_flag_v4_disabled() {
+        let flag_info_list = create_test_flag_info_list(4);
+        let header = &flag_info_list.header;
+        let err = header.get_offset_for_int_flag(3);
+        assert!(format!("{:?}", err).starts_with(
+            "Err(HigherStorageFileVersion(enable_parse_v4 flag is not enabled in this build"
+        ));
     }
 }
