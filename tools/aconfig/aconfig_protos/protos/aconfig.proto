@@ -116,6 +116,7 @@ message flag_metadata {
     PURPOSE_UNSPECIFIED = 0;
     PURPOSE_FEATURE = 1;
     PURPOSE_BUGFIX = 2;
+    PURPOSE_FLAG_GROUP = 3;
   }
 
   // storage backend for flag
