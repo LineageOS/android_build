@@ -56,16 +56,29 @@ public class SoongApiClientExample {
             }
 
             // ==================================================================
-            // Example 1B: Query by Fully-Qualified Module Name (Namespace)
+            // Example 1B: Query by Fully-qualified Namespace Module (FQNM)
             // ==================================================================
-            String fqName = "//hardware/interfaces/automotive/vehicle/aidl/impl/current/utils/common:VehicleHalUtilHeaders";
-            System.out.println("\n[1B] Querying GetModules by Fully-Qualified Name (Namespace: " + fqName + ")");
+            String fqnmName = "//device/generic/goldfish:android.hardware.biometrics.fingerprint-service.ranchu";
+            System.out.println("\n[1B] Querying GetModules by Fully-qualified Namespace Module (FQNM: " + fqnmName + ")");
             System.out.println("--------------------------------------------------------------------------------");
 
-            Iterator<Module> fqResponses = client.getModules(Collections.singletonList(fqName));
+            Iterator<Module> fqnmResponses = client.getModules(Collections.singletonList(fqnmName));
 
-            while (fqResponses.hasNext()) {
-                printModule(jsonPrinter, fqResponses.next());
+            while (fqnmResponses.hasNext()) {
+                printModule(jsonPrinter, fqnmResponses.next());
+            }
+
+            // ==================================================================
+            // Example 1C: Query by Fully-qualified Package Module (FQPM)
+            // ==================================================================
+            String fqpmName = "hardware/interfaces/automotive/vehicle/aidl/impl/current/utils/common:VehicleHalUtilHeaders";
+            System.out.println("\n[1C] Querying GetModules by Fully-qualified Package Module (FQPM: " + fqpmName + ")");
+            System.out.println("--------------------------------------------------------------------------------");
+
+            Iterator<Module> fqpmResponses = client.getModules(Collections.singletonList(fqpmName));
+
+            while (fqpmResponses.hasNext()) {
+                printModule(jsonPrinter, fqpmResponses.next());
             }
 
             // ==========================================

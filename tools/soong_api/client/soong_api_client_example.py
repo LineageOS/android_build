@@ -53,13 +53,24 @@ def main():
                 print_module(mod)
 
             # ==================================================================
-            # Example 1B: Query by Fully-Qualified Module Name (Namespace)
+            # Example 1B: Query by Fully-qualified Namespace Module (FQNM)
             # ==================================================================
-            fq_name = "//hardware/interfaces/automotive/vehicle/aidl/impl/current/utils/common:VehicleHalUtilHeaders"
-            print(f"\n[1B] Querying GetModules by Fully-Qualified Name (Namespace: {fq_name})")
-            print("-" * 80)
+            fqnm_name = "//device/generic/goldfish:android.hardware.biometrics.fingerprint-service.ranchu"
+            print(f"\n[1B] Querying GetModules by Fully-qualified Namespace Module (FQNM: {fqnm_name})")
+            print("-" * 90)
 
-            modules = client.GetModules([fq_name])
+            modules = client.GetModules([fqnm_name])
+            for mod in modules:
+                print_module(mod)
+
+            # ==================================================================
+            # Example 1C: Query by Fully-qualified Package Module (FQPM)
+            # ==================================================================
+            fqpm_name = "hardware/interfaces/automotive/vehicle/aidl/impl/current/utils/common:VehicleHalUtilHeaders"
+            print(f"\n[1C] Querying GetModules by Fully-qualified Package Module (FQPM: {fqpm_name})")
+            print("-" * 90)
+
+            modules = client.GetModules([fqpm_name])
             for mod in modules:
                 print_module(mod)
 

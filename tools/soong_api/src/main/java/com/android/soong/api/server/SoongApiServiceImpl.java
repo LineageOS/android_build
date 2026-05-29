@@ -16,6 +16,7 @@
 
 package com.android.soong.api.server;
 
+import com.android.soong.api.common.NormalizedModuleName;
 import com.android.soong.api.db.SoongApiDao;
 import com.android.soong.api.proto.GetAllModulesRequest;
 import com.android.soong.api.proto.GetModulesByBuiltFilesRequest;
@@ -28,6 +29,7 @@ import com.android.soong.api.proto.Module;
 import io.grpc.Status;
 import io.grpc.stub.StreamObserver;
 
+import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -75,12 +77,20 @@ public class SoongApiServiceImpl extends SoongApiServiceGrpc.SoongApiServiceImpl
         }
 
         try {
-            // Batch Query: fetch by a list of names
-            List<Module> modules = dao.getModules(request.getNamesList());
+            List<NormalizedModuleName> queries = new ArrayList<>();
+            for (String name : names) {
+                queries.add(NormalizedModuleName.parse(name));
+            }
+            // Batch Query: fetch by a list of parsed queries
+            List<Module> modules = dao.getModules(queries);
             for (Module module : modules) {
                 responseObserver.onNext(module);
             }
             responseObserver.onCompleted();
+        } catch (IllegalArgumentException e) {
+            responseObserver.onError(Status.INVALID_ARGUMENT
+                .withDescription("Invalid argument in getModules: " + e.getMessage())
+                .asRuntimeException());
         } catch (Exception e) {
             responseObserver.onError(Status.INTERNAL
                 .withDescription("Database error during getModules: " + e.getMessage())

@@ -51,6 +51,7 @@ java_library_host {
     name: "soong_api_dao_lib",
     srcs: [
         "src/main/java/com/android/soong/api/db/*.java",
+        "src/main/java/com/android/soong/api/common/*.java",
     ],
     static_libs: [
         "soong_api_proto",

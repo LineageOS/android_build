@@ -16,8 +16,12 @@
 
 package com.android.soong.api.db;
 
-import static org.junit.Assert.*;
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.fail;
 
+import com.android.soong.api.common.NormalizedModuleName;
 import com.android.soong.api.proto.Module;
 import org.junit.After;
 import org.junit.Before;
@@ -68,6 +72,10 @@ public class SoongApiDaoTest {
             // 5. package module for testing package lookup
             insertModule(stmt, "//src/bar", "package",
                 "{ \"name\": \"//src/bar\", \"type\": \"package\", \"package_default_applicable_licenses\": [\"my_license\"] }");
+
+            // 6. Module with namespace to test FQNM
+            insertModule(stmt, "my_ns_module", "cc_binary",
+                "{ \"name\": \"my_ns_module\", \"type\": \"cc_binary\", \"path\": \"src/ns_mod\", \"namespace\": \"my/namespace\" }");
         }
 
         dao = new SoongApiDao(connection);
@@ -85,10 +93,16 @@ public class SoongApiDaoTest {
         stmt.execute(sql);
     }
 
+    private List<NormalizedModuleName> parseQueries(String... names) {
+        return Arrays.stream(names)
+                     .map(NormalizedModuleName::parse)
+                     .collect(java.util.stream.Collectors.toList());
+    }
+
     @Test
     public void testGetModules_batchQuery() throws Exception {
         // Query multiple modules
-        List<Module> modules = dao.getModules(Arrays.asList("libfoo", "bar"));
+        List<Module> modules = dao.getModules(parseQueries("libfoo", "bar"));
 
         // Expected: 3 for libfoo, 1 for bar
         assertEquals(4, modules.size());
@@ -99,25 +113,35 @@ public class SoongApiDaoTest {
     }
 
     @Test
-    public void testGetModules_packagePathQuery() throws Exception {
-        // Query by fully-qualified name: //package:module
-        List<Module> fqModules = dao.getModules(Arrays.asList("//src/foo:libfoo"));
+    public void testGetModules_fqpmQuery() throws Exception {
+        // Query by FQPM: path:module (Rule 3)
+        List<Module> fqModules = dao.getModules(parseQueries("src/foo:libfoo"));
 
         // Expected: only the 2 variants of libfoo residing under "src/foo" path
         assertEquals(2, fqModules.size());
         assertTrue(fqModules.stream().allMatch(m -> m.getPath().equals("src/foo")));
 
         // Query by standard name without package path
-        List<Module> allModules = dao.getModules(Arrays.asList("libfoo"));
+        List<Module> allModules = dao.getModules(parseQueries("libfoo"));
 
         // Expected: all 3 variants across both "src/foo" and "src/other_foo" paths
         assertEquals(3, allModules.size());
     }
 
     @Test
+    public void testGetModules_fqnmQuery() throws Exception {
+        // Query by FQNM: //namespace:module (Rule 4)
+        List<Module> fqnmModules = dao.getModules(parseQueries("//my/namespace:my_ns_module"));
+
+        assertEquals(1, fqnmModules.size());
+        assertEquals("my_ns_module", fqnmModules.get(0).getName());
+        assertEquals("my/namespace", fqnmModules.get(0).getNamespace());
+    }
+
+    @Test
     public void testGetModules_packageQuery() throws Exception {
         // Query by package name: //src/bar (Rule 2)
-        List<Module> pkgModules = dao.getModules(Arrays.asList("//src/bar"));
+        List<Module> pkgModules = dao.getModules(parseQueries("//src/bar"));
 
         assertEquals(1, pkgModules.size());
         assertEquals("//src/bar", pkgModules.get(0).getName());
@@ -126,14 +150,20 @@ public class SoongApiDaoTest {
 
     @Test
     public void testGetModules_invalidQueryThrowsException() {
-        // Query with invalid package path format: has colon but doesn't start with //
+        // Query starting with slash (but not double-slash)
         try {
-            dao.getModules(Arrays.asList("src/foo:libfoo"));
-            fail("Should have thrown IllegalArgumentException for package path query not starting with //");
+            NormalizedModuleName.parse("/src/foo:libfoo");
+            fail("Should have thrown IllegalArgumentException for query starting with single /");
         } catch (IllegalArgumentException e) {
-            assertTrue(e.getMessage().contains("FQN query containing a colon must start with '//'"));
-        } catch (Exception e) {
-            fail("Should have thrown IllegalArgumentException, but got: " + e);
+            assertTrue(e.getMessage().contains("Invalid query pattern"));
+        }
+
+        // Query starting with colon
+        try {
+            NormalizedModuleName.parse(":libfoo");
+            fail("Should have thrown IllegalArgumentException for query starting with :");
+        } catch (IllegalArgumentException e) {
+            assertTrue(e.getMessage().contains("Invalid query pattern"));
         }
     }
 
