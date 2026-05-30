@@ -21,6 +21,7 @@ import com.android.soong.api.proto.PackageInfo;
 import com.android.soong.api.proto.LicenseInfo;
 import com.android.soong.api.proto.OverrideInfo;
 import com.android.soong.api.proto.TeamInfo;
+import com.android.soong.api.proto.CipdPackageInfo;
 import com.android.soong.api.proto.TestConfig;
 import com.android.soong.api.proto.TestTrigger;
 import com.android.soong.api.proto.TestWorkflow;
@@ -58,6 +59,7 @@ public class ModuleConverter {
     private static final String KEY_TEAM = "team";
     private static final String KEY_LICENSES = "licenses";
     private static final String KEY_INSTALL_FILES = "install_files";
+    private static final String KEY_BUILT_FILES = "built_files";
 
     // Variant Info Constants
     private static final String KEY_OS = "os";
@@ -74,10 +76,15 @@ public class ModuleConverter {
     private static final String KEY_LICENSE_TEXT = "license_text";
     private static final String KEY_LICENSE_KINDS = "license_kinds";
 
+    // Properties for module type: cipd_package
+    private static final String KEY_CIPD_VERSION = "cipd_version";
+    private static final String KEY_CIPD_PACKAGE_NAME = "cipd_package_name";
+
     // Module Types
     private static final String TYPE_PACKAGE = "package";
     private static final String TYPE_LICENSE = "license";
     private static final String TYPE_TEAM = "team";
+    private static final String TYPE_CIPD_PACKAGE = "cipd_package";
 
     // Test Config Constants
     private static final String TYPE_TEST_TRIGGER = "test_trigger";
@@ -126,6 +133,7 @@ public class ModuleConverter {
         setStringIfPresent(obj, KEY_TEAM, builder::setTeam);
 
         populateRepeatedString(obj, KEY_INSTALL_FILES, builder::addInstallFiles);
+        populateRepeatedString(obj, KEY_BUILT_FILES, builder::addBuiltFiles);
 
         // 2. Variant Info
         VariantInfo.Builder variantBuilder = builder.getVariantInfoBuilder();
@@ -155,6 +163,12 @@ public class ModuleConverter {
             case TYPE_TEAM:
                 TeamInfo.Builder teamBuilder = builder.getTeamInfoBuilder();
                 setStringIfPresent(obj, KEY_TRENDY_TEAM_ID, teamBuilder::setTrendyTeamId);
+                break;
+
+            case TYPE_CIPD_PACKAGE:
+                CipdPackageInfo.Builder cipdBuilder = builder.getCipdPackageInfoBuilder();
+                setStringIfPresent(obj, KEY_CIPD_VERSION, cipdBuilder::setVersion);
+                setStringIfPresent(obj, KEY_CIPD_PACKAGE_NAME, cipdBuilder::setPackageName);
                 break;
 
             case TYPE_TEST_TRIGGER:

@@ -37,6 +37,7 @@ public class ModuleConverterTest {
                   "type": "cc_library",
                   "namespace": "my_namespace",
                   "install_files": ["/system/lib/libc.so"],
+                  "built_files": ["out/libc.so"],
                   "team": "my_team"
                 }
                 """;
@@ -49,6 +50,8 @@ public class ModuleConverterTest {
         assertEquals("my_namespace", module.getNamespace());
         assertEquals(1, module.getInstallFilesList().size());
         assertEquals("/system/lib/libc.so", module.getInstallFiles(0));
+        assertEquals(1, module.getBuiltFilesList().size());
+        assertEquals("out/libc.so", module.getBuiltFiles(0));
         assertEquals("my_team", module.getTeam());
     }
 
@@ -174,6 +177,25 @@ public class ModuleConverterTest {
         assertNotNull(module);
         assertTrue(module.hasPackageInfo());
         assertEquals("my_license", module.getPackageInfo().getDefaultApplicableLicenses(0));
+    }
+
+    @Test
+    public void testConvertToProto_cipdMapping() {
+        String json = """
+                {
+                  "name": "my_cipd_module",
+                  "type": "cipd_package",
+                  "cipd_version": "version:1.0.0",
+                  "cipd_package_name": "prebuilts/my_pkg"
+                }
+                """;
+
+        Module module = ModuleConverter.convertToProto(json);
+
+        assertNotNull(module);
+        assertTrue(module.hasCipdPackageInfo());
+        assertEquals("version:1.0.0", module.getCipdPackageInfo().getVersion());
+        assertEquals("prebuilts/my_pkg", module.getCipdPackageInfo().getPackageName());
     }
 
     @Test

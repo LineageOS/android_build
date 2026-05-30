@@ -94,6 +94,9 @@ message Module {
   // E.g. "out/target/product/vsoc_x86_64/system/lib64/libandroid_log_sys.dylib.so"
   repeated string install_files = 5;
 
+  // A list of files built by this module.
+  repeated string built_files = 23;
+
   // 2. Extended Identity & Status
 
   // Underlying module type if a module is defined with soong_config_module_type.
@@ -134,7 +137,7 @@ message Module {
     PackageInfo package_info = 18;
     TeamInfo team_info = 19;
     CipdPackageInfo cipd_package_info = 22;
-    // Next ID: 23
+    // Next ID: 24
   }
 }
 

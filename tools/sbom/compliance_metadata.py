@@ -256,6 +256,24 @@ class SoongApiMetadata:
   def dump_debug_db(self, *args, **kwargs):
     pass
 
+  def get_cipd_package_version(self, cipd_src):
+    """Queries the CIPD package version contributing the specified built file.
+
+    Args:
+      cipd_src: The path of the built file to query.
+
+    Returns:
+      The CIPD package version string if found, otherwise None.
+    """
+    modules = self.client.GetModulesByBuiltFiles(built_files=[cipd_src])
+    cipd_modules = [m for m in modules if m.cipd_package_info]
+
+    if cipd_modules:
+      # TODO(jimtang): Use namespace to identify deterministic module name.
+      return cipd_modules[0].cipd_package_info.version
+
+    return None
+
   def get_package_licenses(self, package_name):
     """Queries default_applicable_licenses of a package and resolves their license_text paths.
 
