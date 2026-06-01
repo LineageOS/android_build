@@ -803,6 +803,9 @@ $(KATI_obsolete_var PRODUCT_FULL_TREBLE_OVERRIDE,Deprecated.)
 # treble products, and so BOARD_PROPERTY_OVERRIDES_SPLIT_ENABLED should be set
 # by default for full treble products.
 BOARD_PROPERTY_OVERRIDES_SPLIT_ENABLED ?= true
+ifneq ($(strip $(BOARD_PROPERTY_OVERRIDES_SPLIT_ENABLED)),true)
+  $(error BOARD_PROPERTY_OVERRIDES_SPLIT_ENABLED must be true)
+endif
 
 ifneq ($(call math_gt_or_eq,$(PRODUCT_SHIPPING_API_LEVEL),36),)
   ifneq ($(NEED_AIDL_NDK_PLATFORM_BACKEND),)
