@@ -30,8 +30,6 @@
 // ---- When building with the Android tool-chain ----
 #[cfg(not(feature = "cargo"))]
 mod auto_generated {
-    pub use aconfig_rust_proto::aconfig::flag_metadata::Flag_purpose as ProtoFlagPurpose;
-    pub use aconfig_rust_proto::aconfig::flag_metadata::Flag_storage_backend as ProtoFlagStorageBackend;
     pub use aconfig_rust_proto::aconfig::Flag_declaration as ProtoFlagDeclaration;
     pub use aconfig_rust_proto::aconfig::Flag_declarations as ProtoFlagDeclarations;
     pub use aconfig_rust_proto::aconfig::Flag_metadata as ProtoFlagMetadata;
@@ -43,6 +41,8 @@ mod auto_generated {
     pub use aconfig_rust_proto::aconfig::Parsed_flag as ProtoParsedFlag;
     pub use aconfig_rust_proto::aconfig::Parsed_flags as ProtoParsedFlags;
     pub use aconfig_rust_proto::aconfig::Tracepoint as ProtoTracepoint;
+    pub use aconfig_rust_proto::aconfig::flag_metadata::Flag_purpose as ProtoFlagPurpose;
+    pub use aconfig_rust_proto::aconfig::flag_metadata::Flag_storage_backend as ProtoFlagStorageBackend;
 }
 
 // ---- When building with cargo ----
@@ -52,8 +52,6 @@ mod auto_generated {
     // because this is only used during local development, and only if using cargo instead of the
     // Android tool-chain, we allow it
     include!(concat!(env!("OUT_DIR"), "/aconfig_proto/mod.rs"));
-    pub use aconfig::flag_metadata::Flag_purpose as ProtoFlagPurpose;
-    pub use aconfig::flag_metadata::Flag_storage_backend as ProtoFlagStorageBackend;
     pub use aconfig::Flag_declaration as ProtoFlagDeclaration;
     pub use aconfig::Flag_declarations as ProtoFlagDeclarations;
     pub use aconfig::Flag_metadata as ProtoFlagMetadata;
@@ -65,6 +63,8 @@ mod auto_generated {
     pub use aconfig::Parsed_flag as ProtoParsedFlag;
     pub use aconfig::Parsed_flags as ProtoParsedFlags;
     pub use aconfig::Tracepoint as ProtoTracepoint;
+    pub use aconfig::flag_metadata::Flag_purpose as ProtoFlagPurpose;
+    pub use aconfig::flag_metadata::Flag_storage_backend as ProtoFlagStorageBackend;
 }
 
 // ---- Common for both the Android tool-chain and cargo ----
@@ -103,6 +103,15 @@ pub fn is_valid_package_ident(s: &str) -> bool {
 /// Check if the container identifier is valid
 pub fn is_valid_container_ident(s: &str) -> bool {
     s.split('.').all(|s| is_valid_name_ident(&s.to_lowercase()))
+}
+
+/// Check if the fully qualified flag name is valid (package.flag)
+pub fn is_valid_fully_qualified_name(s: &str) -> bool {
+    let parts: Vec<&str> = s.split('.').collect();
+    if parts.len() < 3 {
+        return false;
+    }
+    parts.iter().all(|&part| is_valid_name_ident(part))
 }
 
 fn try_from_text_proto<T>(s: &str) -> Result<T>
@@ -150,6 +159,15 @@ pub mod flag_declaration {
             !pdf.metadata.has_storage(),
             "bad flag declaration: storage in metadata should not be explicitly selected"
         );
+
+        if pdf.has_group() {
+            ensure!(
+                is_valid_fully_qualified_name(pdf.group()),
+                "bad flag declaration: bad group {} expected <package>.<flag> format; \
+            see {ACONFIG_PROTO_PATH} for details",
+                pdf.group()
+            );
+        }
 
         Ok(())
     }
@@ -349,8 +367,9 @@ pub mod parsed_flag {
                 "bad parsed flag: flag is is_fixed_read_only but permission is not READ_ONLY"
             );
             for tp in pf.trace.iter() {
-                ensure!(tp.permission() == ProtoFlagPermission::READ_ONLY,
-                "bad parsed flag: flag is is_fixed_read_only but a tracepoint's permission is not READ_ONLY"
+                ensure!(
+                    tp.permission() == ProtoFlagPermission::READ_ONLY,
+                    "bad parsed flag: flag is is_fixed_read_only but a tracepoint's permission is not READ_ONLY"
                 );
             }
         }
@@ -383,6 +402,15 @@ pub mod parsed_flag {
                     "bad parsed flag: value_int should not be set for boolean flag"
                 );
             }
+        }
+
+        if pf.has_group() {
+            ensure!(
+                is_valid_fully_qualified_name(pf.group()),
+                "bad parsed flag: bad group {} expected <package>.<flag> format; \
+            see {ACONFIG_PROTO_PATH} for details",
+                pf.group()
+            );
         }
 
         Ok(())
@@ -700,6 +728,23 @@ flag {
         assert!(format!("{error:?}").contains(
             "bad flag declaration: storage in metadata should not be explicitly selected"
         ));
+
+        // bad input: bad group name in flag declaration
+        let error = flag_declarations::try_from_text_proto(
+            r#"
+package: "com.foo.bar"
+container: "system"
+flag {
+    name: "first"
+    namespace: "first_ns"
+    description: "This is the description of the first flag."
+    bug: "123"
+    group: "bad_group_no_dots"
+}
+"#,
+        )
+        .unwrap_err();
+        assert!(format!("{error:?}").contains("bad flag declaration: bad group"));
 
         // TODO(b/312769710): Verify error when container is missing.
     }
@@ -1019,8 +1064,11 @@ parsed_flag {
             error.to_string(),
             "bad parsed flags: not sorted: bbb.bbb.first comes before aaa.aaa.second"
         );
-        assert!(format!("{error:?}")
-            .contains("bad parsed flags: not sorted: bbb.bbb.first comes before aaa.aaa.second"));
+        assert!(
+            format!("{error:?}").contains(
+                "bad parsed flags: not sorted: bbb.bbb.first comes before aaa.aaa.second"
+            )
+        );
 
         // bad input: parsed_flag not sorted by name
         let text_proto = r#"
@@ -1066,8 +1114,10 @@ parsed_flag {
             error.to_string(),
             "bad parsed flags: not sorted: com.foo.bbb comes before com.foo.aaa"
         );
-        assert!(format!("{error:?}")
-            .contains("bad parsed flags: not sorted: com.foo.bbb comes before com.foo.aaa"));
+        assert!(
+            format!("{error:?}")
+                .contains("bad parsed flags: not sorted: com.foo.bbb comes before com.foo.aaa")
+        );
 
         // bad input: duplicate flags
         let text_proto = r#"
@@ -1109,7 +1159,10 @@ parsed_flag {
 }
 "#;
         let error = try_from_binary_proto_from_text_proto(text_proto).unwrap_err();
-        assert_eq!(error.to_string(), "bad parsed flags: duplicate flag com.foo.bar (defined in flags.declarations and flags.declarations)");
+        assert_eq!(
+            error.to_string(),
+            "bad parsed flags: duplicate flag com.foo.bar (defined in flags.declarations and flags.declarations)"
+        );
         assert!(format!("{error:?}").contains("bad parsed flags: duplicate flag com.foo.bar (defined in flags.declarations and flags.declarations)"));
 
         // bad input: wrong storage backend: not NONE
@@ -1138,8 +1191,10 @@ parsed_flag {
             error.to_string(),
             "bad parsed flag: storage backend is not NONE for a read only flag"
         );
-        assert!(format!("{error:?}")
-            .contains("bad parsed flag: storage backend is not NONE for a read only flag"));
+        assert!(
+            format!("{error:?}")
+                .contains("bad parsed flag: storage backend is not NONE for a read only flag")
+        );
 
         // bad input: wrong storage backend UNSPECIFIED
         let text_proto = r#"
@@ -1269,8 +1324,10 @@ parsed_flag {
 }
 "#;
         let error = try_from_binary_proto_from_text_proto(text_proto).unwrap_err();
-        assert!(format!("{error:?}")
-            .contains("bad parsed flag: state should not be ENABLED for integer flag"));
+        assert!(
+            format!("{error:?}")
+                .contains("bad parsed flag: state should not be ENABLED for integer flag")
+        );
 
         // bad input: boolean flag with int value
         let text_proto = r#"
@@ -1296,8 +1353,10 @@ parsed_flag {
 }
 "#;
         let error = try_from_binary_proto_from_text_proto(text_proto).unwrap_err();
-        assert!(format!("{error:?}")
-            .contains("bad parsed flag: value_int should not be set for boolean flag"));
+        assert!(
+            format!("{error:?}")
+                .contains("bad parsed flag: value_int should not be set for boolean flag")
+        );
 
         // valid input
         let text_proto = r#"
@@ -1356,8 +1415,10 @@ parsed_flag {
             error.to_string(),
             "bad tracepoint: value_int should not be set for boolean flag"
         );
-        assert!(format!("{error:?}")
-            .contains("bad tracepoint: value_int should not be set for boolean flag"));
+        assert!(
+            format!("{error:?}")
+                .contains("bad tracepoint: value_int should not be set for boolean flag")
+        );
 
         // bad input: integer tracepoint with ENABLED state
         let text_proto = r#"
@@ -1384,8 +1445,10 @@ parsed_flag {
             error.to_string(),
             "bad tracepoint: state should not be ENABLED for integer flag"
         );
-        assert!(format!("{error:?}")
-            .contains("bad tracepoint: state should not be ENABLED for integer flag"));
+        assert!(
+            format!("{error:?}")
+                .contains("bad tracepoint: state should not be ENABLED for integer flag")
+        );
     }
 
     #[test]
@@ -1531,19 +1594,28 @@ parsed_flag {
 
         // two of the same flag with dedup disabled
         let error = parsed_flags::merge(vec![first.clone(), first.clone()], false).unwrap_err();
-        assert_eq!(error.to_string(), "bad parsed flags: duplicate flag com.first.first (defined in flags.declarations and flags.declarations)");
+        assert_eq!(
+            error.to_string(),
+            "bad parsed flags: duplicate flag com.first.first (defined in flags.declarations and flags.declarations)"
+        );
         assert!(format!("{error:?}").contains("bad parsed flags: duplicate flag com.first.first (defined in flags.declarations and flags.declarations)"));
 
         // two conflicting flags with dedup disabled
         let error =
             parsed_flags::merge(vec![second.clone(), second_duplicate.clone()], false).unwrap_err();
-        assert_eq!(error.to_string(), "bad parsed flags: duplicate flag com.second.second (defined in flags.declarations and duplicate/flags.declarations)");
+        assert_eq!(
+            error.to_string(),
+            "bad parsed flags: duplicate flag com.second.second (defined in flags.declarations and duplicate/flags.declarations)"
+        );
         assert!(format!("{error:?}").contains("bad parsed flags: duplicate flag com.second.second (defined in flags.declarations and duplicate/flags.declarations)"));
 
         // two conflicting flags with dedup enabled
         let error =
             parsed_flags::merge(vec![second.clone(), second_duplicate.clone()], true).unwrap_err();
-        assert_eq!(error.to_string(), "bad parsed flags: duplicate flag com.second.second (defined in flags.declarations and duplicate/flags.declarations)");
+        assert_eq!(
+            error.to_string(),
+            "bad parsed flags: duplicate flag com.second.second (defined in flags.declarations and duplicate/flags.declarations)"
+        );
         assert!(format!("{error:?}").contains("bad parsed flags: duplicate flag com.second.second (defined in flags.declarations and duplicate/flags.declarations)"));
 
         // valid cases
@@ -1629,5 +1701,21 @@ parsed_flag {
         assert!(!is_valid_container_ident(".."));
         assert!(!is_valid_container_ident("foo..bar"));
         assert!(!is_valid_container_ident("foo.__bar"));
+    }
+
+    #[test]
+    fn test_is_valid_fully_qualified_name() {
+        assert!(is_valid_fully_qualified_name("foo.bar.baz"));
+        assert!(is_valid_fully_qualified_name("foo.bar_baz.flag123"));
+        assert!(is_valid_fully_qualified_name("com.android.foo.bar"));
+
+        assert!(!is_valid_fully_qualified_name("foo"));
+        assert!(!is_valid_fully_qualified_name("foo.bar"));
+        assert!(!is_valid_fully_qualified_name("foo.bar."));
+        assert!(!is_valid_fully_qualified_name(".foo.bar"));
+        assert!(!is_valid_fully_qualified_name("foo..bar"));
+        assert!(is_valid_fully_qualified_name("foo.bar.baz_"));
+        assert!(!is_valid_fully_qualified_name("foo.bar.123_baz"));
+        assert!(!is_valid_fully_qualified_name("foo.bar.baz-bar"));
     }
 }

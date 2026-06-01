@@ -107,6 +107,14 @@ message flag_declaration {
   // Value type of the flag. Assume FLAG_TYPE_BOOLEAN if unspecified for backward compatibility.
   // Currently only boolean flags are supported.
   optional flag_type type = 8 [default = FLAG_TYPE_UNSPECIFIED];
+
+  // The fully qualified name of the group flag this flag belongs to (optional).
+  // Format: <package>.<flag> (e.g., "com.android.settings.my_group_flag").
+  //
+  // NOTE: This field serves as a source-of-truth declaration for tooling. It does
+  // not automatically group the flag at runtime; actual grouping and routing must
+  // be configured in the release configuration (e.g., release_config files).
+  optional string group = 9;
 };
 
 // Optional metadata about the flag, such as its purpose and its intended form factors.
@@ -230,6 +238,11 @@ message parsed_flag {
 
   // Value for an integer flag. Required if type is INTEGER, null otherwise.
   optional int64 value_int = 14;
+
+  // The fully qualified flag name of the group this flag belongs to (optional).
+  // Converted from the flag_declaration's group field.
+  // Format: <package_name>.<flag_name>.
+  optional string group = 15;
 }
 
 message parsed_flags {
