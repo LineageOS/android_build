@@ -1265,6 +1265,48 @@ mod tests {
     }
 
     #[test]
+    fn test_parse_flags_metadata_purpose_flag_group() {
+        let metadata_flag = r#"
+        package: "com.first"
+        container: "test"
+        flag {
+            name: "first"
+            namespace: "first_ns"
+            description: "This is the description of this feature flag."
+            bug: "123"
+            metadata {
+                purpose: PURPOSE_FLAG_GROUP
+            }
+        }
+        "#;
+        let declaration = vec![Input {
+            source: "memory".to_string(),
+            reader: Box::new(metadata_flag.as_bytes()),
+        }];
+        let value: Vec<Input> = vec![];
+        let extended_permissions_options = ExtendedPermissionsOptions {
+            default_permission: ProtoFlagPermission::READ_ONLY,
+            allow_read_write: true,
+            force_read_only: false,
+        };
+        let flags_bytes = crate::commands::parse_flags(
+            "com.first",
+            "test",
+            declaration,
+            value,
+            None,
+            extended_permissions_options,
+            /*allow_int= */ true,
+        )
+        .unwrap();
+        let parsed_flags =
+            aconfig_protos::parsed_flags::try_from_binary_proto(&flags_bytes).unwrap();
+        assert_eq!(1, parsed_flags.parsed_flag.len());
+        let parsed_flag = parsed_flags.parsed_flag.first().unwrap();
+        assert_eq!(ProtoFlagPurpose::PURPOSE_FLAG_GROUP, parsed_flag.metadata.purpose());
+    }
+
+    #[test]
     fn test_parse_flags_override_integer() {
         let first_flag = r#"
         package: "com.first"
