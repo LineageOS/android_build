@@ -123,6 +123,10 @@ Result<FlagValueType> map_to_flag_value_type(
     case StoredFlagType::ReadOnlyBoolean:
     case StoredFlagType::FixedReadOnlyBoolean:
       return FlagValueType::Boolean;
+    case StoredFlagType::ReadWriteInt64:
+    case StoredFlagType::ReadOnlyInt64:
+    case StoredFlagType::FixedReadOnlyInt64:
+      return FlagValueType::Int64;
     default:
       auto result = Result<FlagValueType>();
       result.errmsg = "Unsupported stored flag type";
@@ -164,6 +168,7 @@ Result<PackageReadContext> get_package_read_context(
     context.package_exists = context_cxx.package_exists;
     context.package_id = context_cxx.package_id;
     context.boolean_start_index = context_cxx.boolean_start_index;
+    context.int_start_index = context_cxx.int_start_index;
     context.fingerprint = context_cxx.fingerprint;
     return context;
   } else {
@@ -205,6 +210,22 @@ Result<bool> get_boolean_flag_value(
     return value_cxx.flag_value;
   } else {
     auto result = Result<bool>();
+    result.errmsg = value_cxx.error_message.c_str();
+    return result;
+  }
+}
+
+/// Get int64 flag value
+Result<int64_t> get_int64_flag_value(
+    MappedStorageFile const& file,
+    uint32_t index) {
+  auto content = rust::Slice<const uint8_t>(
+      static_cast<uint8_t*>(file.file_ptr), file.file_size);
+  auto value_cxx = get_int64_flag_value_cxx(content, index);
+  if (value_cxx.query_success) {
+    return value_cxx.flag_value;
+  } else {
+    auto result = Result<int64_t>();
     result.errmsg = value_cxx.error_message.c_str();
     return result;
   }
