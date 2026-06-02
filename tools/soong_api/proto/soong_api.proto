@@ -45,25 +45,25 @@ message GetAllModulesRequest {}
 // Request for GetModules.
 message GetModulesRequest {
   // E.g. "libandroid_log_sys", "libc"
-  repeated string name = 1;
+  repeated string names = 1;
 }
 
 // Request for GetModulesByInstallPaths.
 message GetModulesByInstallPathsRequest {
   // E.g. "out/target/product/vsoc_x86_64/system/lib64/libandroid_log_sys.dylib.so"
-  repeated string install_path = 1;
+  repeated string install_paths = 1;
 }
 
 // Request for GetModulesByBuiltFiles.
 message GetModulesByBuiltFilesRequest {
   // E.g. "out/soong/.intermediates/bionic/libc/libc/android_x86_64_silvermont_shared/libc.so"
-  repeated string built_file = 1;
+  repeated string built_files = 1;
 }
 
 // Request for GetModulesByTypes.
 message GetModulesByTypesRequest {
   // The types of the modules to filter by (e.g., "cc_library_shared", "rust_library").
-  repeated string type = 1;
+  repeated string types = 1;
 }
 
 // Represents the structured metadata of a build module.
@@ -92,7 +92,7 @@ message Module {
 
   // A list of files that this module installs to the device partitions.
   // E.g. "out/target/product/vsoc_x86_64/system/lib64/libandroid_log_sys.dylib.so"
-  repeated string install_file = 5;
+  repeated string install_files = 5;
 
   // 2. Extended Identity & Status
 
@@ -117,7 +117,7 @@ message Module {
   string team = 15;
 
   // The licenses declared on the module
-  repeated string license = 16;
+  repeated string licenses = 16;
 
   // 4. Module-Specific Extended Info
   // Utilizing `oneof` to enforce strict boundaries between mutually exclusive
@@ -157,79 +157,79 @@ message VariantInfo {
 message CcInfo {
   // Shared libraries.
   // E.g. "libc", "libdl"
-  repeated string lib = 1;
+  repeated string libs = 1;
 
   // Paths to shared library files.
   // E.g. "out/.../libc.so"
-  repeated string lib_file = 2;
+  repeated string lib_files = 2;
 
   // Static libraries.
   // E.g. "libgtest"
-  repeated string static_lib = 3;
+  repeated string static_libs = 3;
 
   // Paths to static library files.
   // E.g. "out/.../libgtest.a"
-  repeated string static_lib_file = 4;
+  repeated string static_lib_files = 4;
 
   // Whole static libraries.
   // E.g. "libbase"
-  repeated string whole_static_lib = 5;
+  repeated string whole_static_libs = 5;
 
-  repeated string whole_static_lib_file = 6;
+  repeated string whole_static_lib_files = 6;
 
   // Header-only libraries.
   // E.g. "liblog_headers"
-  repeated string header_lib = 7;
+  repeated string header_libs = 7;
 
   // C runtime libraries.
   // E.g. "crtbegin_so"
-  repeated string crt_lib = 8;
+  repeated string crt_libs = 8;
 
-  repeated string crt_lib_file = 9;
+  repeated string crt_lib_files = 9;
 }
 
 message JavaInfo {
   // Runtime dependencies / Java libraries.
   // E.g. "core-libart"
-  repeated string lib = 1;
+  repeated string libs = 1;
 
   // Paths to runtime jar files.
-  repeated string lib_file = 2;
+  repeated string lib_files = 2;
 
   // Static dependencies.
   // E.g. "junit"
-  repeated string static_lib = 3;
+  repeated string static_libs = 3;
 
   // Paths to static jar files.
-  repeated string static_lib_file = 4;
+  repeated string static_lib_files = 4;
 }
 
 message RustInfo {
   // Rlib and static dependencies.
   // E.g. "libstd"
-  repeated string static_lib = 1;
+  repeated string static_libs = 1;
 
-  repeated string static_lib_file = 2;
+  repeated string static_lib_files = 2;
 
   // Whole static libraries.
-  repeated string whole_static_lib = 3;
+  repeated string whole_static_libs = 3;
 
-  repeated string whole_static_lib_file = 4;
+  repeated string whole_static_lib_files = 4;
 }
 
 // Metadata of a package module, defining package-wide defaults.
 message PackageInfo {
   // The list of default licenses applicable to the package. (e.g. "Android-Apache-2.0)
-  repeated string default_applicable_license = 1;
+  repeated string default_applicable_licenses = 1;
 }
 
 // Details of a license module, containing metadata about a specific license.
 message LicenseInfo {
   // The license kind or SPDX license identifier (e.g., "SPDX-license-identifier-Apache-2.0").
-  repeated string license_kind = 1;
+  repeated string license_kinds = 1;
 
   // Paths to the license text files (e.g., "build/soong/LICENSE").
-  repeated string license_text = 2;
+  repeated string license_texts = 2;
 }
 
 // Details of a team module.
@@ -261,11 +261,11 @@ message TestTrigger {
   // Paths of other test_trigger modules which should be imported and
   // triggered alongside this test_trigger.
   // E.g. "build/soong/testconfigs"
-  repeated string import_path = 1;
+  repeated string import_paths = 1;
 
   // Patterns of files that should trigger this test_trigger.
   // E.g. "src/**/*.java"
-  repeated string file_pattern = 2;
+  repeated string file_patterns = 2;
 
   // A trigger either references existing workflows or defines an inline workflow.
   oneof workflows {
@@ -277,13 +277,13 @@ message TestTrigger {
   message WorkflowReferences {
     // Workflows queued by this trigger.
     // E.g. "wf_desktop_postsubmit_host"
-    repeated string workflow_name = 1;
+    repeated string workflow_names = 1;
   }
 
   // Represents inline properties defined within a `test_trigger`.
   message InlineWorkflow {
     TestWorkflow.InlineSchedulingPlan scheduling_plan = 1;
-    repeated TestModulePlan test = 2;
+    repeated TestModulePlan tests = 2;
     // The self-reported code under test. Purposed for coverage reporting.
     repeated string code_under_test = 3;
   }
@@ -314,11 +314,11 @@ message TestWorkflow {
 // Details the tests and arguments to be ran as part of its configuration.
 message TestExecutionPlan {
   // Test modules to be ran by this execution plan.
-  repeated TestModulePlan test = 1;
+  repeated TestModulePlan tests = 1;
 
   // Global test arguments to be ran with the test modules as part of this execution plan.
   // E.g. "global-arg=val"
-  repeated string arg = 2;
+  repeated string args = 2;
 
   // The self-reported code under test. Purposed for coverage reporting.
   // E.g. "frameworks/base/core/java"
@@ -331,7 +331,7 @@ message TestSchedulingPlan {
   // Restricted to "presubmit" and "postsubmit" test_scheduling_plan modules
   // and not generally available for regular usage.
   // E.g. "presubmit", "postsubmit"
-  repeated string related_plan = 1;
+  repeated string related_plans = 1;
 }
 
 // Defines a test module and how it should be scoped for inclusion and exclusion
@@ -343,13 +343,13 @@ message TestModulePlan {
 
   // Inclusion filter of the test module's test class or case.
   // E.g. "android.gpu.cts.EGL14Test", "@org.junit.Test"
-  repeated string include = 2;
+  repeated string includes = 2;
 
   // Exclusion filter of the test module's test class or case.
   // E.g. "@androidx.test.filters.FlakyTest", "@com.android.testutils.SkipPresubmit"
-  repeated string exclude = 3;
+  repeated string excludes = 3;
 
   // Test arguments specific to this individual test module.
   // E.g. "native-test-timeout=900000"
-  repeated string module_arg = 4;
+  repeated string module_args = 4;
 }

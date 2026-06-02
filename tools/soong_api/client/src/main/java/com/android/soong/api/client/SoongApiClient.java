@@ -115,7 +115,7 @@ public class SoongApiClient implements AutoCloseable {
      * @return A stream of modules matching the names.
      */
     public Iterator<Module> getModules(List<String> names) {
-        GetModulesRequest request = GetModulesRequest.newBuilder().addAllName(names).build();
+        GetModulesRequest request = GetModulesRequest.newBuilder().addAllNames(names).build();
         return blockingStub.getModules(request);
     }
 
@@ -127,7 +127,7 @@ public class SoongApiClient implements AutoCloseable {
      */
     public Iterator<Module> getModulesByInstallPaths(List<String> installPaths) {
         GetModulesByInstallPathsRequest request =
-                GetModulesByInstallPathsRequest.newBuilder().addAllInstallPath(installPaths).build();
+                GetModulesByInstallPathsRequest.newBuilder().addAllInstallPaths(installPaths).build();
         return blockingStub.getModulesByInstallPaths(request);
     }
 
@@ -139,7 +139,7 @@ public class SoongApiClient implements AutoCloseable {
      */
     public Iterator<Module> getModulesByBuiltFiles(List<String> builtFiles) {
         GetModulesByBuiltFilesRequest request =
-                GetModulesByBuiltFilesRequest.newBuilder().addAllBuiltFile(builtFiles).build();
+                GetModulesByBuiltFilesRequest.newBuilder().addAllBuiltFiles(builtFiles).build();
         return blockingStub.getModulesByBuiltFiles(request);
     }
 
@@ -151,7 +151,7 @@ public class SoongApiClient implements AutoCloseable {
      */
     public Iterator<Module> getModulesByTypes(List<String> types) {
         GetModulesByTypesRequest request =
-                GetModulesByTypesRequest.newBuilder().addAllType(types).build();
+                GetModulesByTypesRequest.newBuilder().addAllTypes(types).build();
         return blockingStub.getModulesByTypes(request);
     }
 

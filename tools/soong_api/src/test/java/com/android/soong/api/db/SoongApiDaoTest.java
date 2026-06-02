@@ -94,7 +94,7 @@ public class SoongApiDaoTest {
         assertEquals(4, modules.size());
 
         // Verify singular mapping works (getInstallFileList instead of getInstallFilesList)
-        Module libfooVariant1 = modules.stream().filter(m -> m.getInstallFileList().contains("/lib64/libfoo.so")).findFirst().orElse(null);
+        Module libfooVariant1 = modules.stream().filter(m -> m.getInstallFilesList().contains("/lib64/libfoo.so")).findFirst().orElse(null);
         assertNotNull("Should map 'install_files' to singular proto property", libfooVariant1);
     }
 

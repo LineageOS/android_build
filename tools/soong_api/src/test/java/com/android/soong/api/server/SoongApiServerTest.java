@@ -119,7 +119,7 @@ public class SoongApiServerTest {
 @Test
     public void testGetModules_returnsSpecificData() {
         GetModulesRequest request = GetModulesRequest.newBuilder()
-                .addAllName(List.of("libfoo"))
+                .addAllNames(List.of("libfoo"))
                 .build();
         Iterator<Module> iterator = blockingStub.getModules(request);
 
@@ -132,7 +132,7 @@ public class SoongApiServerTest {
     @Test
     public void testGetModulesByInstallPaths_returnsCorrectModule() {
         GetModulesByInstallPathsRequest request = GetModulesByInstallPathsRequest.newBuilder()
-                .addAllInstallPath(List.of("/system/app/Bar.apk"))
+                .addAllInstallPaths(List.of("/system/app/Bar.apk"))
                 .build();
 
         Iterator<Module> iterator = blockingStub.getModulesByInstallPaths(request);
@@ -143,7 +143,7 @@ public class SoongApiServerTest {
     @Test
     public void testGetModulesByBuiltFiles_returnsCorrectModule() {
         GetModulesByBuiltFilesRequest request = GetModulesByBuiltFilesRequest.newBuilder()
-                .addAllBuiltFile(List.of("out/soong/.intermediates/libfoo.so"))
+                .addAllBuiltFiles(List.of("out/soong/.intermediates/libfoo.so"))
                 .build();
 
         Iterator<Module> iterator = blockingStub.getModulesByBuiltFiles(request);

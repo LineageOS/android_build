@@ -120,7 +120,7 @@ public class SoongApiModuleConverter {
         setBooleanIfPresent(obj, KEY_TOP_LEVEL_TARGET, builder::setTopLevelTarget);
         setStringIfPresent(obj, KEY_TEAM, builder::setTeam);
 
-        populateRepeatedString(obj, KEY_INSTALL_FILES, builder::addInstallFile);
+        populateRepeatedString(obj, KEY_INSTALL_FILES, builder::addInstallFiles);
 
         // 2. Variant Info
         VariantInfo.Builder variantBuilder = builder.getVariantInfoBuilder();
@@ -130,7 +130,7 @@ public class SoongApiModuleConverter {
 
         // Map defined licenses
         if (obj.has(KEY_LICENSES)) {
-            populateRepeatedString(obj, KEY_LICENSES, builder::addLicense);
+            populateRepeatedString(obj, KEY_LICENSES, builder::addLicenses);
         }
 
         // 3. Extended Info Parsing based on module Type
@@ -138,13 +138,13 @@ public class SoongApiModuleConverter {
         switch (moduleType) {
             case TYPE_PACKAGE:
                 PackageInfo.Builder pkgBuilder = builder.getPackageInfoBuilder();
-                populateRepeatedString(obj, KEY_PACKAGE_DEFAULT_APPLICABLE_LICENSES, pkgBuilder::addDefaultApplicableLicense);
+                populateRepeatedString(obj, KEY_PACKAGE_DEFAULT_APPLICABLE_LICENSES, pkgBuilder::addDefaultApplicableLicenses);
                 break;
 
             case TYPE_LICENSE:
                 LicenseInfo.Builder licBuilder = builder.getLicenseInfoBuilder();
-                populateRepeatedString(obj, KEY_LICENSE_KINDS, licBuilder::addLicenseKind);
-                populateRepeatedString(obj, KEY_LICENSE_TEXT, licBuilder::addLicenseText);
+                populateRepeatedString(obj, KEY_LICENSE_KINDS, licBuilder::addLicenseKinds);
+                populateRepeatedString(obj, KEY_LICENSE_TEXT, licBuilder::addLicenseTexts);
                 break;
 
             case TYPE_TEAM:
@@ -179,12 +179,12 @@ public class SoongApiModuleConverter {
         switch (type) {
             case TYPE_TEST_TRIGGER:
                 TestTrigger.Builder triggerBuilder = configBuilder.getTriggerBuilder();
-                populateRepeatedString(obj, KEY_TEST_IMPORTS, triggerBuilder::addImportPath);
-                populateRepeatedString(obj, KEY_TEST_FILE_PATTERNS, triggerBuilder::addFilePattern);
+                populateRepeatedString(obj, KEY_TEST_IMPORTS, triggerBuilder::addImportPaths);
+                populateRepeatedString(obj, KEY_TEST_FILE_PATTERNS, triggerBuilder::addFilePatterns);
 
                 if (obj.has(KEY_TEST_WORKFLOWS)) {
                     populateRepeatedString(obj, KEY_TEST_WORKFLOWS,
-                            triggerBuilder.getWorkflowReferencesBuilder()::addWorkflowName);
+                            triggerBuilder.getWorkflowReferencesBuilder()::addWorkflowNames);
                 }
 
                 boolean hasInline = obj.has(KEY_TEST_MODULES) || obj.has(KEY_SCHEDULING_PLAN)
@@ -194,7 +194,7 @@ public class SoongApiModuleConverter {
                     populateRepeatedString(obj, KEY_TEST_CODE_UNDER_TEST, inlineBuilder::addCodeUnderTest);
 
                     // Uses Supplier to directly append new builders to the repeated field list
-                    parseTestModules(obj, inlineBuilder::addTestBuilder);
+                    parseTestModules(obj, inlineBuilder::addTestsBuilder);
 
                     if (obj.has(KEY_SCHEDULING_PLAN)) {
                         JsonObject spObj = obj.getAsJsonObject(KEY_SCHEDULING_PLAN);
@@ -234,13 +234,13 @@ public class SoongApiModuleConverter {
     // --- Explicit Parsing Helpers with Protobuf Builders ---
 
     private static void parseTestExecutionPlan(JsonObject obj, TestExecutionPlan.Builder epBuilder) {
-        populateRepeatedString(obj, KEY_TEST_ARGS, epBuilder::addArg);
+        populateRepeatedString(obj, KEY_TEST_ARGS, epBuilder::addArgs);
         populateRepeatedString(obj, KEY_TEST_CODE_UNDER_TEST, epBuilder::addCodeUnderTest);
-        parseTestModules(obj, epBuilder::addTestBuilder);
+        parseTestModules(obj, epBuilder::addTestsBuilder);
     }
 
     private static void parseTestSchedulingPlan(JsonObject obj, TestSchedulingPlan.Builder spBuilder) {
-        populateRepeatedString(obj, KEY_TEST_RELATED_PLANS, spBuilder::addRelatedPlan);
+        populateRepeatedString(obj, KEY_TEST_RELATED_PLANS, spBuilder::addRelatedPlans);
     }
 
     /**
@@ -261,9 +261,9 @@ public class SoongApiModuleConverter {
                 TestModulePlan.Builder modBuilder = builderSupplier.get();
 
                 setStringIfPresent(modObj, KEY_MODULE, modBuilder::setModule);
-                populateRepeatedString(modObj, KEY_INCLUDE, modBuilder::addInclude);
-                populateRepeatedString(modObj, KEY_EXCLUDE, modBuilder::addExclude);
-                populateRepeatedString(modObj, KEY_MODULE_ARGS, modBuilder::addModuleArg);
+                populateRepeatedString(modObj, KEY_INCLUDE, modBuilder::addIncludes);
+                populateRepeatedString(modObj, KEY_EXCLUDE, modBuilder::addExcludes);
+                populateRepeatedString(modObj, KEY_MODULE_ARGS, modBuilder::addModuleArgs);
             }
         }
     }

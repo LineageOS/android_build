@@ -113,7 +113,7 @@ class SoongApiClient:
         if isinstance(names, str):
             names = [names]
 
-        request = soong_api_pb2.GetModulesRequest(name=names)
+        request = soong_api_pb2.GetModulesRequest(names=names)
         return self.stub.GetModules(request)
 
     def GetModulesByInstallPaths(self, install_paths=None, **kwargs):
@@ -129,7 +129,7 @@ class SoongApiClient:
         if isinstance(install_paths, str):
             install_paths = [install_paths]
 
-        request = soong_api_pb2.GetModulesByInstallPathsRequest(install_path=install_paths)
+        request = soong_api_pb2.GetModulesByInstallPathsRequest(install_paths=install_paths)
         return self.stub.GetModulesByInstallPaths(request)
 
     def GetModulesByBuiltFiles(self, built_files=None, **kwargs):
@@ -145,7 +145,7 @@ class SoongApiClient:
         if isinstance(built_files, str):
             built_files = [built_files]
 
-        request = soong_api_pb2.GetModulesByBuiltFilesRequest(built_file=built_files)
+        request = soong_api_pb2.GetModulesByBuiltFilesRequest(built_files=built_files)
         return self.stub.GetModulesByBuiltFiles(request)
 
     def GetModulesByTypes(self, types=None, **kwargs):
@@ -161,7 +161,7 @@ class SoongApiClient:
         if isinstance(types, str):
             types = [types]
 
-        request = soong_api_pb2.GetModulesByTypesRequest(type=types)
+        request = soong_api_pb2.GetModulesByTypesRequest(types=types)
         return self.stub.GetModulesByTypes(request)
 
     # --- Internal Methods ---

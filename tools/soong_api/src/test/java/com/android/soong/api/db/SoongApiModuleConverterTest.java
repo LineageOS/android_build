@@ -47,8 +47,8 @@ public class SoongApiModuleConverterTest {
         assertEquals("libc", module.getName());
         assertEquals("cc_library", module.getType());
         assertEquals("my_namespace", module.getNamespace());
-        assertEquals(1, module.getInstallFileList().size());
-        assertEquals("/system/lib/libc.so", module.getInstallFile(0));
+        assertEquals(1, module.getInstallFilesList().size());
+        assertEquals("/system/lib/libc.so", module.getInstallFiles(0));
         assertEquals("my_team", module.getTeam());
     }
 
@@ -88,8 +88,8 @@ public class SoongApiModuleConverterTest {
         TestConfig config = module.getTestConfig();
         assertTrue(config.hasTrigger());
 
-        assertEquals("path/to/import/A", config.getTrigger().getImportPath(0));
-        assertEquals("wf_desktop_postsubmit", config.getTrigger().getWorkflowReferences().getWorkflowName(0));
+        assertEquals("path/to/import/A", config.getTrigger().getImportPaths(0));
+        assertEquals("wf_desktop_postsubmit", config.getTrigger().getWorkflowReferences().getWorkflowNames(0));
     }
 
     @Test
@@ -114,9 +114,9 @@ public class SoongApiModuleConverterTest {
         TestConfig config = module.getTestConfig();
         assertTrue(config.hasExecutionPlan());
 
-        assertEquals("--global-arg", config.getExecutionPlan().getArg(0));
-        assertEquals("mod1", config.getExecutionPlan().getTest(0).getModule());
-        assertEquals("--flag", config.getExecutionPlan().getTest(0).getModuleArg(0));
+        assertEquals("--global-arg", config.getExecutionPlan().getArgs(0));
+        assertEquals("mod1", config.getExecutionPlan().getTests(0).getModule());
+        assertEquals("--flag", config.getExecutionPlan().getTests(0).getModuleArgs(0));
     }
 
     @Test
@@ -135,8 +135,8 @@ public class SoongApiModuleConverterTest {
 
         assertNotNull(module);
         assertTrue(module.hasLicenseInfo());
-        assertEquals("SPDX-license-identifier-Apache-2.0", module.getLicenseInfo().getLicenseKind(0));
-        assertEquals("art/NOTICE", module.getLicenseInfo().getLicenseText(0));
+        assertEquals("SPDX-license-identifier-Apache-2.0", module.getLicenseInfo().getLicenseKinds(0));
+        assertEquals("art/NOTICE", module.getLicenseInfo().getLicenseTexts(0));
     }
 
     @Test
@@ -154,7 +154,7 @@ public class SoongApiModuleConverterTest {
 
         assertNotNull(module);
         assertTrue(module.hasPackageInfo());
-        assertEquals("art_license", module.getPackageInfo().getDefaultApplicableLicense(0));
+        assertEquals("art_license", module.getPackageInfo().getDefaultApplicableLicenses(0));
     }
 
     @Test
@@ -173,7 +173,7 @@ public class SoongApiModuleConverterTest {
 
         assertNotNull(module);
         assertTrue(module.hasPackageInfo());
-        assertEquals("my_license", module.getPackageInfo().getDefaultApplicableLicense(0));
+        assertEquals("my_license", module.getPackageInfo().getDefaultApplicableLicenses(0));
     }
 
     @Test

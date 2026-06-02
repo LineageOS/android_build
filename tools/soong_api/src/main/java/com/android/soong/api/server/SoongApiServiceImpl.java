@@ -68,7 +68,7 @@ public class SoongApiServiceImpl extends SoongApiServiceGrpc.SoongApiServiceImpl
      */
     @Override
     public void getModules(GetModulesRequest request, StreamObserver<Module> responseObserver) {
-        List<String> names = request.getNameList();
+        List<String> names = request.getNamesList();
         if (names.isEmpty()) {
             responseObserver.onCompleted();
             return;
@@ -76,7 +76,7 @@ public class SoongApiServiceImpl extends SoongApiServiceGrpc.SoongApiServiceImpl
 
         try {
             // Batch Query: fetch by a list of names
-            List<Module> modules = dao.getModules(request.getNameList());
+            List<Module> modules = dao.getModules(request.getNamesList());
             for (Module module : modules) {
                 responseObserver.onNext(module);
             }
@@ -97,7 +97,7 @@ public class SoongApiServiceImpl extends SoongApiServiceGrpc.SoongApiServiceImpl
      */
     @Override
     public void getModulesByInstallPaths(GetModulesByInstallPathsRequest request, StreamObserver<Module> responseObserver) {
-        List<String> installPaths = request.getInstallPathList();
+        List<String> installPaths = request.getInstallPathsList();
         if (installPaths.isEmpty()) {
             responseObserver.onCompleted();
             return;
@@ -105,7 +105,7 @@ public class SoongApiServiceImpl extends SoongApiServiceGrpc.SoongApiServiceImpl
 
         try {
             // Batch Query: fetch by a list of install paths
-            List<Module> modules = dao.getModulesByInstallPaths(request.getInstallPathList());
+            List<Module> modules = dao.getModulesByInstallPaths(request.getInstallPathsList());
             for (Module module : modules) {
                 responseObserver.onNext(module);
             }
@@ -122,7 +122,7 @@ public class SoongApiServiceImpl extends SoongApiServiceGrpc.SoongApiServiceImpl
      */
     @Override
     public void getModulesByBuiltFiles(GetModulesByBuiltFilesRequest request, StreamObserver<Module> responseObserver) {
-        List<String> builtFiles = request.getBuiltFileList();
+        List<String> builtFiles = request.getBuiltFilesList();
         if (builtFiles.isEmpty()) {
             responseObserver.onCompleted();
             return;
@@ -146,7 +146,7 @@ public class SoongApiServiceImpl extends SoongApiServiceGrpc.SoongApiServiceImpl
      */
     @Override
     public void getModulesByTypes(GetModulesByTypesRequest request, StreamObserver<Module> responseObserver) {
-        List<String> types = request.getTypeList();
+        List<String> types = request.getTypesList();
         if (types.isEmpty()) {
             responseObserver.onCompleted();
             return;

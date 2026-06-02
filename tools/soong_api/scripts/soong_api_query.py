@@ -123,16 +123,16 @@ Usage Examples:
                 return self.stub.GetAllModules(soong_api_pb2.GetAllModulesRequest())
             def GetModules(self, names=None, **kwargs):
                 import soong_api_pb2
-                return self.stub.GetModules(soong_api_pb2.GetModulesRequest(name=names))
+                return self.stub.GetModules(soong_api_pb2.GetModulesRequest(names=names))
             def GetModulesByInstallPaths(self, install_paths=None, **kwargs):
                 import soong_api_pb2
-                return self.stub.GetModulesByInstallPaths(soong_api_pb2.GetModulesByInstallPathsRequest(install_path=install_paths))
+                return self.stub.GetModulesByInstallPaths(soong_api_pb2.GetModulesByInstallPathsRequest(install_paths=install_paths))
             def GetModulesByBuiltFiles(self, built_files=None, **kwargs):
                 import soong_api_pb2
-                return self.stub.GetModulesByBuiltFiles(soong_api_pb2.GetModulesByBuiltFilesRequest(built_file=built_files))
+                return self.stub.GetModulesByBuiltFiles(soong_api_pb2.GetModulesByBuiltFilesRequest(built_files=built_files))
             def GetModulesByTypes(self, types=None, **kwargs):
                 import soong_api_pb2
-                return self.stub.GetModulesByTypes(soong_api_pb2.GetModulesByTypesRequest(type=types))
+                return self.stub.GetModulesByTypes(soong_api_pb2.GetModulesByTypesRequest(types=types))
 
         remote_client = RemoteClient(stub)
         self._execute_query(remote_client, method_name, raw_params)
