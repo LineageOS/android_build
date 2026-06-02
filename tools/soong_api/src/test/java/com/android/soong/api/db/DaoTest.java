@@ -36,13 +36,13 @@ import java.util.Arrays;
 import java.util.List;
 
 /**
- * Tests for {@link SoongApiDao}.
+ * Tests for {@link Dao}.
  */
 @RunWith(JUnit4.class)
-public class SoongApiDaoTest {
+public class DaoTest {
 
     private Connection connection;
-    private SoongApiDao dao;
+    private Dao dao;
 
     @Before
     public void setUp() throws Exception {
@@ -78,7 +78,7 @@ public class SoongApiDaoTest {
                 "{ \"name\": \"my_ns_module\", \"type\": \"cc_binary\", \"path\": \"src/ns_mod\", \"namespace\": \"my/namespace\" }");
         }
 
-        dao = new SoongApiDao(connection);
+        dao = new SQLiteDao(connection);
     }
 
     @After
@@ -201,5 +201,26 @@ public class SoongApiDaoTest {
 
         assertTrue(hasLibFoo);
         assertTrue(hasBar);
+    }
+
+    @Test
+    public void testGetAllModules() throws Exception {
+        // Verifies that getAllModules retrieves all records from the database
+        List<Module> modules = dao.getAllModules();
+
+        // Expected: 7 modules inserted in setUp (3 variants of libfoo, 1 Videos, 1 bar, 1 package, 1 my_ns_module)
+        assertEquals(7, modules.size());
+
+        // Verify that all distinct module names are present in the result
+        assertContainsModule(modules, "libfoo");
+        assertContainsModule(modules, "Videos");
+        assertContainsModule(modules, "bar");
+        assertContainsModule(modules, "//src/bar");
+        assertContainsModule(modules, "my_ns_module");
+    }
+
+    private void assertContainsModule(List<Module> modules, String expectedName) {
+        boolean found = modules.stream().anyMatch(m -> m.getName().equals(expectedName));
+        assertTrue("Result should contain '" + expectedName + "'", found);
     }
 }

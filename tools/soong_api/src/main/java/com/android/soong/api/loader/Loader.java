@@ -30,7 +30,7 @@ import java.util.zip.ZipFile;
 /**
  * SoongApiLoader handles the ingestion of Soong metadata (JSON/ZIP) into a SQLite database.
  */
-public class SoongApiLoader {
+public class Loader {
 
     /**
      * Executes the conversion logic: reads the input file and populates the SQLite database.

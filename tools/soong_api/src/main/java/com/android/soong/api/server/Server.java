@@ -16,9 +16,9 @@
 
 package com.android.soong.api.server;
 
-import com.android.soong.api.db.SoongApiDao;
+import com.android.soong.api.db.Dao;
+import com.android.soong.api.db.SQLiteDao;
 import io.grpc.protobuf.services.ProtoReflectionService;
-import io.grpc.Server;
 import io.grpc.ServerBuilder;
 
 import java.io.File;
@@ -35,8 +35,8 @@ import java.util.concurrent.TimeUnit;
  * <p>
  * Usage: {@code soong_api_server --db_path <path> [--port <port>] [--timestamp <token>]}
  */
-public class SoongApiServer {
-    private Server server;
+public class Server {
+    private io.grpc.Server server;
     private Connection connection;
     private Path portFilePath;
 
@@ -47,8 +47,8 @@ public class SoongApiServer {
         System.out.println("Connected to Soong API database: " + dbPath);
 
         // 2. Initialize DAO and Service
-        SoongApiDao dao = new SoongApiDao(connection);
-        SoongApiServiceImpl service = new SoongApiServiceImpl(dao);
+        Dao dao = new SQLiteDao(connection);
+        ServiceImpl service = new ServiceImpl(dao);
 
         // 3. Build and Start gRPC Server
         // Port 0 (default) allows the system to assign a random free ephemeral port
@@ -68,7 +68,7 @@ public class SoongApiServer {
         Runtime.getRuntime().addShutdownHook(new Thread(() -> {
             System.err.println("*** shutting down SNAPI server since JVM is shutting down");
             try {
-                SoongApiServer.this.stop();
+                Server.this.stop();
             } catch (InterruptedException e) {
                 System.err.println("Server shutdown interrupted: " + e.getMessage());
                 Thread.currentThread().interrupt();
@@ -148,7 +148,7 @@ public class SoongApiServer {
             System.exit(1);
         }
 
-        final SoongApiServer server = new SoongApiServer();
+        final Server server = new Server();
         try {
             server.start(port, dbPath, timestamp);
             server.blockUntilShutdown();

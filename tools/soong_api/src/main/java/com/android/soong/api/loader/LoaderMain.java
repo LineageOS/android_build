@@ -21,7 +21,7 @@ import java.io.File;
 /**
  * CLI entry point for the Soong API Database Loader.
  */
-public class SoongApiLoaderMain {
+public class LoaderMain {
     public static void main(String[] args) {
         String inputPath = null;
         String dbPath = null;
@@ -42,7 +42,7 @@ public class SoongApiLoaderMain {
         }
 
         try {
-            SoongApiLoader loader = new SoongApiLoader();
+            Loader loader = new Loader();
             loader.load(new File(inputPath), new File(dbPath));
             System.out.println("Successfully generated Soong API database: " + dbPath);
         } catch (Exception e) {

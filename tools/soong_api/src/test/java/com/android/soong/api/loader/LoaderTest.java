@@ -41,16 +41,16 @@ import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 
 /**
- * Tests for {@link SoongApiLoader}.
+ * Tests for {@link Loader}.
  */
 @RunWith(JUnit4.class)
-public class SoongApiLoaderTest {
+public class LoaderTest {
 
     @Rule
     public TemporaryFolder tempFolder = new TemporaryFolder();
 
     private File outputDb;
-    private SoongApiLoader loader;
+    private Loader loader;
 
     // Mock Soong JSON content
     private final String jsonContentSoong = "[\n" +
@@ -74,7 +74,7 @@ public class SoongApiLoaderTest {
 
     @Before
     public void setUp() throws Exception {
-        loader = new SoongApiLoader();
+        loader = new Loader();
         outputDb = tempFolder.newFile("test_soong_api.db");
     }
 

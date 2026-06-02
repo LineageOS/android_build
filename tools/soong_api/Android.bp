@@ -46,32 +46,43 @@ java_library_host {
     ],
 }
 
-// DAO Library for SNAPI
+// Core Interfaces and Converter (Shared Ingestion/DAO Contracts)
 java_library_host {
-    name: "soong_api_dao_lib",
+    name: "soong_api_core_lib",
     srcs: [
-        "src/main/java/com/android/soong/api/db/*.java",
-        "src/main/java/com/android/soong/api/common/*.java",
+        "src/main/java/com/android/soong/api/db/Dao.java",
+        "src/main/java/com/android/soong/api/db/ModuleConverter.java",
+        "src/main/java/com/android/soong/api/common/NormalizedModuleName.java",
     ],
     static_libs: [
         "soong_api_proto",
-        "libprotobuf-java-util-full",
-        "xerial-sqlite-jdbc",
-        "libprotobuf-java-full",
         "gson",
     ],
 }
 
-// Loader Library for SNAPI
+// DAO Library for SNAPI (SQLite Implementation)
+java_library_host {
+    name: "soong_api_dao_lib",
+    srcs: [
+        "src/main/java/com/android/soong/api/db/SQLiteDao.java",
+    ],
+    static_libs: [
+        "soong_api_core_lib",
+        "libprotobuf-java-util-full",
+        "xerial-sqlite-jdbc",
+        "libprotobuf-java-full",
+    ],
+}
+
+// Loader Library for SNAPI (SQLite Implementation)
 java_library_host {
     name: "soong_api_loader_lib",
     srcs: [
-        "src/main/java/com/android/soong/api/loader/SoongApiLoader.java",
+        "src/main/java/com/android/soong/api/loader/Loader.java",
     ],
     static_libs: [
-        "soong_api_proto",
+        "soong_api_core_lib",
         "libprotobuf-java-util-full",
-        "gson",
         "xerial-sqlite-jdbc",
     ],
 }
@@ -80,11 +91,12 @@ java_library_host {
 java_binary_host {
     name: "soong_api_db_loader",
     srcs: [
-        "src/main/java/com/android/soong/api/loader/SoongApiLoaderMain.java",
+        "src/main/java/com/android/soong/api/loader/LoaderMain.java",
     ],
-    main_class: "com.android.soong.api.loader.SoongApiLoaderMain",
+    main_class: "com.android.soong.api.loader.LoaderMain",
     static_libs: [
         "soong_api_loader_lib",
+        "soong_api_core_lib",
     ],
 }
 
@@ -128,7 +140,7 @@ java_library_host {
 // API Server Binary
 java_binary_host {
     name: "soong_api_server",
-    main_class: "com.android.soong.api.server.SoongApiServer",
+    main_class: "com.android.soong.api.server.Server",
     static_libs: [
         "soong_api_server_lib",
         "soong_api_dao_lib",
