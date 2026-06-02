@@ -15,6 +15,10 @@ cc_test {
     data: [
         ":test_storage_files",
     ],
+    cflags: select(release_flag("RELEASE_ACONFIG_PARSE_V4"), {
+        true: ["-DRELEASE_ACONFIG_PARSE_V4"],
+        default: [],
+    }),
     test_suites: [
         "device-tests",
         "general-tests",
