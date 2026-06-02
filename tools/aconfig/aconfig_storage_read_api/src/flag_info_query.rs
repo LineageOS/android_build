@@ -151,8 +151,8 @@ mod tests {
     #[cfg(enable_parse_v4)]
     fn test_int64_flag_info_query() {
         let flag_info_list = create_test_flag_info_list(INT_FLAG_MIN_VERSION).into_bytes();
-        let baseline: Vec<bool> = vec![true, false, true, true, false, false, false, true];
-        for offset in 0..8 {
+        let baseline: Vec<bool> = vec![true, false, false, true];
+        for offset in 0..4 {
             let attribute =
                 find_flag_attribute(&flag_info_list[..], FlagValueType::Int64, offset).unwrap();
             assert_eq!(

@@ -18,8 +18,8 @@
 
 use crate::AconfigStorageError;
 use aconfig_storage_file::{
-    flag_value::FlagValueHeader, read_i64_from_bytes, read_u8_from_bytes,
-    MAX_SUPPORTED_FILE_VERSION,
+    MAX_SUPPORTED_FILE_VERSION, flag_value::FlagValueHeader, read_i64_from_bytes,
+    read_u8_from_bytes,
 };
 use anyhow::anyhow;
 
@@ -81,7 +81,7 @@ mod tests {
     #[cfg(enable_parse_v4)]
     fn test_int64_flag_value_query() {
         let flag_value_list = create_test_flag_value_list(4).into_bytes();
-        let baseline: Vec<i64> = vec![0, 1, 2, 3, 4, 5, 6, 7];
+        let baseline: Vec<i64> = vec![42, 0, -100, 12345];
         for (offset, expected_value) in baseline.into_iter().enumerate() {
             let flag_value = find_int64_flag_value(&flag_value_list[..], offset as u32).unwrap();
             assert_eq!(flag_value, expected_value);
@@ -94,8 +94,10 @@ mod tests {
         for version in 1..=MAX_SUPPORTED_FILE_VERSION {
             let flag_value_list = create_test_flag_value_list(version).into_bytes();
             let error = find_boolean_flag_value(&flag_value_list[..], 8).unwrap_err();
-            assert!(format!("{:?}", error)
-                .starts_with("InvalidStorageFileOffset(Flag value offset goes beyond"));
+            assert!(
+                format!("{:?}", error)
+                    .starts_with("InvalidStorageFileOffset(Flag value offset goes beyond")
+            );
         }
     }
 
@@ -115,8 +117,10 @@ mod tests {
     fn test_int64_disabled() {
         let flag_value_list = create_test_flag_value_list(4).into_bytes();
         let error = find_int64_flag_value(&flag_value_list[..], 3).unwrap_err();
-        assert!(format!("{:?}", error)
-            .starts_with("HigherStorageFileVersion(Int64 not supported for flag value files."));
+        assert!(
+            format!("{:?}", error)
+                .starts_with("HigherStorageFileVersion(Int64 not supported for flag value files.")
+        );
     }
 
     #[test]

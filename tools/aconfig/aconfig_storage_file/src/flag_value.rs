@@ -406,8 +406,10 @@ mod tests {
         // See test_utils for these values.
         // Int offset is 43 + 3 * 8 = 67.
         assert_eq!(offset, 67usize);
-        // 3rd-index int is 3.
-        assert_eq!(flag_value_list.ints[3], 3);
+        // 3rd-index int is 12345.
+        assert_eq!(flag_value_list.ints[3], 12345);
+        // 2nd-index int is -100.
+        assert_eq!(flag_value_list.ints[2], -100);
     }
 
     #[test]
