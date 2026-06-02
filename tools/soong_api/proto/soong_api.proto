@@ -133,7 +133,8 @@ message Module {
     LicenseInfo license_info = 17;
     PackageInfo package_info = 18;
     TeamInfo team_info = 19;
-    // Next ID: 22
+    CipdPackageInfo cipd_package_info = 22;
+    // Next ID: 23
   }
 }
 
@@ -250,6 +251,15 @@ message LicenseInfo {
 message TeamInfo {
   // Trendy Team ID of the team module.
   string trendy_team_id = 1;
+}
+
+// Details of a cipd_package module.
+message CipdPackageInfo {
+  // The version tag of the package.
+  string version = 1;
+
+  // the full name of the CIPD package
+  string package_name = 2;
 }
 
 // ==========================================
