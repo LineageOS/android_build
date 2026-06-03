@@ -18,7 +18,9 @@ package com.android.soong.api.loader;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.assertThrows;
 
+import com.google.gson.JsonSyntaxException;
 import org.junit.Before;
 import org.junit.Rule;
 import org.junit.Test;
@@ -71,6 +73,20 @@ public class LoaderTest {
             "    \"install_files\": [\"/vendor/bin/foo\"]\n" +
             "  }\n" +
             "]";
+
+    // Mock Config JSON content
+    private final String jsonContentConfig = """
+        {
+            "product": {
+                "PRODUCT_BRAND": "google",
+                "PRODUCT_NAME": "abcdef",
+                "PRODUCT_COPY_FILES": [
+                    "a/b/c/d.txt:product/etc/e.txt",
+                    "h/i/j/k.xml:system_ext/etc/m.xml"
+                ]
+            }
+        }
+        """;
 
     @Before
     public void setUp() throws Exception {
@@ -196,6 +212,65 @@ public class LoaderTest {
             // Validate snake_case convention
             assertTrue("JSON must use snake_case 'install_files'",
                     jsonMetadata.contains("\"install_files\""));
+        }
+    }
+
+    @Test
+    public void testLoad_fromZip_loadsConfigFiles() throws Exception {
+        // 1. Arrange: Create a zip with a config JSON file
+        File inputZip = tempFolder.newFile("soong_api.zip");
+        Map<String, String> files = new HashMap<>();
+        files.put("config-1.json", jsonContentConfig);
+        createMockZipFile(inputZip, files);
+
+        // 2. Act
+        loader.load(inputZip, outputDb);
+
+        // 3. Assert: Verify config is present in the configs table
+        assertConfigCount(1);
+        assertConfigExists("config-1", "abcdef");
+        assertConfigExists("config-1", "a/b/c/d.txt:product/etc/e.txt");
+        assertConfigExists("config-1", "h/i/j/k.xml:system_ext/etc/m.xml");
+    }
+
+    @Test
+    public void testLoad_fromZip_invalidConfigJson_throwsException() throws Exception {
+        // 1. Arrange: Create a zip with an invalid config JSON file
+        File inputZip = tempFolder.newFile("soong_api.zip");
+        Map<String, String> files = new HashMap<>();
+        files.put("config-2.json", "{ invalid_json }");
+        createMockZipFile(inputZip, files);
+
+        // 2. Act & Assert: Verify that a JsonSyntaxException is thrown due to invalid JSON format
+        assertThrows(
+            JsonSyntaxException.class,
+            () -> loader.load(inputZip, outputDb)
+        );
+    }
+
+    private void assertConfigCount(int expectedCount) throws Exception {
+        assertTrue("Output DB should exist", outputDb.exists());
+        String url = "jdbc:sqlite:" + outputDb.getAbsolutePath();
+        try (Connection conn = DriverManager.getConnection(url);
+            Statement stmt = conn.createStatement()) {
+
+            ResultSet rs = stmt.executeQuery("SELECT count(*) FROM configs");
+            assertTrue(rs.next());
+            assertEquals("Config count mismatch", expectedCount, rs.getInt(1));
+        }
+    }
+
+    private void assertConfigExists(String configName, String expectedContentSnippet) throws Exception {
+        String url = "jdbc:sqlite:" + outputDb.getAbsolutePath();
+        try (Connection conn = DriverManager.getConnection(url);
+            Statement stmt = conn.createStatement()) {
+
+            ResultSet rs = stmt.executeQuery("SELECT config FROM configs WHERE name = '" + configName + "'");
+            assertTrue("Config '" + configName + "' should exist", rs.next());
+
+            String jsonConfig = rs.getString("config");
+            assertTrue("Config should contain snippet: " + expectedContentSnippet,
+                jsonConfig.contains(expectedContentSnippet));
         }
     }
 }
