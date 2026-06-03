@@ -282,10 +282,6 @@ $(call soong_config_set,bootclasspath,release_anomaly_detector,$(RELEASE_ANOMALY
 # Move Telecom APIs into telephonycore; used by both platform and module
 $(call soong_config_set,ANDROID,release_telecom_mainline_module,$(RELEASE_TELECOM_MAINLINE_MODULE))
 
-# Add telephony build flag to soong
-$(call soong_config_set,ANDROID,release_telephony_module,$(RELEASE_TELEPHONY_MODULE))
-$(call soong_config_set,bootclasspath,release_telephony_module,$(RELEASE_TELEPHONY_MODULE))
-
 # Add npumanager build flag to soong
 $(call soong_config_set,ANDROID,release_npumanager_module,$(RELEASE_NPUMANAGER_MODULE))
 $(call soong_config_set,bootclasspath,release_npumanager_module,$(RELEASE_NPUMANAGER_MODULE))

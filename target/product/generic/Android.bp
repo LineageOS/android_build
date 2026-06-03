@@ -899,6 +899,7 @@ system_image_defaults {
                 "com.android.mediadrm.signer", // media_system
                 "com.android.nfc_extras", // ok
                 "com.android.nfcservices", // base_system (RELEASE_PACKAGE_NFC_STACK != NfcNci)
+                "com.android.telephonycore", // base_system
                 "dex_bootjars",
                 "ext", // from runtime_libart
                 "framework-graphics", // base_system
@@ -945,13 +946,6 @@ system_image_defaults {
                     "com.android.uprobestats", // base_system (RELEASE_UPROBESTATS_MODULE)
                 ],
                 default: [],
-            }) + select(release_flag("RELEASE_TELEPHONY_MODULE"), {
-                true: [
-                    "com.android.telephonycore", // base_system (RELEASE_TELEPHONY_MODULE)
-                ],
-                default: [
-                    "framework-platformtelephony",
-                ],
             }) + select(release_flag("RELEASE_ACONFIG_INCLUDE_CONTACTS_PICKER_APP"), {
                 true: [
                     "ContactsPicker", // handheld_system (RELEASE_ACONFIG_INCLUDE_CONTACTS_PICKER_APP)
