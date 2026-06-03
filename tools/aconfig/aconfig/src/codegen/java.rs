@@ -145,7 +145,12 @@ where
     template.add_template("Flags.java", include_str!("../../templates/Flags.java.template"))?;
 
     let path: PathBuf = package.split('.').collect();
-    let mut files = vec!["Flags.java"];
+    let mut files = vec![];
+    // Do not generate Flags.java if the library is exported. Google3 imports only expect
+    // ExportedFlags.java in this mode, and including Flags.java causes compilation errors.
+    if !(library_exported && config.single_exported_file) {
+        files.push("Flags.java");
+    }
     if !is_read_only_optimized {
         files.extend(vec!["FeatureFlags.java", "FeatureFlagsImpl.java"]);
         if library_exported && config.single_exported_file {
