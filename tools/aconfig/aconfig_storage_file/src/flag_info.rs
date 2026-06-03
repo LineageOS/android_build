@@ -17,10 +17,10 @@
 //! flag info module defines the flag info file format and methods for serialization
 //! and deserialization
 
+use crate::{AconfigStorageError, StorageFileType, check_int_flag_support};
 use crate::{
-    read_str_from_bytes, read_u32_from_bytes, read_u8_from_bytes, MAX_SUPPORTED_FILE_VERSION,
+    MAX_SUPPORTED_FILE_VERSION, read_str_from_bytes, read_u8_from_bytes, read_u32_from_bytes,
 };
-use crate::{AconfigStorageError, StorageFileType};
 use anyhow::anyhow;
 use serde::{Deserialize, Serialize};
 use std::fmt;
@@ -54,13 +54,11 @@ impl fmt::Debug for FlagInfoHeader {
             "Num of Boolean Flags: {}, Boolean Flag Offset:{}",
             self.num_boolean_flags, self.boolean_flag_offset
         )?;
-        if self.version >= 4 && cfg!(enable_parse_v4) {
-            writeln!(
-                f,
-                "Num of Int Flags: {}, Int Value Offset: {}",
-                self.num_int_flags, self.int_flag_offset
-            )?;
-        }
+        writeln!(
+            f,
+            "Num of Int Flags: {}, Int Value Offset: {}",
+            self.num_int_flags, self.int_flag_offset
+        )?;
         Ok(())
     }
 }
@@ -117,7 +115,7 @@ impl FlagInfoHeader {
                     "Cannot read storage file with a higher version of {} with lib version {}",
                     version,
                     MAX_SUPPORTED_FILE_VERSION
-                )))
+                )));
             }
         }?;
         if header.file_type != StorageFileType::FlagInfo as u8 {
@@ -229,11 +227,9 @@ impl fmt::Debug for FlagInfoList {
         for node in self.boolean_nodes.iter() {
             write!(f, "{node:?}")?;
         }
-        if self.header.version >= 4 && cfg!(enable_parse_v4) {
-            writeln!(f, "Integer Flag Info:")?;
-            for node in self.int_nodes.iter() {
-                write!(f, "{node:?}")?;
-            }
+        writeln!(f, "Integer Flag Info:")?;
+        for node in self.int_nodes.iter() {
+            write!(f, "{node:?}")?;
         }
         Ok(())
     }
@@ -263,7 +259,7 @@ impl FlagInfoList {
             boolean_info.push(node);
         }
 
-        if header.version >= 4 && cfg!(enable_parse_v4) {
+        if check_int_flag_support(header.version).is_ok() {
             let mut head = header.int_flag_offset as usize;
             for _ in 0..header.num_int_flags {
                 let node = FlagInfoNode::from_bytes(&bytes[head..])?;
@@ -281,7 +277,7 @@ impl FlagInfoList {
 mod tests {
     use super::*;
     use crate::{
-        test_utils::create_test_flag_info_list, DEFAULT_FILE_VERSION, MAX_SUPPORTED_FILE_VERSION,
+        DEFAULT_FILE_VERSION, MAX_SUPPORTED_FILE_VERSION, test_utils::create_test_flag_info_list,
     };
 
     // this test point locks down the value list serialization
@@ -332,7 +328,9 @@ mod tests {
         let mut flag_info_list = create_test_flag_info_list(DEFAULT_FILE_VERSION);
         flag_info_list.header.file_type = 123u8;
         let error = FlagInfoList::from_bytes(&flag_info_list.into_bytes()).unwrap_err();
-        assert!(format!("{:?}", error)
-            .starts_with("BytesParseFail(binary file is not a flag info file"));
+        assert!(
+            format!("{:?}", error)
+                .starts_with("BytesParseFail(binary file is not a flag info file")
+        );
     }
 }

@@ -70,6 +70,22 @@ pub const MAX_SUPPORTED_FILE_VERSION: u32 =
 /// version we will write.
 pub const DEFAULT_FILE_VERSION: u32 = 2;
 
+/// Verify integer flag support and return structured storage errors.
+pub fn check_int_flag_support(version: u32) -> Result<(), AconfigStorageError> {
+    if !cfg!(enable_parse_v4) {
+        return Err(AconfigStorageError::HigherStorageFileVersion(anyhow!(
+            "enable_parse_v4 flag is not enabled in this build"
+        )));
+    }
+    if version < INT_FLAG_MIN_VERSION {
+        return Err(AconfigStorageError::HigherStorageFileVersion(anyhow!(
+            "ints are not supported before version {}",
+            INT_FLAG_MIN_VERSION
+        )));
+    }
+    Ok(())
+}
+
 /// Good hash table prime number
 pub(crate) const HASH_PRIMES: [u32; 29] = [
     7, 17, 29, 53, 97, 193, 389, 769, 1543, 3079, 6151, 12289, 24593, 49157, 98317, 196613, 393241,
