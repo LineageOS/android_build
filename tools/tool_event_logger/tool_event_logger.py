@@ -195,6 +195,12 @@ def create_arg_parser():
       help='Dry run the tool event logger if set.',
   )
 
+  parser.add_argument(
+      '--debug',
+      action='store_true',
+      help='Enable debug logging to a temp file.',
+  )
+
   return parser
 
 
@@ -213,6 +219,9 @@ def configure_logging():
 def main(argv: list[str]):
   args = create_arg_parser().parse_args(argv[1:])
 
+  if args.debug:
+    configure_logging()
+
   if args.dry_run:
     logging.debug('This is a dry run.')
     return
@@ -229,5 +238,4 @@ def main(argv: list[str]):
 
 
 if __name__ == '__main__':
-  configure_logging()
   main(sys.argv)
