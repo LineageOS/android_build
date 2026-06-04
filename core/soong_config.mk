@@ -767,5 +767,6 @@ $(shell if ! cmp -s $(SOONG_VARIABLES).tmp $(SOONG_VARIABLES); then \
 	fi)
 
 include $(BUILD_SYSTEM)/soong_extra_config.mk
+include $(BUILD_SYSTEM)/soong_api.mk
 
 endif # CONFIGURE_SOONG

@@ -1,0 +1,19 @@
+# Config for Soong API
+_sv_var_names := $(sort $(_product_single_value_vars))
+_lv_var_names := $(filter PRODUCT_COPY_FILES,$(sort $(_product_list_vars)))
+
+$(call json_start)
+  $(call add_json_map,product)
+    $(foreach v,$(_sv_var_names), \
+      $(call add_json_str, $v, $(subst ",\",$($v))) \
+    )
+    $(foreach v,$(_lv_var_names), \
+      $(call add_json_str_array, $v, $($v)) \
+    )
+  $(call end_json_map)
+$(call json_end)
+
+_CONFIG_1_JSON := $(SOONG_OUT_DIR)/soong_api/$(TARGET_PRODUCT)/config-1.json
+_configs_1_json := \
+  $(shell mkdir -p $(dir $(_CONFIG_1_JSON))) \
+  $(file >$(_CONFIG_1_JSON),$(json_contents))

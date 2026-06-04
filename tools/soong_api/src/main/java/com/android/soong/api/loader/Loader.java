@@ -20,9 +20,20 @@ import com.google.gson.Gson;
 import com.google.gson.JsonObject;
 import com.google.gson.stream.JsonReader;
 
-import java.io.*;
+
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileNotFoundException;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
-import java.sql.*;
+
+import java.sql.Connection;
+import java.sql.DriverManager;
+import java.sql.PreparedStatement;
+import java.sql.SQLException;
+import java.sql.Statement;
 import java.util.Enumeration;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
@@ -70,6 +81,9 @@ public class Loader {
             stmt.execute("CREATE TABLE modules (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, type TEXT, metadata TEXT)");
             stmt.execute("CREATE INDEX idx_name ON modules(name)");
             stmt.execute("CREATE INDEX idx_type ON modules(type)");
+
+            stmt.execute("DROP TABLE IF EXISTS configs");
+            stmt.execute("CREATE TABLE configs (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, config TEXT)");
         }
     }
 
@@ -81,12 +95,19 @@ public class Loader {
             while (entries.hasMoreElements()) {
                 ZipEntry entry = entries.nextElement();
 
-                if (!entry.isDirectory() && entry.getName().toLowerCase().endsWith(".json")) {
+                String entryName = entry.getName().toLowerCase();
+                if (!entry.isDirectory() && entryName.endsWith(".json")) {
                     hasJsonFiles = true;
 
-                    try (InputStream is = zf.getInputStream(entry);
-                         InputStreamReader isr = new InputStreamReader(is, StandardCharsets.UTF_8)) {
-                        parseAndInsertMetadata(conn, isr);
+                    try (InputStream is = zf.getInputStream(entry)) {
+                        if (entryName.startsWith("config-")) {
+                            // Configs
+                            parseAndInsertConfig(conn, new String(is.readAllBytes(),StandardCharsets.UTF_8), entryName.replaceAll(".json", ""));
+                        } else {
+                            // Modules
+                            InputStreamReader isr = new InputStreamReader(is, StandardCharsets.UTF_8);
+                            parseAndInsertModule(conn, isr);
+                        }
                     }
                 }
             }
@@ -100,11 +121,24 @@ public class Loader {
     private void processJson(Connection conn, File inputJson) throws IOException, SQLException {
         try (FileInputStream fis = new FileInputStream(inputJson);
              InputStreamReader isr = new InputStreamReader(fis, StandardCharsets.UTF_8)) {
-            parseAndInsertMetadata(conn, isr);
+            parseAndInsertModule(conn, isr);
         }
     }
 
-    private void parseAndInsertMetadata(Connection conn, InputStreamReader isr) throws IOException, SQLException {
+    private void parseAndInsertConfig(Connection conn, String configContent, String configName) throws SQLException {
+        // Parse the config to make sure it is valid JSON format.
+        Gson gson = new Gson();
+        JsonObject unused = gson.fromJson(configContent, JsonObject.class);
+
+        String sql = "INSERT INTO configs (name, config) VALUES (?, ?)";
+        try (PreparedStatement pstmt = conn.prepareStatement(sql)) {
+            pstmt.setString(1, configName);
+            pstmt.setString(2, configContent);
+            pstmt.execute();
+        }
+    }
+
+    private void parseAndInsertModule(Connection conn, InputStreamReader isr) throws IOException, SQLException {
         Gson gson = new Gson();
         String sql = "INSERT INTO modules (name, type, metadata) VALUES (?, ?, ?)";
 

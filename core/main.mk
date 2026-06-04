@@ -1919,36 +1919,36 @@ _make_modules_json := \
   $(shell mkdir -p $(dir $(_MAKE_MODULES_JSON))) \
   $(file >$(_MAKE_MODULES_JSON),$(json_contents))
 
-# Configs for Soong API
-define add-configs-to-json
-  $(call add_json_map_anon) \
-    $(call add_json_str, name, :configs) \
-    $(call add_json_str, type, :configs) \
-    $(call add_json_str, path, build/make/core) \
-    $(call add_json_str, INSTALLED_SYSTEM_OTHER_ODEX_MARKER, $(INSTALLED_SYSTEM_OTHER_ODEX_MARKER)) \
-    $(call add_json_str_array, installed_files,$(installed_files))
-    $(call add_json_str_array,PRODUCT_COPY_FILES,$(product_copy_files_without_owner)) \
-    $(call add_json_str_array,KERNEL_MODULE_COPY_FILES,$(KERNEL_MODULE_COPY_FILES)) \
-    $(call add_json_str_array,KERNEL_MODULES_BLOCKLIST,$(ALL_KERNEL_MODULES_BLOCKLIST)) \
-    $(call add_json_str_array,INSTALLED_BUILD_PROP_FILES,$(ALL_INSTALLED_BUILD_PROP_FILES)) \
-    $(call add_json_str_array,INSTALLED_PRODUCT_SYSTEM_OTHER_AVBKEY_TARGET,$(INSTALLED_PRODUCT_SYSTEM_OTHER_AVBKEY_TARGET)) \
-    $(call add_json_str_array,ALL_FSVERITY_BUILD_MANIFEST_APK,$(ALL_FSVERITY_BUILD_MANIFEST_APK)) \
-    $(call add_json_str_array,link_config_files,$(SYSTEM_LINKER_CONFIG) $(product_linker_config_file) $(vendor_linker_config_file)) \
+# Config for Soong API
+_soong_api_config_2_var_names := \
+  PRODUCT_OUT \
+  SOONG_OUT_DIR \
+  INSTALLED_SYSTEM_OTHER_ODEX_MARKER
+
+$(call json_start)
+  $(call add_json_map,build)
+    $(foreach v,$(_soong_api_config_2_var_names), \
+      $(call add_json_str, $v, $(subst ",\",$($v))) \
+    )
+    $(call add_json_str, BuildFingerprintFile, build_fingerprint-$(TARGET_PRODUCT).txt)
+    $(call add_json_str_array,installed_files,$(installed_files))
+    $(call add_json_str_array,KERNEL_MODULE_COPY_FILES,$(KERNEL_MODULE_COPY_FILES))
+    $(call add_json_str_array,KERNEL_MODULES_BLOCKLIST,$(ALL_KERNEL_MODULES_BLOCKLIST))
+    $(call add_json_str_array,INSTALLED_BUILD_PROP_FILES,$(ALL_INSTALLED_BUILD_PROP_FILES))
+    $(call add_json_str_array,INSTALLED_PRODUCT_SYSTEM_OTHER_AVBKEY_TARGET,$(INSTALLED_PRODUCT_SYSTEM_OTHER_AVBKEY_TARGET))
+    $(call add_json_str_array,ALL_FSVERITY_BUILD_MANIFEST_APK,$(ALL_FSVERITY_BUILD_MANIFEST_APK))
+    $(call add_json_str_array,linker_config_files,$(SYSTEM_LINKER_CONFIG) $(product_linker_config_file) $(vendor_linker_config_file))
   $(call end_json_map)
-endef
+$(call json_end)
 
-$(call json_start_array)
-$(call add-configs-to-json)
-$(call json_end_array)
+_CONFIG_2_JSON := $(SOONG_OUT_DIR)/soong_api/$(TARGET_PRODUCT)/config-2.json
+_config_2_json := \
+  $(shell mkdir -p $(dir $(_CONFIG_2_JSON))) \
+  $(file >$(_CONFIG_2_JSON),$(json_contents))
 
-_CONFIGS_JSON := $(SOONG_OUT_DIR)/soong_api/$(TARGET_PRODUCT)/configs.json
-_configs_json := \
-  $(shell mkdir -p $(dir $(_CONFIGS_JSON))) \
-  $(file >$(_CONFIGS_JSON),$(json_contents))
-
-# Update soong_api.zip with make-modules.json and configs.json
+# Update soong_api.zip with make-modules.json, config-*.json
 _SOONG_API_ZIP := $(SOONG_OUT_DIR)/soong_api/$(TARGET_PRODUCT)/soong_api.zip
-_update_soong_api_zip := $(shell zip -1 -qj "$(_SOONG_API_ZIP)" "$(_MAKE_MODULES_JSON)" "$(_CONFIGS_JSON)")
+_update_soong_api_zip := $(shell zip -1 -qj $(_SOONG_API_ZIP) $(_MAKE_MODULES_JSON) $(dir $(_CONFIG_2_JSON))/config-*.json && rm $(_MAKE_MODULES_JSON) $(dir $(_CONFIG_2_JSON))/config-*.json)
 
 ifneq ($(.SHELLSTATUS),0)
   $(error $(_update_soong_api_zip))
