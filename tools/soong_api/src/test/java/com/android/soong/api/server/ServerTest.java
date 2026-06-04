@@ -20,7 +20,8 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.assertFalse;
 
-import com.android.soong.api.db.SoongApiDao;
+import com.android.soong.api.db.Dao;
+import com.android.soong.api.db.SQLiteDao;
 import com.android.soong.api.proto.GetAllModulesRequest;
 import com.android.soong.api.proto.GetModulesByBuiltFilesRequest;
 import com.android.soong.api.proto.GetModulesByInstallPathsRequest;
@@ -48,10 +49,10 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Tests for {@link SoongApiServiceImpl} using an in-process gRPC server.
+ * Tests for {@link ServiceImpl} using an in-process gRPC server.
  */
 @RunWith(JUnit4.class)
-public class SoongApiServerTest {
+public class ServerTest {
 
     @Rule
     public final GrpcCleanupRule grpcCleanup = new GrpcCleanupRule();
@@ -77,8 +78,8 @@ public class SoongApiServerTest {
             stmt.execute(String.format("INSERT INTO modules (name, type, metadata) VALUES ('app_bar', 'android_app', '%s')", jsonBar));
         }
 
-        SoongApiDao dao = new SoongApiDao(connection);
-        SoongApiServiceImpl serviceImpl = new SoongApiServiceImpl(dao);
+        Dao dao = new SQLiteDao(connection);
+        ServiceImpl serviceImpl = new ServiceImpl(dao);
 
         String serverName = InProcessServerBuilder.generateName();
 

@@ -17,7 +17,7 @@
 package com.android.soong.api.server;
 
 import com.android.soong.api.common.NormalizedModuleName;
-import com.android.soong.api.db.SoongApiDao;
+import com.android.soong.api.db.Dao;
 import com.android.soong.api.proto.GetAllModulesRequest;
 import com.android.soong.api.proto.GetModulesByBuiltFilesRequest;
 import com.android.soong.api.proto.GetModulesByInstallPathsRequest;
@@ -35,11 +35,11 @@ import java.util.List;
 /**
  * Implementation of the gRPC SoongApiService.
  */
-public class SoongApiServiceImpl extends SoongApiServiceGrpc.SoongApiServiceImplBase {
+public class ServiceImpl extends SoongApiServiceGrpc.SoongApiServiceImplBase {
 
-    private final SoongApiDao dao;
+    private final Dao dao;
 
-    public SoongApiServiceImpl(SoongApiDao dao) {
+    public ServiceImpl(Dao dao) {
         this.dao = dao;
     }
 

@@ -27,7 +27,7 @@ import org.junit.runner.RunWith;
 import org.junit.runners.JUnit4;
 
 @RunWith(JUnit4.class)
-public class SoongApiModuleConverterTest {
+public class ModuleConverterTest {
 
     @Test
     public void testConvertToProto_baseModuleAttributes() {
@@ -41,7 +41,7 @@ public class SoongApiModuleConverterTest {
                 }
                 """;
 
-        Module module = SoongApiModuleConverter.convertToProto(json);
+        Module module = ModuleConverter.convertToProto(json);
 
         assertNotNull(module);
         assertEquals("libc", module.getName());
@@ -62,7 +62,7 @@ public class SoongApiModuleConverterTest {
                 }
                 """;
 
-        Module module = SoongApiModuleConverter.convertToProto(json);
+        Module module = ModuleConverter.convertToProto(json);
 
         assertNotNull(module);
         assertEquals("team1", module.getName());
@@ -81,7 +81,7 @@ public class SoongApiModuleConverterTest {
                 }
                 """;
 
-        Module module = SoongApiModuleConverter.convertToProto(json);
+        Module module = ModuleConverter.convertToProto(json);
 
         assertNotNull(module);
         assertTrue(module.hasTestConfig());
@@ -108,7 +108,7 @@ public class SoongApiModuleConverterTest {
                 }
                 """;
 
-        Module module = SoongApiModuleConverter.convertToProto(json);
+        Module module = ModuleConverter.convertToProto(json);
 
         assertNotNull(module);
         TestConfig config = module.getTestConfig();
@@ -131,7 +131,7 @@ public class SoongApiModuleConverterTest {
                 }
                 """;
 
-        Module module = SoongApiModuleConverter.convertToProto(json);
+        Module module = ModuleConverter.convertToProto(json);
 
         assertNotNull(module);
         assertTrue(module.hasLicenseInfo());
@@ -150,7 +150,7 @@ public class SoongApiModuleConverterTest {
                 }
                 """;
 
-        Module module = SoongApiModuleConverter.convertToProto(json);
+        Module module = ModuleConverter.convertToProto(json);
 
         assertNotNull(module);
         assertTrue(module.hasPackageInfo());
@@ -169,7 +169,7 @@ public class SoongApiModuleConverterTest {
                 }
                 """;
 
-        Module module = SoongApiModuleConverter.convertToProto(json);
+        Module module = ModuleConverter.convertToProto(json);
 
         assertNotNull(module);
         assertTrue(module.hasPackageInfo());
@@ -189,7 +189,7 @@ public class SoongApiModuleConverterTest {
                 }
                 """;
 
-        Module module = SoongApiModuleConverter.convertToProto(json);
+        Module module = ModuleConverter.convertToProto(json);
 
         assertNotNull(module);
         assertEquals("safe_module", module.getName());
@@ -210,7 +210,7 @@ public class SoongApiModuleConverterTest {
                 }
                 """;
 
-        Module module = SoongApiModuleConverter.convertToProto(json);
+        Module module = ModuleConverter.convertToProto(json);
 
         assertNotNull(module);
         assertEquals("BrowserGoogle", module.getName());

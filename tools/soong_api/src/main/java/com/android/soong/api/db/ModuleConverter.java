@@ -42,7 +42,7 @@ import java.util.function.Supplier;
  * Protobuf Module objects. This provides type-safe, explicit transformations
  * and completely avoids reflection-based auto-conversion.
  */
-public class SoongApiModuleConverter {
+public class ModuleConverter {
 
     // Core Identity Constants
     private static final String KEY_NAME = "name";
