@@ -97,6 +97,9 @@ message Module {
   // A list of files built by this module.
   repeated string built_files = 23;
 
+  // A message containing info about different types of source files.
+  SourceInfo source_info = 25;
+
   // 2. Extended Identity & Status
 
   // Underlying module type if a module is defined with soong_config_module_type.
@@ -140,7 +143,7 @@ message Module {
     PackageInfo package_info = 18;
     TeamInfo team_info = 19;
     CipdPackageInfo cipd_package_info = 22;
-    // Next ID: 25
+    // Next ID: 26
   }
 }
 
@@ -266,6 +269,20 @@ message CipdPackageInfo {
 
   // the full name of the CIPD package
   string package_name = 2;
+}
+
+// Details about the source files and source dependencies of the module.
+message SourceInfo {
+  // The list of source files directly compiled by this module.
+  // E.g., ["src/Foo.java", "src/Bar.kt"] or ["foo.cc", "bar.cc"].
+  repeated string src_files = 1;
+
+  // The list of module references (e.g., ":filegroup_name") that this module
+  // depends on to supply its source files.
+  repeated string src_module_deps = 2;
+
+  // The list of Kotlin common source files, typically used in Kotlin Multiplatform (KMP) modules.
+  repeated string kotlin_common_src_files = 3;
 }
 
 // ==========================================
