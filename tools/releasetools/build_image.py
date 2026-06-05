@@ -548,12 +548,7 @@ def BuildImage(in_dir, prop_dict, out_file, target_out=None, otatools_dir=None):
     if fs_type.startswith("erofs"):
       mkfs_output = BuildImageMkfs(
           in_dir, prop_dict, out_file, target_out, fs_config, otatools_dir)
-      if "erofs_sparse_flag" in prop_dict and not disable_sparse:
-        image_path = UnsparseImage(out_file, replace=False)
-        size = GetDiskUsage(image_path)
-        os.remove(image_path)
-      else:
-        size = GetDiskUsage(out_file)
+      size = common.sparse_img.GetImagePartitionSize(out_file)
     else:
       size = GetDiskUsage(in_dir)
     logger.info(
