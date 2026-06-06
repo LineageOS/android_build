@@ -8,16 +8,6 @@
   ** checkNotNull(...);
 }
 
--convertchecknotnull class kotlin.jvm.internal.Intrinsics {
-  void checkNotNull(...);
-  void checkExpressionValueIsNotNull(...);
-  void checkNotNullExpressionValue(...);
-  void checkReturnedValueIsNotNull(...);
-  void checkFieldIsNotNull(...);
-  void checkParameterIsNotNull(...);
-  void checkNotNullParameter(...);
-}
-
 -convertchecknotnull class dagger.internal.Preconditions {
   ** checkNotNull*(...);
 }

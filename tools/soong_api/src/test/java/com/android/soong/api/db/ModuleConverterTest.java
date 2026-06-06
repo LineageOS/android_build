@@ -1,0 +1,244 @@
+/*
+ * Copyright (C) 2026 The Android Open Source Project
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *      http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+package com.android.soong.api.db;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertTrue;
+
+import com.android.soong.api.proto.Module;
+import com.android.soong.api.proto.TestConfig;
+import org.junit.Test;
+import org.junit.runner.RunWith;
+import org.junit.runners.JUnit4;
+
+@RunWith(JUnit4.class)
+public class ModuleConverterTest {
+
+    @Test
+    public void testConvertToProto_baseModuleAttributes() {
+        String json = """
+                {
+                  "name": "libc",
+                  "type": "cc_library",
+                  "namespace": "my_namespace",
+                  "install_files": ["/system/lib/libc.so"],
+                  "built_files": ["out/libc.so"],
+                  "team": "my_team"
+                }
+                """;
+
+        Module module = ModuleConverter.convertToProto(json);
+
+        assertNotNull(module);
+        assertEquals("libc", module.getName());
+        assertEquals("cc_library", module.getType());
+        assertEquals("my_namespace", module.getNamespace());
+        assertEquals(1, module.getInstallFilesList().size());
+        assertEquals("/system/lib/libc.so", module.getInstallFiles(0));
+        assertEquals(1, module.getBuiltFilesList().size());
+        assertEquals("out/libc.so", module.getBuiltFiles(0));
+        assertEquals("my_team", module.getTeam());
+    }
+
+    @Test
+    public void testConvertToProto_TeamModuleAttributes() {
+        String json = """
+                {
+                  "name": "team1",
+                  "type": "team",
+                  "trendy_team_id": "my_team_id"
+                }
+                """;
+
+        Module module = ModuleConverter.convertToProto(json);
+
+        assertNotNull(module);
+        assertEquals("team1", module.getName());
+        assertEquals("team", module.getType());
+        assertEquals("my_team_id", module.getTeamInfo().getTrendyTeamId());
+    }
+
+    @Test
+    public void testConvertToProto_testTriggerMapping() {
+        String json = """
+                {
+                  "name": "my_test_trigger",
+                  "type": "test_trigger",
+                  "test_imports": ["path/to/import/A"],
+                  "test_workflows": ["wf_desktop_postsubmit"]
+                }
+                """;
+
+        Module module = ModuleConverter.convertToProto(json);
+
+        assertNotNull(module);
+        assertTrue(module.hasTestConfig());
+        TestConfig config = module.getTestConfig();
+        assertTrue(config.hasTrigger());
+
+        assertEquals("path/to/import/A", config.getTrigger().getImportPaths(0));
+        assertEquals("wf_desktop_postsubmit", config.getTrigger().getWorkflowReferences().getWorkflowNames(0));
+    }
+
+    @Test
+    public void testConvertToProto_testExecutionPlanMapping() {
+        String json = """
+                {
+                  "name": "my_ep",
+                  "type": "test_execution_plan",
+                  "test_modules": [
+                    {
+                      "module": "mod1",
+                      "module_args": ["--flag"]
+                    }
+                  ],
+                  "test_args": ["--global-arg"]
+                }
+                """;
+
+        Module module = ModuleConverter.convertToProto(json);
+
+        assertNotNull(module);
+        TestConfig config = module.getTestConfig();
+        assertTrue(config.hasExecutionPlan());
+
+        assertEquals("--global-arg", config.getExecutionPlan().getArgs(0));
+        assertEquals("mod1", config.getExecutionPlan().getTests(0).getModule());
+        assertEquals("--flag", config.getExecutionPlan().getTests(0).getModuleArgs(0));
+    }
+
+    @Test
+    public void testConvertToProto_licenseMapping() {
+        // Verify that a module of logical type 'license' is correctly mapped to LicenseInfo.
+        String json = """
+                {
+                  "name": "art_license",
+                  "type": "license",
+                  "license_kinds": ["SPDX-license-identifier-Apache-2.0"],
+                  "license_text": ["art/NOTICE"]
+                }
+                """;
+
+        Module module = ModuleConverter.convertToProto(json);
+
+        assertNotNull(module);
+        assertTrue(module.hasLicenseInfo());
+        assertEquals("SPDX-license-identifier-Apache-2.0", module.getLicenseInfo().getLicenseKinds(0));
+        assertEquals("art/NOTICE", module.getLicenseInfo().getLicenseTexts(0));
+    }
+
+    @Test
+    public void testConvertToProto_packageMapping() {
+        // Verify that a module of logical type 'package' is correctly mapped to PackageInfo.
+        String json = """
+                {
+                  "name": "art",
+                  "type": "package",
+                  "package_default_applicable_licenses": ["art_license"]
+                }
+                """;
+
+        Module module = ModuleConverter.convertToProto(json);
+
+        assertNotNull(module);
+        assertTrue(module.hasPackageInfo());
+        assertEquals("art_license", module.getPackageInfo().getDefaultApplicableLicenses(0));
+    }
+
+    @Test
+    public void testConvertToProto_wrappedModuleMapping() {
+        // Verify that a custom soong config module type is resolved to its underlying built-in type via base_type.
+        String json = """
+                {
+                  "name": "my_wrapped_package",
+                  "type": "soong_custom_package",
+                  "base_type": "package",
+                  "package_default_applicable_licenses": ["my_license"]
+                }
+                """;
+
+        Module module = ModuleConverter.convertToProto(json);
+
+        assertNotNull(module);
+        assertTrue(module.hasPackageInfo());
+        assertEquals("my_license", module.getPackageInfo().getDefaultApplicableLicenses(0));
+    }
+
+    @Test
+    public void testConvertToProto_cipdMapping() {
+        String json = """
+                {
+                  "name": "my_cipd_module",
+                  "type": "cipd_package",
+                  "cipd_version": "version:1.0.0",
+                  "cipd_package_name": "prebuilts/my_pkg"
+                }
+                """;
+
+        Module module = ModuleConverter.convertToProto(json);
+
+        assertNotNull(module);
+        assertTrue(module.hasCipdPackageInfo());
+        assertEquals("version:1.0.0", module.getCipdPackageInfo().getVersion());
+        assertEquals("prebuilts/my_pkg", module.getCipdPackageInfo().getPackageName());
+    }
+
+    @Test
+    public void testConvertToProto_nullAndMissingFields() {
+        // Verify that null values and missing properties in raw JSON do not break parsing.
+        String json = """
+                {
+                  "name": "safe_module",
+                  "type": "cc_library",
+                  "base_type": null,
+                  "disabled": null,
+                  "team": null
+                }
+                """;
+
+        Module module = ModuleConverter.convertToProto(json);
+
+        assertNotNull(module);
+        assertEquals("safe_module", module.getName());
+        assertEquals("cc_library", module.getType());
+        assertEquals("", module.getBaseType());
+        assertEquals(false, module.getDisabled());
+        assertEquals("", module.getTeam());
+    }
+
+    @Test
+    public void testConvertToProto_overrideModuleFields() {
+        String json = """
+                {
+                  "name": "BrowserGoogle",
+                  "type": "override_android_app",
+                  "overrides_module": "Browser2",
+                  "overridden_by": "SomeOtherOverride"
+                }
+                """;
+
+        Module module = ModuleConverter.convertToProto(json);
+
+        assertNotNull(module);
+        assertEquals("BrowserGoogle", module.getName());
+        assertEquals("override_android_app", module.getType());
+        assertTrue(module.hasOverrideInfo());
+        assertEquals("Browser2", module.getOverrideInfo().getOverridesModule());
+        assertEquals("SomeOtherOverride", module.getOverrideInfo().getOverriddenBy());
+    }
+}

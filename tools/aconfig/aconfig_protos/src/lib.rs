@@ -37,6 +37,7 @@ mod auto_generated {
     pub use aconfig_rust_proto::aconfig::Flag_metadata as ProtoFlagMetadata;
     pub use aconfig_rust_proto::aconfig::Flag_permission as ProtoFlagPermission;
     pub use aconfig_rust_proto::aconfig::Flag_state as ProtoFlagState;
+    pub use aconfig_rust_proto::aconfig::Flag_type as ProtoFlagType;
     pub use aconfig_rust_proto::aconfig::Flag_value as ProtoFlagValue;
     pub use aconfig_rust_proto::aconfig::Flag_values as ProtoFlagValues;
     pub use aconfig_rust_proto::aconfig::Parsed_flag as ProtoParsedFlag;
@@ -58,6 +59,7 @@ mod auto_generated {
     pub use aconfig::Flag_metadata as ProtoFlagMetadata;
     pub use aconfig::Flag_permission as ProtoFlagPermission;
     pub use aconfig::Flag_state as ProtoFlagState;
+    pub use aconfig::Flag_type as ProtoFlagType;
     pub use aconfig::Flag_value as ProtoFlagValue;
     pub use aconfig::Flag_values as ProtoFlagValues;
     pub use aconfig::Parsed_flag as ProtoParsedFlag;
@@ -111,7 +113,7 @@ where
 }
 
 macro_rules! ensure_required_fields {
-    ($type:expr, $struct:expr, $($field:expr),+) => {
+    ($type:expr_2021, $struct:expr_2021, $($field:expr_2021),+) => {
         $(
         paste! {
             ensure!($struct.[<has_ $field>](), "bad {}: missing {}", $type, $field);
@@ -209,6 +211,15 @@ pub mod flag_value {
             fv.name()
         );
 
+        let values_check = [fv.state() == ProtoFlagState::ENABLED, fv.has_value_int()];
+
+        let active_count = values_check.into_iter().filter(|&c| c).count();
+
+        ensure!(
+            active_count <= 1,
+            "bad flag value: too many fields set, expected at most one of (ENABLED state, value_int)"
+        );
+
         Ok(())
     }
 }
@@ -262,11 +273,26 @@ pub mod tracepoint {
     use anyhow::ensure;
 
     /// Ensure the proto instance is valid by checking its fields
-    pub fn verify_fields(tp: &ProtoTracepoint) -> Result<()> {
+    pub fn verify_fields(tp: &ProtoTracepoint, flag_type: ProtoFlagType) -> Result<()> {
         ensure_required_fields!("tracepoint", tp, "source", "state", "permission");
 
         ensure!(!tp.source().is_empty(), "bad tracepoint: empty source");
 
+        match flag_type {
+            ProtoFlagType::FLAG_TYPE_INTEGER => {
+                ensure!(tp.has_value_int(), "bad tracepoint: missing value_int for integer flag");
+                ensure!(
+                    tp.state() == ProtoFlagState::DISABLED,
+                    "bad tracepoint: state should not be ENABLED for integer flag"
+                );
+            }
+            ProtoFlagType::FLAG_TYPE_BOOLEAN | ProtoFlagType::FLAG_TYPE_UNSPECIFIED => {
+                ensure!(
+                    !tp.has_value_int(),
+                    "bad tracepoint: value_int should not be set for boolean flag"
+                );
+            }
+        }
         Ok(())
     }
 }
@@ -314,7 +340,7 @@ pub mod parsed_flag {
         ensure!(!pf.description().is_empty(), "bad parsed flag: empty description");
         ensure!(!pf.trace.is_empty(), "bad parsed flag: empty trace");
         for tp in pf.trace.iter() {
-            super::tracepoint::verify_fields(tp)?;
+            super::tracepoint::verify_fields(tp, pf.type_())?;
         }
         ensure!(pf.bug.len() == 1, "bad flag declaration: exactly one bug required");
         if pf.is_fixed_read_only() {
@@ -340,6 +366,22 @@ pub mod parsed_flag {
                     pf.metadata.storage() != ProtoFlagStorageBackend::UNSPECIFIED,
                     "bad parsed flag: storage backend cannot be UNSPECIFIED"
                 )
+            }
+        }
+
+        match pf.type_() {
+            ProtoFlagType::FLAG_TYPE_INTEGER => {
+                ensure!(pf.has_value_int(), "bad parsed flag: missing value_int for integer flag");
+                ensure!(
+                    pf.state() == ProtoFlagState::DISABLED,
+                    "bad parsed flag: state should not be ENABLED for integer flag"
+                );
+            }
+            ProtoFlagType::FLAG_TYPE_BOOLEAN | ProtoFlagType::FLAG_TYPE_UNSPECIFIED => {
+                ensure!(
+                    !pf.has_value_int(),
+                    "bad parsed flag: value_int should not be set for boolean flag"
+                );
             }
         }
 
@@ -525,7 +567,8 @@ flag {
 "#,
         )
         .unwrap_err();
-        assert_eq!(format!("{error:?}"), "bad flag declarations: missing package");
+        assert_eq!(error.to_string(), "bad flag declarations: missing package");
+        assert!(format!("{error:?}").contains("bad flag declarations: missing package"));
 
         // bad input: missing namespace in flag declaration
         let error = flag_declarations::try_from_text_proto(
@@ -544,7 +587,8 @@ flag {
 "#,
         )
         .unwrap_err();
-        assert_eq!(format!("{error:?}"), "bad flag declaration: missing namespace");
+        assert_eq!(error.to_string(), "bad flag declaration: missing namespace");
+        assert!(format!("{error:?}").contains("bad flag declaration: missing namespace"));
 
         // bad input: bad package name in flag declarations
         let error = flag_declarations::try_from_text_proto(
@@ -661,6 +705,27 @@ flag {
     }
 
     #[test]
+    fn test_flag_declarations_try_from_text_proto_int_flag() {
+        let flag_declarations = flag_declarations::try_from_text_proto(
+            r#"
+package: "com.foo.bar"
+container: "system"
+flag {
+    name: "int_flag"
+    namespace: "int_flag_ns"
+    description: "This is the description of the int flag."
+    bug: "123"
+    is_exported: true
+    type: FLAG_TYPE_INTEGER
+}
+"#,
+        )
+        .unwrap();
+        let flag_declaration = flag_declarations.flag.first().unwrap();
+        assert_eq!(flag_declaration.type_(), ProtoFlagType::FLAG_TYPE_INTEGER);
+    }
+
+    #[test]
     fn test_flag_values_try_from_text_proto() {
         // valid input
         let flag_values = flag_values::try_from_text_proto(
@@ -730,7 +795,8 @@ flag_value {
 "#,
         )
         .unwrap_err();
-        assert_eq!(format!("{error:?}"), "bad flag value: missing state");
+        assert_eq!(error.to_string(), "bad flag value: missing state");
+        assert!(format!("{error:?}").contains("bad flag value: missing state"));
 
         // bad input: missing permission in flag value
         let error = flag_values::try_from_text_proto(
@@ -743,7 +809,55 @@ flag_value {
 "#,
         )
         .unwrap_err();
-        assert_eq!(format!("{error:?}"), "bad flag value: missing permission");
+        assert_eq!(error.to_string(), "bad flag value: missing permission");
+        assert!(format!("{error:?}").contains("bad flag value: missing permission"));
+
+        // valid input: valid flag values of all types.
+        let flag_values = flag_values::try_from_text_proto(
+            r#"
+flag_value {
+    package: "com.first"
+    name: "first"
+    permission: READ_ONLY
+    state: DISABLED
+    value_int: 123
+}
+flag_value {
+    package: "com.second"
+    name: "second"
+    state: ENABLED
+    permission: READ_ONLY
+}
+"#,
+        )
+        .unwrap();
+        let first = flag_values.flag_value.iter().find(|fv| fv.name() == "first").unwrap();
+        assert_eq!(first.value_int(), 123);
+        assert_eq!(first.state(), ProtoFlagState::DISABLED);
+
+        let second = flag_values.flag_value.iter().find(|fv| fv.name() == "second").unwrap();
+        assert_eq!(second.state(), ProtoFlagState::ENABLED);
+        assert!(!second.has_value_int());
+
+        // wrong input: integer flag value with enabled state
+        let error = flag_values::try_from_text_proto(
+            r#"flag_value {
+    package: "com.first"
+    name: "first"
+    state: ENABLED
+    permission: READ_ONLY
+    value_int: 123
+}
+"#,
+        )
+        .unwrap_err();
+        assert_eq!(
+            error.to_string(),
+            "bad flag value: too many fields set, expected at most one of (ENABLED state, value_int)"
+        );
+        assert!(format!("{error:?}")
+            .contains("bad flag value: too many fields set, expected at most one of (ENABLED state, value_int)"
+));
     }
 
     fn try_from_binary_proto_from_text_proto(text_proto: &str) -> Result<ProtoParsedFlags> {
@@ -838,7 +952,8 @@ parsed_flag {
 }
 "#;
         let error = try_from_binary_proto_from_text_proto(text_proto).unwrap_err();
-        assert_eq!(format!("{error:?}"), "bad parsed flag: empty trace");
+        assert_eq!(error.to_string(), "bad parsed flag: empty trace");
+        assert!(format!("{error:?}").contains("bad parsed flag: empty trace"));
 
         // bad input: missing namespace in parsed_flag
         let text_proto = r#"
@@ -857,7 +972,8 @@ parsed_flag {
 }
 "#;
         let error = try_from_binary_proto_from_text_proto(text_proto).unwrap_err();
-        assert_eq!(format!("{error:?}"), "bad parsed flag: missing namespace");
+        assert_eq!(error.to_string(), "bad parsed flag: missing namespace");
+        assert!(format!("{error:?}").contains("bad parsed flag: missing namespace"));
 
         // bad input: parsed_flag not sorted by package
         let text_proto = r#"
@@ -900,9 +1016,11 @@ parsed_flag {
 "#;
         let error = try_from_binary_proto_from_text_proto(text_proto).unwrap_err();
         assert_eq!(
-            format!("{error:?}"),
+            error.to_string(),
             "bad parsed flags: not sorted: bbb.bbb.first comes before aaa.aaa.second"
         );
+        assert!(format!("{error:?}")
+            .contains("bad parsed flags: not sorted: bbb.bbb.first comes before aaa.aaa.second"));
 
         // bad input: parsed_flag not sorted by name
         let text_proto = r#"
@@ -945,9 +1063,11 @@ parsed_flag {
 "#;
         let error = try_from_binary_proto_from_text_proto(text_proto).unwrap_err();
         assert_eq!(
-            format!("{error:?}"),
+            error.to_string(),
             "bad parsed flags: not sorted: com.foo.bbb comes before com.foo.aaa"
         );
+        assert!(format!("{error:?}")
+            .contains("bad parsed flags: not sorted: com.foo.bbb comes before com.foo.aaa"));
 
         // bad input: duplicate flags
         let text_proto = r#"
@@ -989,7 +1109,8 @@ parsed_flag {
 }
 "#;
         let error = try_from_binary_proto_from_text_proto(text_proto).unwrap_err();
-        assert_eq!(format!("{error:?}"), "bad parsed flags: duplicate flag com.foo.bar (defined in flags.declarations and flags.declarations)");
+        assert_eq!(error.to_string(), "bad parsed flags: duplicate flag com.foo.bar (defined in flags.declarations and flags.declarations)");
+        assert!(format!("{error:?}").contains("bad parsed flags: duplicate flag com.foo.bar (defined in flags.declarations and flags.declarations)"));
 
         // bad input: wrong storage backend: not NONE
         let text_proto = r#"
@@ -1014,9 +1135,11 @@ parsed_flag {
 "#;
         let error = try_from_binary_proto_from_text_proto(text_proto).unwrap_err();
         assert_eq!(
-            format!("{error:?}"),
+            error.to_string(),
             "bad parsed flag: storage backend is not NONE for a read only flag"
         );
+        assert!(format!("{error:?}")
+            .contains("bad parsed flag: storage backend is not NONE for a read only flag"));
 
         // bad input: wrong storage backend UNSPECIFIED
         let text_proto = r#"
@@ -1040,7 +1163,229 @@ parsed_flag {
 }
 "#;
         let error = try_from_binary_proto_from_text_proto(text_proto).unwrap_err();
-        assert_eq!(format!("{error:?}"), "bad parsed flag: storage backend cannot be UNSPECIFIED");
+        assert_eq!(error.to_string(), "bad parsed flag: storage backend cannot be UNSPECIFIED");
+        assert!(
+            format!("{error:?}").contains("bad parsed flag: storage backend cannot be UNSPECIFIED")
+        );
+
+        // valid input: integer flag
+        let text_proto = r#"
+parsed_flag {
+    package: "com.first"
+    name: "first_int"
+    namespace: "first_int_ns"
+    description: "This is the description of the first int flag."
+    bug: "b/12345678"
+    state: DISABLED
+    permission: READ_ONLY
+    trace {
+        source: "flags.declarations"
+        state: DISABLED
+        permission: READ_ONLY
+        value_int: 123
+    }
+    container: "system"
+    metadata {
+        storage: NONE
+    }
+    type: FLAG_TYPE_INTEGER
+    value_int: 123
+}
+"#;
+        let parsed_flags = try_from_binary_proto_from_text_proto(text_proto).unwrap();
+        assert_eq!(parsed_flags.parsed_flag[0].value_int(), 123);
+
+        // valid input: unspecified boolean flag
+        let text_proto = r#"
+parsed_flag {
+    package: "com.first"
+    name: "first_unspecified"
+    namespace: "first_unspecified_ns"
+    description: "This is the description of the first unspecified flag."
+    bug: "b/12345678"
+    state: DISABLED
+    permission: READ_ONLY
+    trace {
+        source: "flags.declarations"
+        state: DISABLED
+        permission: READ_ONLY
+    }
+    container: "system"
+    metadata {
+        storage: NONE
+    }
+}
+"#;
+        let parsed_flags = try_from_binary_proto_from_text_proto(text_proto).unwrap();
+        assert_eq!(parsed_flags.parsed_flag[0].state(), ProtoFlagState::DISABLED);
+        assert_eq!(parsed_flags.parsed_flag[0].type_(), ProtoFlagType::FLAG_TYPE_UNSPECIFIED);
+
+        // bad input: integer flag without int value
+        let text_proto = r#"
+parsed_flag {
+    package: "com.second"
+    name: "second_int"
+    namespace: "second_int_ns"
+    description: "This is the description of the second int flag."
+    bug: "b/12345678"
+    permission: READ_ONLY
+    trace {
+        source: "flags.declarations"
+        permission: READ_ONLY
+        value_int: 123
+    }
+    container: "system"
+    metadata {
+        storage: NONE
+    }
+    type: FLAG_TYPE_INTEGER
+}
+"#;
+        let error = try_from_binary_proto_from_text_proto(text_proto).unwrap_err();
+        assert!(format!("{error:?}").contains("bad parsed flag: missing state"));
+
+        // bad input: integer flag with enabled state
+        let text_proto = r#"
+parsed_flag {
+    package: "com.third"
+    name: "third_int"
+    namespace: "third_int_ns"
+    description: "This is the description of the third int flag."
+    bug: "b/12345678"
+    state: ENABLED
+    permission: READ_ONLY
+    trace {
+        source: "flags.declarations"
+        state: DISABLED
+        permission: READ_ONLY
+        value_int: 123
+    }
+    container: "system"
+    metadata {
+        storage: NONE
+    }
+    type: FLAG_TYPE_INTEGER
+    value_int: 123
+}
+"#;
+        let error = try_from_binary_proto_from_text_proto(text_proto).unwrap_err();
+        assert!(format!("{error:?}")
+            .contains("bad parsed flag: state should not be ENABLED for integer flag"));
+
+        // bad input: boolean flag with int value
+        let text_proto = r#"
+parsed_flag {
+    package: "com.first"
+    name: "first_bool"
+    namespace: "first_bool_ns"
+    description: "This is the description of the first bool flag."
+    bug: "b/12345678"
+    state: DISABLED
+    permission: READ_ONLY
+    trace {
+        source: "flags.declarations"
+        state: DISABLED
+        permission: READ_ONLY
+    }
+    container: "system"
+    metadata {
+        storage: NONE
+    }
+    type: FLAG_TYPE_BOOLEAN
+    value_int: 123
+}
+"#;
+        let error = try_from_binary_proto_from_text_proto(text_proto).unwrap_err();
+        assert!(format!("{error:?}")
+            .contains("bad parsed flag: value_int should not be set for boolean flag"));
+
+        // valid input
+        let text_proto = r#"
+parsed_flag {
+    package: "com.first"
+    name: "first"
+    namespace: "first_ns"
+    description: "This is the description of the first flag."
+    bug: "SOME_BUG"
+    state: DISABLED
+    type: FLAG_TYPE_INTEGER
+    permission: READ_ONLY
+    value_int: 000
+    trace {
+        source: "flags.declarations"
+        state: DISABLED
+        permission: READ_ONLY
+        value_int: 123
+    }
+    container: "system"
+    metadata {
+        storage: NONE
+    }
+}
+"#;
+        let parsed_flags = try_from_binary_proto_from_text_proto(text_proto).unwrap();
+        assert_eq!(parsed_flags.parsed_flag.len(), 1);
+        let first = parsed_flags.parsed_flag.iter().find(|fv| fv.name() == "first").unwrap();
+        assert_eq!(first.state(), ProtoFlagState::DISABLED);
+        assert_eq!(first.type_(), ProtoFlagType::FLAG_TYPE_INTEGER);
+        assert_eq!(first.value_int(), 000);
+        assert_eq!(1, first.trace.len());
+        assert_eq!(first.trace[0].state(), ProtoFlagState::DISABLED);
+        assert_eq!(first.trace[0].value_int(), 123);
+
+        // bad input: boolean flag tracepoint with value_int
+        let text_proto = r#"
+parsed_flag {
+    package: "com.first"
+    name: "first"
+    namespace: "first_ns"
+    description: "This is the description of the first flag."
+    state: DISABLED
+    permission: READ_ONLY
+    trace {
+        source: "flags.declarations"
+        state: DISABLED
+        permission: READ_ONLY
+        value_int: 123
+    }
+    container: "system"
+}
+"#;
+        let error = try_from_binary_proto_from_text_proto(text_proto).unwrap_err();
+        assert_eq!(
+            error.to_string(),
+            "bad tracepoint: value_int should not be set for boolean flag"
+        );
+        assert!(format!("{error:?}")
+            .contains("bad tracepoint: value_int should not be set for boolean flag"));
+
+        // bad input: integer tracepoint with ENABLED state
+        let text_proto = r#"
+parsed_flag {
+    package: "com.first"
+    name: "first"
+    namespace: "first_ns"
+    description: "This is the description of the first flag."
+    state: DISABLED
+    permission: READ_ONLY
+    trace {
+        source: "flags.declarations"
+        state: ENABLED
+        permission: READ_ONLY
+        value_int: 123
+    }
+    container: "system"
+    type: FLAG_TYPE_INTEGER
+    value_int: 123
+}
+"#;
+        let error = try_from_binary_proto_from_text_proto(text_proto).unwrap_err();
+        assert_eq!(
+            error.to_string(),
+            "bad tracepoint: state should not be ENABLED for integer flag"
+        );
+        assert!(format!("{error:?}")
+            .contains("bad tracepoint: state should not be ENABLED for integer flag"));
     }
 
     #[test]
@@ -1186,17 +1531,20 @@ parsed_flag {
 
         // two of the same flag with dedup disabled
         let error = parsed_flags::merge(vec![first.clone(), first.clone()], false).unwrap_err();
-        assert_eq!(format!("{error:?}"), "bad parsed flags: duplicate flag com.first.first (defined in flags.declarations and flags.declarations)");
+        assert_eq!(error.to_string(), "bad parsed flags: duplicate flag com.first.first (defined in flags.declarations and flags.declarations)");
+        assert!(format!("{error:?}").contains("bad parsed flags: duplicate flag com.first.first (defined in flags.declarations and flags.declarations)"));
 
         // two conflicting flags with dedup disabled
         let error =
             parsed_flags::merge(vec![second.clone(), second_duplicate.clone()], false).unwrap_err();
-        assert_eq!(format!("{error:?}"), "bad parsed flags: duplicate flag com.second.second (defined in flags.declarations and duplicate/flags.declarations)");
+        assert_eq!(error.to_string(), "bad parsed flags: duplicate flag com.second.second (defined in flags.declarations and duplicate/flags.declarations)");
+        assert!(format!("{error:?}").contains("bad parsed flags: duplicate flag com.second.second (defined in flags.declarations and duplicate/flags.declarations)"));
 
         // two conflicting flags with dedup enabled
         let error =
             parsed_flags::merge(vec![second.clone(), second_duplicate.clone()], true).unwrap_err();
-        assert_eq!(format!("{error:?}"), "bad parsed flags: duplicate flag com.second.second (defined in flags.declarations and duplicate/flags.declarations)");
+        assert_eq!(error.to_string(), "bad parsed flags: duplicate flag com.second.second (defined in flags.declarations and duplicate/flags.declarations)");
+        assert!(format!("{error:?}").contains("bad parsed flags: duplicate flag com.second.second (defined in flags.declarations and duplicate/flags.declarations)"));
 
         // valid cases
         assert!(parsed_flags::merge(vec![], false).unwrap().parsed_flag.is_empty());

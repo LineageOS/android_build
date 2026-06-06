@@ -23,3 +23,13 @@ $(call inherit-product, $(SRC_TARGET_DIR)/product/base_vendor.mk)
 # /vendor packages
 PRODUCT_PACKAGES += \
     libaudiopreprocessing \
+
+# On userdebug builds, collect more tombstones by default.
+ifneq (,$(filter userdebug eng,$(TARGET_BUILD_VARIANT)))
+PRODUCT_VENDOR_PROPERTIES += \
+    tombstoned.max_tombstone_count?=50
+endif
+
+PRODUCT_VENDOR_PROPERTIES += \
+    ro.logd.size.stats=64K \
+    log.tag.stats_log=I

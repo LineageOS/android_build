@@ -677,7 +677,7 @@ endef
 # Scan all modules in general-tests, device-tests and other selected suites and
 # flatten the shared library dependencies.
 define update-host-shared-libs-deps-for-suites
-$(foreach suite,general-tests device-tests vts tvts art-host-tests host-unit-tests camera-hal-tests,\
+$(foreach suite,general-tests device-tests vts tvts sdvts art-host-tests host-unit-tests camera-hal-tests,\
   $(eval COMPATIBILITY.$(suite).SYMLINKS :=)\
   $(eval COMPATIBILITY.$(suite).HOST_SHARED_LIBRARY.FILES :=)\
   $(foreach m,$(COMPATIBILITY.$(suite).MODULES),\
@@ -1073,10 +1073,6 @@ else ifdef FULL_BUILD
         $(if $(or $(ALL_MODULES.$(m).PATH),$(call get-modules-for-2nd-arch,TARGET,$(m))),,$(m)))
       $(call maybe-print-list-and-error,$(filter-out $(_allow_list),$(_nonexistent_modules)),\
         $(INTERNAL_PRODUCT) includes non-existent modules in PRODUCT_PACKAGES)
-      # TODO(b/182105280): Consider re-enabling this check when the ART modules
-      # have been cleaned up from the allowed_list in target/product/generic.mk.
-      #$(call maybe-print-list-and-error,$(filter-out $(_nonexistent_modules),$(_allow_list)),\
-      #  $(INTERNAL_PRODUCT) includes redundant allow list entries for non-existent PRODUCT_PACKAGES)
     endif
 
     # Check to ensure that all modules in PRODUCT_HOST_PACKAGES exist
@@ -1652,11 +1648,6 @@ tidy_only:
 ndk: $(SOONG_OUT_DIR)/ndk.timestamp
 .PHONY: ndk
 
-# Checks that allowed_deps.txt remains up to date
-ifneq ($(UNSAFE_DISABLE_APEX_ALLOWED_DEPS_CHECK),true)
-  droidcore: ${APEX_ALLOWED_DEPS_CHECK}
-endif
-
 $(info [$(include_makefiles_total)/$(include_makefiles_total)] finishing Make packaging rules: Checking licensing and SBOM)
 
 # Create a license metadata rule per module. Could happen in base_rules.mk or
@@ -1838,7 +1829,6 @@ $(SOONG_OUT_DIR)/compliance-metadata/$(TARGET_PRODUCT)/make_metadata.csv:
 	  $(eval _product_copy_files := $(sort $(filter %:$(_path_on_device),$(product_copy_files_without_owner)))) \
 	  $(eval _kernel_module_copy_files := $(sort $(filter %$(_path_on_device),$(KERNEL_MODULE_COPY_FILES)))) \
 	  $(eval _is_build_prop := $(call is-build-prop,$f)) \
-	  $(eval _is_notice_file := $(call is-notice-file,$f)) \
 	  $(eval _is_product_system_other_avbkey := $(_is_product_system_other_avbkey.$(f))) \
 	  $(eval _is_event_log_tags_file := $(_is_event_log_tags_file.$(f))) \
 	  $(eval _is_system_other_odex_marker := $(_is_system_other_odex_marker.$(f))) \
@@ -1848,11 +1838,11 @@ $(SOONG_OUT_DIR)/compliance-metadata/$(TARGET_PRODUCT)/make_metadata.csv:
 	  $(eval _is_partition_compat_symlink := $(_is_partition_compat_symlink.$(f))) \
 	  $(eval _is_flags_file := $(_is_flags_file.$(f))) \
 	  $(eval _is_rootdir_symlink := $(_is_rootdir_symlink.$(f))) \
-	  $(eval _is_platform_generated := $(if $(_is_soong_module),,$(_is_build_prop)$(_is_notice_file)$(_is_product_system_other_avbkey)$(_is_event_log_tags_file)$(_is_system_other_odex_marker)$(_is_kernel_modules_blocklist)$(_is_fsverity_build_manifest_apk)$(_is_linker_config)$(_is_partition_compat_symlink)$(_is_flags_file)$(_is_rootdir_symlink))) \
+	  $(eval _is_platform_generated := $(if $(_is_soong_module),,$(_is_build_prop)$(_is_product_system_other_avbkey)$(_is_event_log_tags_file)$(_is_system_other_odex_marker)$(_is_kernel_modules_blocklist)$(_is_fsverity_build_manifest_apk)$(_is_linker_config)$(_is_partition_compat_symlink)$(_is_flags_file)$(_is_rootdir_symlink))) \
 	  $(eval _static_libs := $(if $(_is_soong_module),,$(ALL_INSTALLED_FILES.$f.STATIC_LIBRARIES))) \
 	  $(eval _whole_static_libs := $(if $(_is_soong_module),,$(ALL_INSTALLED_FILES.$f.WHOLE_STATIC_LIBRARIES))) \
 	  $(eval _license_text := $(if $(_is_non_module.$(_build_output_path)),$(ALL_NON_MODULES.$(_build_output_path).NOTICES),\
-	                          $(if $(_is_partition_compat_symlink),build/soong/licenses/LICENSE))) \
+	                          $(if $(_is_partition_compat_symlink),build/soong/licenses/LICENSE,$(ALL_MODULES.$(_module_name).NOTICES)))) \
 	  echo '$(_build_output_path),$(_module_path),$(_is_soong_module),$(_is_prebuilt_make_module),$(_product_copy_files),$(_kernel_module_copy_files),$(_is_platform_generated),$(_static_libs),$(_whole_static_libs),$(_license_text)' >> $@; \
 	)
 
@@ -1876,6 +1866,97 @@ $(SOONG_OUT_DIR)/compliance-metadata/$(TARGET_PRODUCT)/make_modules.csv:
 
 $(SOONG_OUT_DIR)/compliance-metadata/$(TARGET_PRODUCT)/installed_files.stamp: $(installed_files)
 	touch $@
+
+# ==============================================================================
+# Soong API Integration (Analysis-Time)
+# ==============================================================================
+
+# Make modules for Soong API
+# To populate the JSON 'static_libs' field, we merge two variables:
+# STATIC_LIBS (used by native modules) and LOCAL_STATIC_LIBRARIES (used by Java modules).
+#
+# Note on 'path': For a specific lunch target, a module should only have one defining path.
+# However, Make's inclusion mechanism sometimes aggregates paths from outer and inner Android.mk
+# files into ALL_MODULES.$(1).PATH (e.g., when an outer Makefile simply includes subdirs).
+# Since the Protobuf schema strictly requires 'path' to be a scalar string, we cannot export an array.
+# By using `lastword` on the sorted paths, we reliably extract the deepest and most specific
+# directory, which is typically where the module's actual LOCAL_PATH is defined.
+define add-make-module-to-json
+  $(call add_json_map_anon) \
+    $(call add_json_str, name, $(1)) \
+    $(call add_json_str, type, $(sort $(ALL_MODULES.$(1).MAKE_MODULE_TYPE))) \
+    $(call add_json_str, path, $(lastword $(sort $(ALL_MODULES.$(1).PATH)))) \
+    $(if $(strip $(ALL_MODULES.$(1).INSTALLED)), \
+      $(call add_json_list, install_files, $(sort $(ALL_MODULES.$(1).INSTALLED)))) \
+    $(call add_json_bool, is_make_module, true) \
+    $(if $(strip $(ALL_MODULES.$(1).BUILT)), \
+      $(call add_json_list, built_files, $(sort $(ALL_MODULES.$(1).BUILT)))) \
+    $(if $(strip $(ALL_MODULES.$(1).STATIC_LIBS) $(ALL_MODULES.$(1).LOCAL_STATIC_LIBRARIES)), \
+      $(call add_json_list, static_libs, $(sort $(ALL_MODULES.$(1).STATIC_LIBS) $(ALL_MODULES.$(1).LOCAL_STATIC_LIBRARIES)))) \
+    $(if $(strip $(ALL_MODULES.$(1).WHOLE_STATIC_LIBS)), \
+      $(call add_json_list, whole_static_libs, $(sort $(ALL_MODULES.$(1).WHOLE_STATIC_LIBS)))) \
+    $(if $(strip $(ALL_MODULES.$(1).LICENSE_KINDS)), \
+      $(call add_json_list, license_kinds, $(sort $(ALL_MODULES.$(1).LICENSE_KINDS)))) \
+    $(if $(strip $(ALL_MODULES.$(1).LICENSE_CONDITIONS)), \
+      $(call add_json_list, license_kind_conditions, $(sort $(ALL_MODULES.$(1).LICENSE_CONDITIONS)))) \
+    $(if $(strip $(ALL_MODULES.$(1).NOTICES)), \
+      $(call add_json_list, license_text, $(sort $(ALL_MODULES.$(1).NOTICES)))) \
+  $(call end_json_map)
+endef
+
+# Preparing make module json content.
+_make_modules := $(strip $(foreach m,$(ALL_MODULES),$(if $(ALL_MODULES.$(m).IS_SOONG_MODULE),,$(m))))
+
+$(call json_start_array)
+ifneq ($(_make_modules),)
+  $(foreach m,$(_make_modules),$(call add-make-module-to-json,$(m)))
+endif
+$(call json_end_array)
+
+# Write it to file
+_MAKE_MODULES_JSON := $(SOONG_OUT_DIR)/soong_api/$(TARGET_PRODUCT)/make-modules.json
+_make_modules_json := \
+  $(shell mkdir -p $(dir $(_MAKE_MODULES_JSON))) \
+  $(file >$(_MAKE_MODULES_JSON),$(json_contents))
+
+# Config for Soong API
+_soong_api_config_2_var_names := \
+  PRODUCT_OUT \
+  SOONG_OUT_DIR \
+  INSTALLED_SYSTEM_OTHER_ODEX_MARKER
+
+$(call json_start)
+  $(call add_json_map,build)
+    $(foreach v,$(_soong_api_config_2_var_names), \
+      $(call add_json_str, $v, $(subst ",\",$($v))) \
+    )
+    $(call add_json_str, BuildFingerprintFile, build_fingerprint-$(TARGET_PRODUCT).txt)
+    $(call add_json_str_array,installed_files,$(installed_files))
+    $(call add_json_str_array,KERNEL_MODULE_COPY_FILES,$(KERNEL_MODULE_COPY_FILES))
+    $(call add_json_str_array,KERNEL_MODULES_BLOCKLIST,$(ALL_KERNEL_MODULES_BLOCKLIST))
+    $(call add_json_str_array,INSTALLED_BUILD_PROP_FILES,$(ALL_INSTALLED_BUILD_PROP_FILES))
+    $(call add_json_str_array,INSTALLED_PRODUCT_SYSTEM_OTHER_AVBKEY_TARGET,$(INSTALLED_PRODUCT_SYSTEM_OTHER_AVBKEY_TARGET))
+    $(call add_json_str_array,ALL_FSVERITY_BUILD_MANIFEST_APK,$(ALL_FSVERITY_BUILD_MANIFEST_APK))
+    $(call add_json_str_array,linker_config_files,$(SYSTEM_LINKER_CONFIG) $(product_linker_config_file) $(vendor_linker_config_file))
+  $(call end_json_map)
+$(call json_end)
+
+_CONFIG_2_JSON := $(SOONG_OUT_DIR)/soong_api/$(TARGET_PRODUCT)/config-2.json
+_config_2_json := \
+  $(shell mkdir -p $(dir $(_CONFIG_2_JSON))) \
+  $(file >$(_CONFIG_2_JSON),$(json_contents))
+
+# Update soong_api.zip with make-modules.json, config-*.json
+_SOONG_API_ZIP := $(SOONG_OUT_DIR)/soong_api/$(TARGET_PRODUCT)/soong_api.zip
+_update_soong_api_zip := $(shell zip -1 -qj $(_SOONG_API_ZIP) $(_MAKE_MODULES_JSON) $(dir $(_CONFIG_2_JSON))/config-*.json && rm $(_MAKE_MODULES_JSON) $(dir $(_CONFIG_2_JSON))/config-*.json)
+
+ifneq ($(.SHELLSTATUS),0)
+  $(error $(_update_soong_api_zip))
+endif
+
+# ==============================================================================
+# End Soong API Integration (Analysis-Time)
+# ==============================================================================
 
 # Remove the always_dirty_file.txt whenever the makefile is evaluated
 $(shell rm -f $(PRODUCT_OUT)/always_dirty_file.txt)

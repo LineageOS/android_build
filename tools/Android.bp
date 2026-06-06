@@ -121,3 +121,8 @@ python_binary_host {
         "java-event-log-tags.py",
     ],
 }
+
+python_binary_host {
+    name: "auto_gen_test_config",
+    srcs: ["auto_gen_test_config.py"],
+}

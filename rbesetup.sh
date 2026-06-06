@@ -38,6 +38,7 @@ function use_rbe() {
 
   # Do not set an invocation-ID and let reproxy auto-generate one.
   USE_RBE="true" \
+  USE_REWRAPPER="false" \
   FLAG_exec_root="$(gettop)" \
   FLAG_platform="container-image=docker://${DOCKER_IMAGE}" \
   RBE_use_application_default_credentials="true" \
@@ -62,16 +63,47 @@ function _export_metrics_uploader() {
 # This function sets RBE specific environment variables needed for the build to
 # executed by RBE. This file should be sourced once per checkout of Android code.
 function _set_rbe_vars() {
+  local _missing_vars=
   export USE_RBE="true"
+  export USE_REWRAPPER="false"
   export RBE_CXX_EXEC_STRATEGY="racing"
-  export RBE_RUST_EXEC_STRATEGY="racing"
-  export RBE_JAVAC_EXEC_STRATEGY="racing"
-  export RBE_R8_EXEC_STRATEGY="racing"
-  export RBE_D8_EXEC_STRATEGY="racing"
-  export RBE_use_unified_cas_ops="true"
-  export RBE_JAVAC=1
-  export RBE_R8=1
   export RBE_D8=1
+  export RBE_D8_EXEC_STRATEGY="racing"
+  export RBE_JAVAC=1
+  export RBE_JAVAC_EXEC_STRATEGY="racing"
+  export RBE_LINT_EXEC_STRATEGY="racing"
+  export RBE_LINT="true"
+  export RBE_METALAVA=1
+  export RBE_METALAVA_EXEC_STRATEGY="racing"
+  export RBE_METALAVA_REMOTE_UPDATE_CACHE="false"
+  export RBE_R8=1
+  export RBE_R8_EXEC_STRATEGY="racing"
+  export RBE_RUST_EXEC_STRATEGY="racing"
+  export RBE_RUST="true"
+  export RBE_use_unified_cas_ops="true"
+  if [ -z "${RBE_instance}" ]; then
+    echo "You must set RBE_instance" >&2
+    _missing_vars=y
+  fi
+  if [ -z "${RBE_metrics_project}" ]; then
+    echo "You must set RBE_metrics_project" >&2
+    _missing_vars=y
+  fi
+  if [ -z "${RBE_service}" ]; then
+    echo "You must set RBE_service" >&2
+    _missing_vars=y
+  fi
+  if [ -z "${RBE_credentials_helper}" ]; then
+    echo "You must set RBE_credentials_helper" >&2
+    _missing_vars=y
+  fi
+  if [ -z "${RBE_credentials_helper_args}" ]; then
+    echo "You must set RBE_credentials_helper_args" >&2
+    _missing_vars=y
+  fi
+  if [ -n "${_missing_vars}" ]; then
+    echo "See go/build-fast for instructions." >&2
+  fi
 }
 
 _export_metrics_uploader

@@ -28,13 +28,6 @@ $(call add_json_str, SystemManufacturer, $(PRODUCT_SYSTEM_MANUFACTURER))
 $(call add_json_str, SystemModel, $(PRODUCT_SYSTEM_MODEL))
 $(call add_json_str, SystemName, $(PRODUCT_SYSTEM_NAME))
 
-# Collapses ?= and = operators for system property variables. Also removes double quotes to prevent
-# malformed JSON. This change aligns with the existing behavior of sysprop.mk, which passes property
-# variables to the echo command, effectively discarding surrounding double quotes.
-define collapse-prop-pairs
-$(subst ",,$(call collapse-pairs,$(call collapse-pairs,$$($(1)),?=),=))
-endef
-
 $(call add_json_list, PRODUCT_SYSTEM_PROPERTIES,         $(call collapse-prop-pairs,PRODUCT_SYSTEM_PROPERTIES))
 $(call add_json_list, PRODUCT_SYSTEM_DEFAULT_PROPERTIES, $(call collapse-prop-pairs,PRODUCT_SYSTEM_DEFAULT_PROPERTIES))
 $(call add_json_list, PRODUCT_SYSTEM_EXT_PROPERTIES,     $(call collapse-prop-pairs,PRODUCT_SYSTEM_EXT_PROPERTIES))
@@ -55,6 +48,9 @@ $(call add_json_bool, Product16KDeveloperOption, $(filter true,$(PRODUCT_16K_DEV
 $(call add_json_str, RecoveryDefaultRotation, $(TARGET_RECOVERY_DEFAULT_ROTATION))
 $(call add_json_str, RecoveryOverscanPercent, $(TARGET_RECOVERY_OVERSCAN_PERCENT))
 $(call add_json_str, RecoveryPixelFormat, $(TARGET_RECOVERY_PIXEL_FORMAT))
+ifdef TARGET_RECOVERY_NO_INITIAL_MODSET_FLUSH
+$(call add_json_bool, RecoveryNoInitialModsetFlush, $(filter true,$(TARGET_RECOVERY_NO_INITIAL_MODSET_FLUSH)))
+endif
 
 ifdef AB_OTA_UPDATER
 $(call add_json_bool, AbOtaUpdater, $(filter true,$(AB_OTA_UPDATER)))
@@ -67,11 +63,7 @@ endif
 
 $(call add_json_bool, DontUseVabcOta, $(filter true,$(BOARD_DONT_USE_VABC_OTA)))
 
-$(call add_json_bool, FullTreble, $(filter true,$(PRODUCT_FULL_TREBLE)))
-
 $(call add_json_bool, NoBionicPageSizeMacro, $(filter true,$(PRODUCT_NO_BIONIC_PAGE_SIZE_MACRO)))
-
-$(call add_json_bool, PropertySplitEnabled, $(filter true,$(BOARD_PROPERTY_OVERRIDES_SPLIT_ENABLED)))
 
 $(call add_json_str, ScreenDensity, $(TARGET_SCREEN_DENSITY))
 

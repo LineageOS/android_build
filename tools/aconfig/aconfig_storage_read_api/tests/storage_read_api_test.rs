@@ -11,7 +11,7 @@ mod aconfig_storage_rust_test {
 
     fn create_test_storage_files(version: u32) -> String {
         let mut rng = rand::thread_rng();
-        let number: u32 = rng.gen();
+        let number: u32 = rng.r#gen();
         let storage_dir = String::from("/tmp/") + &number.to_string();
         if std::fs::metadata(&storage_dir).is_ok() {
             fs::remove_dir_all(&storage_dir).unwrap();
@@ -42,13 +42,10 @@ mod aconfig_storage_rust_test {
         let err = unsafe {
             get_mapped_file(&storage_dir, "vendor", StorageFileType::PackageMap).unwrap_err()
         };
-        assert_eq!(
-            format!("{err:?}"),
-            format!(
-                "StorageFileNotFound(storage file {}/maps/vendor.package.map does not exist)",
-                storage_dir
-            )
-        );
+        assert!(format!("{err:?}").starts_with(&format!(
+            "StorageFileNotFound(storage file {}/maps/vendor.package.map does not exist",
+            storage_dir
+        )));
     }
 
     #[test]
@@ -64,24 +61,36 @@ mod aconfig_storage_rust_test {
             get_package_read_context(&package_mapped_file, "com.android.aconfig.storage.test_1")
                 .unwrap()
                 .unwrap();
-        let expected_package_context =
-            PackageReadContext { package_id: 0, boolean_start_index: 0, fingerprint: 0 };
+        let expected_package_context = PackageReadContext {
+            package_id: 0,
+            boolean_start_index: 0,
+            int_start_index: 0,
+            fingerprint: 0,
+        };
         assert_eq!(package_context, expected_package_context);
 
         let package_context =
             get_package_read_context(&package_mapped_file, "com.android.aconfig.storage.test_2")
                 .unwrap()
                 .unwrap();
-        let expected_package_context =
-            PackageReadContext { package_id: 1, boolean_start_index: 3, fingerprint: 0 };
+        let expected_package_context = PackageReadContext {
+            package_id: 1,
+            boolean_start_index: 3,
+            int_start_index: 0,
+            fingerprint: 0,
+        };
         assert_eq!(package_context, expected_package_context);
 
         let package_context =
             get_package_read_context(&package_mapped_file, "com.android.aconfig.storage.test_4")
                 .unwrap()
                 .unwrap();
-        let expected_package_context =
-            PackageReadContext { package_id: 2, boolean_start_index: 6, fingerprint: 0 };
+        let expected_package_context = PackageReadContext {
+            package_id: 2,
+            boolean_start_index: 6,
+            int_start_index: 0,
+            fingerprint: 0,
+        };
         assert_eq!(package_context, expected_package_context);
     }
 
@@ -101,6 +110,7 @@ mod aconfig_storage_rust_test {
         let expected_package_context = PackageReadContext {
             package_id: 0,
             boolean_start_index: 0,
+            int_start_index: 0,
             fingerprint: 15248948510590158086u64,
         };
         assert_eq!(package_context, expected_package_context);
@@ -112,6 +122,7 @@ mod aconfig_storage_rust_test {
         let expected_package_context = PackageReadContext {
             package_id: 1,
             boolean_start_index: 3,
+            int_start_index: 0,
             fingerprint: 4431940502274857964u64,
         };
         assert_eq!(package_context, expected_package_context);
@@ -123,6 +134,7 @@ mod aconfig_storage_rust_test {
         let expected_package_context = PackageReadContext {
             package_id: 2,
             boolean_start_index: 6,
+            int_start_index: 0,
             fingerprint: 16233229917711622375u64,
         };
         assert_eq!(package_context, expected_package_context);
@@ -207,10 +219,9 @@ mod aconfig_storage_rust_test {
         let flag_value_file =
             unsafe { get_mapped_file(&storage_dir, "mockup", StorageFileType::FlagVal).unwrap() };
         let err = get_boolean_flag_value(&flag_value_file, 8u32).unwrap_err();
-        assert_eq!(
-            format!("{err:?}"),
-            "InvalidStorageFileOffset(Flag value offset goes beyond the end of the file.)"
-        );
+        assert!(format!("{err:?}").starts_with(
+            "InvalidStorageFileOffset(Flag value offset goes beyond the end of the file."
+        ));
     }
 
     #[test]
@@ -238,10 +249,9 @@ mod aconfig_storage_rust_test {
         let flag_info_file =
             unsafe { get_mapped_file(&storage_dir, "mockup", StorageFileType::FlagInfo).unwrap() };
         let err = get_flag_attribute(&flag_info_file, FlagValueType::Boolean, 8u32).unwrap_err();
-        assert_eq!(
-            format!("{err:?}"),
-            "InvalidStorageFileOffset(Flag info offset goes beyond the end of the file.)"
-        );
+        assert!(format!("{err:?}").starts_with(
+            "InvalidStorageFileOffset(Flag info offset goes beyond the end of the file."
+        ));
     }
 
     #[test]
@@ -259,4 +269,7 @@ mod aconfig_storage_rust_test {
         assert_eq!(get_storage_file_version("./data/v2/flag_v2.val").unwrap(), 2);
         assert_eq!(get_storage_file_version("./data/v2/flag_v2.info").unwrap(), 2);
     }
+
+    // TODO(b/439864800): Add the corresponding tests for integer flags after
+    // finishing the storage file generation.
 }

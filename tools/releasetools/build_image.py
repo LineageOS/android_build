@@ -263,7 +263,7 @@ def CalculateSizeAndReserved(prop_dict, size):
   return int(size * 1.1) + reserved_size
 
 
-def BuildImageMkfs(in_dir, prop_dict, out_file, target_out, fs_config):
+def BuildImageMkfs(in_dir, prop_dict, out_file, target_out, fs_config, otatools_dir=None):
   """Builds a pure image for the files under in_dir and writes it to out_file.
 
   Args:
@@ -350,7 +350,7 @@ def BuildImageMkfs(in_dir, prop_dict, out_file, target_out, fs_config):
       compress_hints = prop_dict["erofs_default_compress_hints"]
     if "erofs_compress_hints" in prop_dict:
       compress_hints = prop_dict["erofs_compress_hints"]
-    if compress_hints:
+    if compressor and compressor != "none" and compress_hints:
       build_command.extend(["--compress-hints", compress_hints])
 
     build_command.extend(["-b", prop_dict.get("erofs_blocksize", "4096")])
@@ -370,38 +370,20 @@ def BuildImageMkfs(in_dir, prop_dict, out_file, target_out, fs_config):
       build_command.extend(["--block-list-file", prop_dict["block_list"]])
     if "erofs_pcluster_size" in prop_dict:
       build_command.extend(["-C", prop_dict["erofs_pcluster_size"]])
+    erofs_extended_options = []
+    if "erofs_use_legacy_compression" in prop_dict:
+      erofs_extended_options.append("legacy-compress")
     if "erofs_share_dup_blocks" in prop_dict:
       build_command.extend(["--chunksize", "4096"])
-    if "erofs_use_legacy_compression" in prop_dict:
-      build_command.extend(["-E", "legacy-compress"])
-
+    if "erofs_enable_dedupe" in prop_dict:
+      erofs_extended_options.append("dedupe")
+    if erofs_extended_options:
+      build_command.extend(["-E", ",".join(erofs_extended_options)])
     build_command.extend([out_file, in_dir])
     if "erofs_sparse_flag" in prop_dict and not disable_sparse:
       manual_sparse = True
 
     run_fsck = RunErofsFsck
-  elif fs_type.startswith("squash"):
-    build_command = ["mksquashfsimage"]
-    build_command.extend([in_dir, out_file])
-    if "squashfs_sparse_flag" in prop_dict and not disable_sparse:
-      build_command.extend([prop_dict["squashfs_sparse_flag"]])
-    build_command.extend(["-m", prop_dict["mount_point"]])
-    if target_out:
-      build_command.extend(["-d", target_out])
-    if fs_config:
-      build_command.extend(["-C", fs_config])
-    if "selinux_fc" in prop_dict:
-      build_command.extend(["-c", prop_dict["selinux_fc"]])
-    if "block_list" in prop_dict:
-      build_command.extend(["-B", prop_dict["block_list"]])
-    if "squashfs_block_size" in prop_dict:
-      build_command.extend(["-b", prop_dict["squashfs_block_size"]])
-    if "squashfs_compressor" in prop_dict:
-      build_command.extend(["-z", prop_dict["squashfs_compressor"]])
-    if "squashfs_compressor_opt" in prop_dict:
-      build_command.extend(["-zo", prop_dict["squashfs_compressor_opt"]])
-    if prop_dict.get("squashfs_disable_4k_align") == "true":
-      build_command.extend(["-a"])
   elif fs_type.startswith("f2fs"):
     build_command = ["mkf2fsuserimg"]
     build_command.extend([out_file, prop_dict["image_size"]])
@@ -439,12 +421,21 @@ def BuildImageMkfs(in_dir, prop_dict, out_file, target_out, fs_config):
         build_command.extend(sldc_flags)
     f2fs_blocksize = prop_dict.get("f2fs_blocksize", "4096")
     build_command.extend(["-b", f2fs_blocksize])
+    if prop_dict.get("f2fs_packed_ssa") == "1":
+      build_command.append("--packed_ssa")
   else:
     raise BuildImageError(
         "Error: unknown filesystem type: {}".format(fs_type))
 
+  env = None
+  if otatools_dir:
+    exe = os.path.join(otatools_dir, "bin", build_command[0])
+    if os.path.exists(exe):
+      env = os.environ.copy()
+      env["PATH"] = f"{os.path.join(otatools_dir, 'bin')}:{env['PATH']}"
+      build_command[0] = exe
   try:
-    mkfs_output = common.RunAndCheckOutput(build_command)
+    mkfs_output = common.RunAndCheckOutput(build_command, env=env)
   except:
     try:
       du = GetDiskUsage(in_dir)
@@ -516,7 +507,7 @@ def SetUUIDIfNotExist(image_props):
   image_props["hash_seed"] = str(uuid.uuid5(uuid.NAMESPACE_URL, hash_seed))
 
 
-def BuildImage(in_dir, prop_dict, out_file, target_out=None):
+def BuildImage(in_dir, prop_dict, out_file, target_out=None, otatools_dir=None):
   """Builds an image for the files under in_dir and writes it to out_file.
 
   Args:
@@ -539,7 +530,7 @@ def BuildImage(in_dir, prop_dict, out_file, target_out=None):
   fs_type = prop_dict.get("fs_type", "")
 
   fs_spans_partition = True
-  if fs_type.startswith("squash") or fs_type.startswith("erofs"):
+  if fs_type.startswith("erofs"):
     fs_spans_partition = False
   elif fs_type.startswith("f2fs") and prop_dict.get("f2fs_compress") == "true":
     fs_spans_partition = False
@@ -556,13 +547,8 @@ def BuildImage(in_dir, prop_dict, out_file, target_out=None):
     # For compressed file system, it's better to use the compressed size to avoid wasting space.
     if fs_type.startswith("erofs"):
       mkfs_output = BuildImageMkfs(
-          in_dir, prop_dict, out_file, target_out, fs_config)
-      if "erofs_sparse_flag" in prop_dict and not disable_sparse:
-        image_path = UnsparseImage(out_file, replace=False)
-        size = GetDiskUsage(image_path)
-        os.remove(image_path)
-      else:
-        size = GetDiskUsage(out_file)
+          in_dir, prop_dict, out_file, target_out, fs_config, otatools_dir)
+      size = common.sparse_img.GetImagePartitionSize(out_file)
     else:
       size = GetDiskUsage(in_dir)
     logger.info(
@@ -578,7 +564,7 @@ def BuildImage(in_dir, prop_dict, out_file, target_out=None):
       logger.info(
           "First Pass based on estimates of %d MB and %s inodes.",
           size // BYTES_IN_MB, prop_dict["extfs_inode_count"])
-      BuildImageMkfs(in_dir, prop_dict, out_file, target_out, fs_config)
+      BuildImageMkfs(in_dir, prop_dict, out_file, target_out, fs_config, otatools_dir)
       sparse_image = False
       if "extfs_sparse_flag" in prop_dict and not disable_sparse:
         sparse_image = True
@@ -622,7 +608,7 @@ def BuildImage(in_dir, prop_dict, out_file, target_out=None):
     elif fs_type.startswith("f2fs") and prop_dict.get("f2fs_compress") == "true":
       prop_dict["partition_size"] = str(size)
       prop_dict["image_size"] = str(size)
-      BuildImageMkfs(in_dir, prop_dict, out_file, target_out, fs_config)
+      BuildImageMkfs(in_dir, prop_dict, out_file, target_out, fs_config, otatools_dir)
       sparse_image = False
       if "f2fs_sparse_flag" in prop_dict and not disable_sparse:
         sparse_image = True
@@ -647,7 +633,7 @@ def BuildImage(in_dir, prop_dict, out_file, target_out=None):
 
   if not mkfs_output:
     mkfs_output = BuildImageMkfs(
-        in_dir, prop_dict, out_file, target_out, fs_config)
+        in_dir, prop_dict, out_file, target_out, fs_config, otatools_dir)
 
   # Update the image (eg filesystem size). This can be different eg if mkfs
   # rounds the requested size down due to alignment.
@@ -723,14 +709,15 @@ def ImagePropFromGlobalDict(glob_dict, mount_point):
       "erofs_default_compress_hints",
       "erofs_pcluster_size",
       "erofs_blocksize",
+      "erofs_enable_dedupe",
       "erofs_share_dup_blocks",
       "erofs_sparse_flag",
       "erofs_use_legacy_compression",
-      "squashfs_sparse_flag",
       "system_f2fs_compress",
       "system_f2fs_sldc_flags",
       "f2fs_sparse_flag",
       "f2fs_blocksize",
+      "f2fs_packed_ssa",
       "skip_fsck",
       "ext_mkuserimg",
       "avb_enable",
@@ -778,15 +765,12 @@ def ImagePropFromGlobalDict(glob_dict, mount_point):
       (True, "{}_erofs_pcluster_size", "erofs_pcluster_size"),
       (True, "{}_erofs_blocksize", "erofs_blocksize"),
       (True, "{}_erofs_share_dup_blocks", "erofs_share_dup_blocks"),
+      (True, "{}_erofs_enable_dedupe", "erofs_enable_dedupe"),
       (True, "{}_extfs_inode_count", "extfs_inode_count"),
       (True, "{}_f2fs_compress", "f2fs_compress"),
       (True, "{}_f2fs_sldc_flags", "f2fs_sldc_flags"),
       (True, "{}_f2fs_blocksize", "f2fs_block_size"),
       (True, "{}_reserved_size", "partition_reserved_size"),
-      (True, "{}_squashfs_block_size", "squashfs_block_size"),
-      (True, "{}_squashfs_compressor", "squashfs_compressor"),
-      (True, "{}_squashfs_compressor_opt", "squashfs_compressor_opt"),
-      (True, "{}_squashfs_disable_4k_align", "squashfs_disable_4k_align"),
       (True, "{}_verity_block_device", "verity_block_device"),
   )
 

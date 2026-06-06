@@ -21,7 +21,8 @@ use std::path::PathBuf;
 use tinytemplate::TinyTemplate;
 
 use aconfig_protos::{
-    ParsedFlagExt, ProtoFlagPermission, ProtoFlagState, ProtoFlagStorageBackend, ProtoParsedFlag,
+    ParsedFlagExt, ProtoFlagPermission, ProtoFlagState, ProtoFlagStorageBackend, ProtoFlagType,
+    ProtoParsedFlag,
 };
 
 use crate::codegen::{self, get_flag_offset_in_storage_file, CodegenMode};
@@ -37,11 +38,22 @@ pub fn generate_cpp_code<I>(
 where
     I: Iterator<Item = ProtoParsedFlag>,
 {
-    let mut readwrite_count = 0;
+    let mut readwrite_bool_count = 0;
+    let mut readwrite_int_count = 0;
     let class_elements = parsed_flags_iter
-        .map(|pf| create_class_element(package, &pf, flag_ids.clone(), &mut readwrite_count))
+        .map(|pf| {
+            create_class_element(
+                package,
+                &pf,
+                flag_ids.clone(),
+                &mut readwrite_bool_count,
+                &mut readwrite_int_count,
+            )
+        })
         .collect::<Result<Vec<ClassElement>>>()?;
-    let readwrite = readwrite_count > 0;
+    let readwrite = readwrite_bool_count > 0 || readwrite_int_count > 0;
+    let has_readwrite_bool = readwrite_bool_count > 0;
+    let has_readwrite_int = readwrite_int_count > 0;
     let has_fixed_read_only = class_elements.iter().any(|item| item.is_fixed_read_only);
     let header = package.replace('.', "_");
     let package_macro = header.to_uppercase();
@@ -57,7 +69,10 @@ where
         package,
         has_fixed_read_only,
         readwrite,
-        readwrite_count,
+        readwrite_bool_count,
+        readwrite_int_count,
+        has_readwrite_bool,
+        has_readwrite_int,
         is_test_mode: codegen_mode == CodegenMode::Test,
         class_elements,
         container,
@@ -103,13 +118,55 @@ pub struct Context<'a> {
     pub package: &'a str,
     pub has_fixed_read_only: bool,
     pub readwrite: bool,
-    pub readwrite_count: i32,
+    pub readwrite_bool_count: i32,
+    pub readwrite_int_count: i32,
+    pub has_readwrite_bool: bool,
+    pub has_readwrite_int: bool,
     pub is_test_mode: bool,
     pub class_elements: Vec<ClassElement>,
     pub container: String,
     pub use_package_fingerprint: bool,
     pub package_fingerprint: u64,
 }
+
+// Encapsulates type-specific information required for cpp code generation.
+// This allows the template to uniformly handle different flag types (e.g., boolean vs. integer)
+// by providing the specific C++ types, API functions, and struct field names needed for each type.
+// Note that the string values in this struct are not arbitrary. They are injected into the C++
+// templates and must correspond to identifiers (variable names, function names, etc.) that are
+// expected by the template logic.
+// When modifying an identifier in a C++ template that is sourced from this struct, corresponding
+// string literal also needs to be updated.
+#[derive(Serialize)]
+pub struct CppFlagTypeInfo {
+    pub cpp_type: &'static str,
+    pub get_value_fn: &'static str,
+    pub cache_type: &'static str,
+    pub cache_default_value: &'static str,
+    pub cache_name: &'static str,
+    pub start_index_field: &'static str,
+    pub override_map: &'static str,
+}
+
+static BOOL_TYPE_INFO: CppFlagTypeInfo = CppFlagTypeInfo {
+    cpp_type: "bool",
+    get_value_fn: "get_boolean_flag_value",
+    cache_type: "std::atomic_int8_t",
+    cache_default_value: "-1",
+    cache_name: "boolean_cache_",
+    start_index_field: "boolean_start_index_",
+    override_map: "bool_overrides_",
+};
+
+static INT_TYPE_INFO: CppFlagTypeInfo = CppFlagTypeInfo {
+    cpp_type: "int64_t",
+    get_value_fn: "get_int64_flag_value",
+    cache_type: "std::atomic_int64_t",
+    cache_default_value: "INT64_MIN",
+    cache_name: "int64_cache_",
+    start_index_field: "int_start_index_",
+    override_map: "i64_overrides_",
+};
 
 #[derive(Serialize)]
 pub struct ClassElement {
@@ -123,34 +180,56 @@ pub struct ClassElement {
     pub device_config_namespace: String,
     pub device_config_flag: String,
     pub container: String,
+    pub type_info: &'static CppFlagTypeInfo,
 }
 
 fn create_class_element(
     package: &str,
     pf: &ProtoParsedFlag,
     flag_ids: HashMap<String, u16>,
-    rw_count: &mut i32,
+    rw_bool_count: &mut i32,
+    rw_int_count: &mut i32,
 ) -> Result<ClassElement> {
     ensure!(
         pf.metadata.storage() != ProtoFlagStorageBackend::DEVICE_CONFIG,
         "device config storage backend cannot be used in native codegen for flag {}",
         pf.fully_qualified_name()
     );
+
+    let (type_info, default_value, readwrite_idx) = match pf.type_() {
+        ProtoFlagType::FLAG_TYPE_BOOLEAN | ProtoFlagType::FLAG_TYPE_UNSPECIFIED => {
+            let default_value = if pf.state() == ProtoFlagState::ENABLED {
+                "true".to_string()
+            } else {
+                "false".to_string()
+            };
+            let readwrite_idx = if pf.permission() == ProtoFlagPermission::READ_WRITE {
+                let index = *rw_bool_count;
+                *rw_bool_count += 1;
+                index
+            } else {
+                -1
+            };
+            (&BOOL_TYPE_INFO, default_value, readwrite_idx)
+        }
+        ProtoFlagType::FLAG_TYPE_INTEGER => {
+            let default_value = pf.value_int().to_string();
+            let readwrite_idx = if pf.permission() == ProtoFlagPermission::READ_WRITE {
+                let index = *rw_int_count;
+                *rw_int_count += 1;
+                index
+            } else {
+                -1
+            };
+            (&INT_TYPE_INFO, default_value, readwrite_idx)
+        }
+    };
+
     Ok(ClassElement {
-        readwrite_idx: if pf.permission() == ProtoFlagPermission::READ_WRITE {
-            let index = *rw_count;
-            *rw_count += 1;
-            index
-        } else {
-            -1
-        },
+        readwrite_idx,
         readwrite: pf.permission() == ProtoFlagPermission::READ_WRITE,
         is_fixed_read_only: pf.is_fixed_read_only(),
-        default_value: if pf.state() == ProtoFlagState::ENABLED {
-            "true".to_string()
-        } else {
-            "false".to_string()
-        },
+        default_value,
         flag_name: pf.name().to_string(),
         flag_macro: pf.name().to_uppercase(),
         flag_offset: get_flag_offset_in_storage_file(&flag_ids, pf)?,
@@ -158,6 +237,7 @@ fn create_class_element(
         device_config_flag: codegen::create_device_config_ident(package, pf.name())
             .expect("values checked at flag parse time"),
         container: pf.container().to_string(),
+        type_info,
     })
 }
 
@@ -546,6 +626,7 @@ bool com_android_aconfig_test_enabled_rw();
 #include <android/log.h>
 #define LOG_TAG "aconfig_cpp_codegen"
 #define ALOGE(...) __android_log_print(ANDROID_LOG_ERROR, LOG_TAG, __VA_ARGS__)
+#define ALOGI(...) __android_log_print(ANDROID_LOG_INFO, LOG_TAG, __VA_ARGS__)
 #include <atomic>
 #include <vector>
 
@@ -555,12 +636,12 @@ namespace com::android::aconfig::test {
         public:
 
             flag_provider()
-                : cache_(4)
+                : flag_value_file_(nullptr)
+                , boolean_cache_(4)
                 , boolean_start_index_()
-                , flag_value_file_(nullptr)
                 , package_exists_in_storage_(true) {
-                for (size_t i = 0 ; i < 4; i++) {
-                    cache_[i] = -1;
+                for (size_t i = 0; i < 4; i++) {
+                    boolean_cache_[i] = -1;
                 }
 
 // Storage files are only available on Android, not on host.
@@ -615,7 +696,7 @@ namespace com::android::aconfig::test {
             }
 
             virtual bool disabled_rw() override {
-                if (cache_[0].load(std::memory_order_relaxed) == -1) {
+                if (boolean_cache_[0].load(std::memory_order_relaxed) == -1) {
                     if (!package_exists_in_storage_) {
                         return false;
                     }
@@ -629,13 +710,13 @@ namespace com::android::aconfig::test {
                         return false;
                     }
 
-                    cache_[0].store(*value, std::memory_order_relaxed);
+                    boolean_cache_[0].store(*value, std::memory_order_relaxed);
                 }
-                return cache_[0].load(std::memory_order_relaxed);
+                return boolean_cache_[0].load(std::memory_order_relaxed);
             }
 
             virtual bool disabled_rw_exported() override {
-                if (cache_[1].load(std::memory_order_relaxed) == -1) {
+                if (boolean_cache_[1].load(std::memory_order_relaxed) == -1) {
                     if (!package_exists_in_storage_) {
                         return false;
                     }
@@ -649,13 +730,13 @@ namespace com::android::aconfig::test {
                         return false;
                     }
 
-                    cache_[1].store(*value, std::memory_order_relaxed);
+                    boolean_cache_[1].store(*value, std::memory_order_relaxed);
                 }
-                return cache_[1].load(std::memory_order_relaxed);
+                return boolean_cache_[1].load(std::memory_order_relaxed);
             }
 
             virtual bool disabled_rw_in_other_namespace() override {
-                if (cache_[2].load(std::memory_order_relaxed) == -1) {
+                if (boolean_cache_[2].load(std::memory_order_relaxed) == -1) {
                     if (!package_exists_in_storage_) {
                         return false;
                     }
@@ -669,9 +750,9 @@ namespace com::android::aconfig::test {
                         return false;
                     }
 
-                    cache_[2].store(*value, std::memory_order_relaxed);
+                    boolean_cache_[2].store(*value, std::memory_order_relaxed);
                 }
-                return cache_[2].load(std::memory_order_relaxed);
+                return boolean_cache_[2].load(std::memory_order_relaxed);
             }
 
             virtual bool enabled_fixed_ro() override {
@@ -691,7 +772,7 @@ namespace com::android::aconfig::test {
             }
 
             virtual bool enabled_rw() override {
-                if (cache_[3].load(std::memory_order_relaxed) == -1) {
+                if (boolean_cache_[3].load(std::memory_order_relaxed) == -1) {
                     if (!package_exists_in_storage_) {
                         return true;
                     }
@@ -705,17 +786,17 @@ namespace com::android::aconfig::test {
                         return true;
                     }
 
-                    cache_[3].store(*value, std::memory_order_relaxed);
+                    boolean_cache_[3].store(*value, std::memory_order_relaxed);
                 }
-                return cache_[3].load(std::memory_order_relaxed);
+                return boolean_cache_[3].load(std::memory_order_relaxed);
             }
 
     private:
-        std::vector<std::atomic_int8_t> cache_;
+        std::unique_ptr<aconfig_storage::MappedStorageFile> flag_value_file_;
+
+        std::vector<std::atomic_int8_t> boolean_cache_;
 
         uint32_t boolean_start_index_;
-
-        std::unique_ptr<aconfig_storage::MappedStorageFile> flag_value_file_;
 
         bool package_exists_in_storage_;
 
@@ -775,6 +856,7 @@ bool com_android_aconfig_test_enabled_rw() {
 #include <android/log.h>
 #define LOG_TAG "aconfig_cpp_codegen"
 #define ALOGE(...) __android_log_print(ANDROID_LOG_ERROR, LOG_TAG, __VA_ARGS__)
+#define ALOGI(...) __android_log_print(ANDROID_LOG_INFO, LOG_TAG, __VA_ARGS__)
 #include <atomic>
 #include <vector>
 
@@ -784,13 +866,13 @@ namespace com::android::aconfig::test {
         public:
 
             flag_provider()
-                : cache_(4)
+                : flag_value_file_(nullptr)
+                , boolean_cache_(4)
                 , boolean_start_index_()
-                , flag_value_file_(nullptr)
                 , package_exists_in_storage_(true)
                 , fingerprint_matches_(true) {
-                for (size_t i = 0 ; i < 4; i++) {
-                    cache_[i] = -1;
+                for (size_t i = 0; i < 4; i++) {
+                    boolean_cache_[i] = -1;
                 }
 
 // Storage files are only available on Android, not on host.
@@ -851,13 +933,14 @@ namespace com::android::aconfig::test {
             }
 
             virtual bool disabled_rw() override {
-                if (cache_[0].load(std::memory_order_relaxed) == -1) {
+                if (boolean_cache_[0].load(std::memory_order_relaxed) == -1) {
                     if (!package_exists_in_storage_) {
                         return false;
                     }
 
                     if (!fingerprint_matches_) {
-                        ALOGE("error: package fingerprint mismtach, returning flag default value.");
+                        // TODO (b/480204891)
+                        // ALOGI("error: package fingerprint mismatch for package com.android.aconfig.test, returning flag default value.");
                         return false;
                     }
 
@@ -870,20 +953,21 @@ namespace com::android::aconfig::test {
                         return false;
                     }
 
-                    cache_[0].store(*value, std::memory_order_relaxed);
+                    boolean_cache_[0].store(*value, std::memory_order_relaxed);
                 }
-                return cache_[0].load(std::memory_order_relaxed);
+                return boolean_cache_[0].load(std::memory_order_relaxed);
             }
 
             virtual bool disabled_rw_exported() override {
-                if (cache_[1].load(std::memory_order_relaxed) == -1) {
+                if (boolean_cache_[1].load(std::memory_order_relaxed) == -1) {
                     if (!package_exists_in_storage_) {
                         return false;
                     }
 
 
                     if (!fingerprint_matches_) {
-                      ALOGE("error: package fingerprint mismtach, returning flag default value.");
+                      // TODO (b/480204891)
+                      // ALOGI("error: package fingerprint mismatch for package com.android.aconfig.test, returning flag default value.");
                       return false;
                     }
 
@@ -896,20 +980,21 @@ namespace com::android::aconfig::test {
                         return false;
                     }
 
-                    cache_[1].store(*value, std::memory_order_relaxed);
+                    boolean_cache_[1].store(*value, std::memory_order_relaxed);
                 }
-                return cache_[1].load(std::memory_order_relaxed);
+                return boolean_cache_[1].load(std::memory_order_relaxed);
             }
 
             virtual bool disabled_rw_in_other_namespace() override {
-                if (cache_[2].load(std::memory_order_relaxed) == -1) {
+                if (boolean_cache_[2].load(std::memory_order_relaxed) == -1) {
                     if (!package_exists_in_storage_) {
                         return false;
                     }
 
 
                     if (!fingerprint_matches_) {
-                      ALOGE("error: package fingerprint mismtach, returning flag default value.");
+                      // TODO (b/480204891)
+                      // ALOGI("error: package fingerprint mismatch for package com.android.aconfig.test, returning flag default value.");
                       return false;
                     }
 
@@ -922,9 +1007,9 @@ namespace com::android::aconfig::test {
                         return false;
                     }
 
-                    cache_[2].store(*value, std::memory_order_relaxed);
+                    boolean_cache_[2].store(*value, std::memory_order_relaxed);
                 }
-                return cache_[2].load(std::memory_order_relaxed);
+                return boolean_cache_[2].load(std::memory_order_relaxed);
             }
 
             virtual bool enabled_fixed_ro() override {
@@ -944,14 +1029,15 @@ namespace com::android::aconfig::test {
             }
 
             virtual bool enabled_rw() override {
-                if (cache_[3].load(std::memory_order_relaxed) == -1) {
+                if (boolean_cache_[3].load(std::memory_order_relaxed) == -1) {
                     if (!package_exists_in_storage_) {
                         return true;
                     }
 
 
                     if (!fingerprint_matches_) {
-                      ALOGE("error: package fingerprint mismtach, returning flag default value.");
+                      // TODO (b/480204891)
+                      // ALOGI("error: package fingerprint mismatch for package com.android.aconfig.test, returning flag default value.");
                       return true;
                     }
 
@@ -964,17 +1050,17 @@ namespace com::android::aconfig::test {
                         return true;
                     }
 
-                    cache_[3].store(*value, std::memory_order_relaxed);
+                    boolean_cache_[3].store(*value, std::memory_order_relaxed);
                 }
-                return cache_[3].load(std::memory_order_relaxed);
+                return boolean_cache_[3].load(std::memory_order_relaxed);
             }
 
     private:
-        std::vector<std::atomic_int8_t> cache_;
+        std::unique_ptr<aconfig_storage::MappedStorageFile> flag_value_file_;
+
+        std::vector<std::atomic_int8_t> boolean_cache_;
 
         uint32_t boolean_start_index_;
-
-        std::unique_ptr<aconfig_storage::MappedStorageFile> flag_value_file_;
 
         bool package_exists_in_storage_;
 
@@ -1035,6 +1121,7 @@ bool com_android_aconfig_test_enabled_rw() {
 #include <android/log.h>
 #define LOG_TAG "aconfig_cpp_codegen"
 #define ALOGE(...) __android_log_print(ANDROID_LOG_ERROR, LOG_TAG, __VA_ARGS__)
+#define ALOGI(...) __android_log_print(ANDROID_LOG_INFO, LOG_TAG, __VA_ARGS__)
 
 #include <unordered_map>
 #include <string>
@@ -1043,7 +1130,8 @@ namespace com::android::aconfig::test {
 
     class flag_provider : public flag_provider_interface {
         private:
-            std::unordered_map<std::string, bool> overrides_;
+            std::unordered_map<std::string, bool> bool_overrides_;
+            std::unordered_map<std::string, int64_t> i64_overrides_;
 
             uint32_t boolean_start_index_;
 
@@ -1053,7 +1141,8 @@ namespace com::android::aconfig::test {
 
         public:
             flag_provider()
-                : overrides_()
+                : bool_overrides_()
+                , i64_overrides_()
                 , boolean_start_index_()
                 , flag_value_file_(nullptr)
                 , package_exists_in_storage_(true) {
@@ -1107,8 +1196,8 @@ namespace com::android::aconfig::test {
             }
 
             virtual bool disabled_ro() override {
-                auto it = overrides_.find("disabled_ro");
-                  if (it != overrides_.end()) {
+                auto it = bool_overrides_.find("disabled_ro");
+                  if (it != bool_overrides_.end()) {
                       return it->second;
                 } else {
                   return false;
@@ -1116,12 +1205,12 @@ namespace com::android::aconfig::test {
             }
 
             virtual void disabled_ro(bool val) override {
-                overrides_["disabled_ro"] = val;
+                bool_overrides_["disabled_ro"] = val;
             }
 
             virtual bool disabled_rw() override {
-                auto it = overrides_.find("disabled_rw");
-                  if (it != overrides_.end()) {
+                auto it = bool_overrides_.find("disabled_rw");
+                  if (it != bool_overrides_.end()) {
                       return it->second;
                 } else {
                     if (!package_exists_in_storage_) {
@@ -1142,12 +1231,12 @@ namespace com::android::aconfig::test {
             }
 
             virtual void disabled_rw(bool val) override {
-                overrides_["disabled_rw"] = val;
+                bool_overrides_["disabled_rw"] = val;
             }
 
             virtual bool disabled_rw_exported() override {
-                auto it = overrides_.find("disabled_rw_exported");
-                  if (it != overrides_.end()) {
+                auto it = bool_overrides_.find("disabled_rw_exported");
+                  if (it != bool_overrides_.end()) {
                       return it->second;
                 } else {
                     if (!package_exists_in_storage_) {
@@ -1168,12 +1257,12 @@ namespace com::android::aconfig::test {
             }
 
             virtual void disabled_rw_exported(bool val) override {
-                overrides_["disabled_rw_exported"] = val;
+                bool_overrides_["disabled_rw_exported"] = val;
             }
 
             virtual bool disabled_rw_in_other_namespace() override {
-                auto it = overrides_.find("disabled_rw_in_other_namespace");
-                  if (it != overrides_.end()) {
+                auto it = bool_overrides_.find("disabled_rw_in_other_namespace");
+                  if (it != bool_overrides_.end()) {
                       return it->second;
                 } else {
                     if (!package_exists_in_storage_) {
@@ -1194,12 +1283,12 @@ namespace com::android::aconfig::test {
             }
 
             virtual void disabled_rw_in_other_namespace(bool val) override {
-                overrides_["disabled_rw_in_other_namespace"] = val;
+                bool_overrides_["disabled_rw_in_other_namespace"] = val;
             }
 
             virtual bool enabled_fixed_ro() override {
-                auto it = overrides_.find("enabled_fixed_ro");
-                  if (it != overrides_.end()) {
+                auto it = bool_overrides_.find("enabled_fixed_ro");
+                  if (it != bool_overrides_.end()) {
                       return it->second;
                 } else {
                   return true;
@@ -1207,12 +1296,12 @@ namespace com::android::aconfig::test {
             }
 
             virtual void enabled_fixed_ro(bool val) override {
-                overrides_["enabled_fixed_ro"] = val;
+                bool_overrides_["enabled_fixed_ro"] = val;
             }
 
             virtual bool enabled_fixed_ro_exported() override {
-                auto it = overrides_.find("enabled_fixed_ro_exported");
-                  if (it != overrides_.end()) {
+                auto it = bool_overrides_.find("enabled_fixed_ro_exported");
+                  if (it != bool_overrides_.end()) {
                       return it->second;
                 } else {
                   return true;
@@ -1220,12 +1309,12 @@ namespace com::android::aconfig::test {
             }
 
             virtual void enabled_fixed_ro_exported(bool val) override {
-                overrides_["enabled_fixed_ro_exported"] = val;
+                bool_overrides_["enabled_fixed_ro_exported"] = val;
             }
 
             virtual bool enabled_ro() override {
-                auto it = overrides_.find("enabled_ro");
-                  if (it != overrides_.end()) {
+                auto it = bool_overrides_.find("enabled_ro");
+                  if (it != bool_overrides_.end()) {
                       return it->second;
                 } else {
                   return true;
@@ -1233,12 +1322,12 @@ namespace com::android::aconfig::test {
             }
 
             virtual void enabled_ro(bool val) override {
-                overrides_["enabled_ro"] = val;
+                bool_overrides_["enabled_ro"] = val;
             }
 
             virtual bool enabled_ro_exported() override {
-                auto it = overrides_.find("enabled_ro_exported");
-                  if (it != overrides_.end()) {
+                auto it = bool_overrides_.find("enabled_ro_exported");
+                  if (it != bool_overrides_.end()) {
                       return it->second;
                 } else {
                   return true;
@@ -1246,12 +1335,12 @@ namespace com::android::aconfig::test {
             }
 
             virtual void enabled_ro_exported(bool val) override {
-                overrides_["enabled_ro_exported"] = val;
+                bool_overrides_["enabled_ro_exported"] = val;
             }
 
             virtual bool enabled_rw() override {
-                auto it = overrides_.find("enabled_rw");
-                  if (it != overrides_.end()) {
+                auto it = bool_overrides_.find("enabled_rw");
+                  if (it != bool_overrides_.end()) {
                       return it->second;
                 } else {
                     if (!package_exists_in_storage_) {
@@ -1272,11 +1361,12 @@ namespace com::android::aconfig::test {
             }
 
             virtual void enabled_rw(bool val) override {
-                overrides_["enabled_rw"] = val;
+                bool_overrides_["enabled_rw"] = val;
             }
 
             virtual void reset_flags() override {
-                overrides_.clear();
+                bool_overrides_.clear();
+                i64_overrides_.clear();
             }
     };
 

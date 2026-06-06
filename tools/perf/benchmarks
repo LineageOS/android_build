@@ -184,6 +184,21 @@ class FileSnapshot:
             f.write(self.contents)
 
 
+def MultiChange(label, changes):
+    """Returns a single change object that runs all the given changes."""
+    def changeImpl():
+        for c in changes:
+            c.change()
+    def undoImpl():
+        for c in reversed(changes):
+            c.undo()
+    return Change(
+        label = label,
+        change = changeImpl,
+        undo = undoImpl,
+    )
+
+
 def Snapshot(filename):
     """Return a FileSnapshot with the file's current contents."""
     with open(filename) as f:
@@ -191,15 +206,18 @@ def Snapshot(filename):
     return FileSnapshot(filename, contents)
 
 
-def Clean():
-    """Remove the out directory."""
+def Clean(keep_regex="^$"):
+    """Remove the out directory, keeping |files|."""
     def remove_out():
+        keep_re = re.compile(keep_regex)
         out_dir = utils.get_out_dir()
         #only remove actual contents, in case out is a symlink (as is the case for cog)
         if os.path.exists(out_dir):
           for filename in os.listdir(out_dir):
               p = os.path.join(out_dir, filename)
-              if os.path.isfile(p) or os.path.islink(p):
+              if keep_re.search(filename):
+                  continue
+              elif os.path.isfile(p) or os.path.islink(p):
                   os.remove(p)
               elif os.path.isdir(p):
                   shutil.rmtree(p)
@@ -264,18 +282,21 @@ def Modify(filename, contents, before=None):
         )
 
 def ChangePublicApi():
-    change = AddJavaField("frameworks/base/core/java/android/provider/Settings.java",
-                 "@android.annotation.SuppressLint(\"UnflaggedApi\") public")
-    orig_current_text = Snapshot("frameworks/base/core/api/current.txt")
+    value = random.randint(0, 1000000)
+    change1 = Modify(
+        "frameworks/base/core/java/android/provider/Settings.java",
+        lambda: f"@android.annotation.SuppressLint(\"UnflaggedApi\") public static final int BENCHMARK = {value};\n",
+        before="}",
+    )
+    change2 = Modify(
+        "frameworks/base/core/api/current.txt",
+        lambda: f"    field public static final int BENCHMARK = {value}; // 0x{value:x}\n",
+        before="    field public static final String EXTRA_ACCOUNT_TYPES =",
+    )
 
-    def undo():
-        change.undo()
-        orig_current_text.write()
-
-    return Change(
-        label=change.label,
-        change=change.change,
-        undo=lambda: undo()
+    return MultiChange(
+        label="Modify public api",
+        changes=[change1, change2],
     )
 
 def AddJavaField(filename, prefix):
@@ -400,9 +421,7 @@ class Runner():
                 return
         try:
 
-            extra_env = {
-                    "SOONG_HONOR_USE_PARTIAL_COMPILE": "true",
-            }
+            extra_env = {}
             # Measured build
             ns = self._run_build(lunch, benchmark_log_dir.joinpath("measured"), benchmark, extra_env)
             report.duration_ns = ns
@@ -734,6 +753,13 @@ benchmarks:
                       preroll=0,
                       postroll=3,
                       ),
+            Benchmark(id="full_using_logs",
+                      title="Full build using prior logs",
+                      change=Clean(r"^(\.)?(ninja_(log|deps)|siso.*)$"),
+                      modules=["droid"],
+                      preroll=1,
+                      postroll=3,
+                      ),
             Benchmark(id="nochange",
                       title="No change",
                       change=NoChange(),
@@ -751,7 +777,7 @@ benchmarks:
             Benchmark(id="modify_bp",
                       title="Modify Android.bp",
                       change=Modify("bionic/libc/Android.bp", Comment("//")),
-                      modules=["droid"],
+                      modules=["libc"],
                       preroll=1,
                       postroll=3,
                       ),
@@ -819,7 +845,7 @@ benchmarks:
             Benchmark(id="framework_api",
                       title="Add API to Settings.java",
                       change=ChangePublicApi(),
-                      modules=["api-stubs-docs-non-updatable-update-current-api", "framework-minus-apex"],
+                      modules=["framework-minus-apex"],
                       preroll=1,
                       postroll=2,
                       ),
@@ -886,7 +912,7 @@ benchmarks:
                       ),
             Benchmark(id="systemui_pod_api",
                       title="Add an API to a SystemUI pod",
-                      change=Modify("frameworks/base/packages/SystemUI/pods/src/com/android/systemui/util/time/SystemClock.java",
+                      change=Modify("frameworks/base/packages/SystemUI/pods/util/time/src/api/com/android/systemui/util/time/SystemClock.java",
                                     lambda: f'default long benchmarkMillis() {{ return 0; }}\n',
                                     before="long uptimeMillis();"),
                       modules=["SystemUI-application"],
@@ -895,7 +921,7 @@ benchmarks:
                       ),
             Benchmark(id="systemui_pod_impl",
                       title="Modify an internal implementation of a SystemUI pod",
-                      change=Modify("frameworks/base/packages/SystemUI/pods/src/com/android/systemui/util/time/impl/SystemClockImpl.java",
+                      change=Modify("frameworks/base/packages/SystemUI/pods/util/time/src/main/com/android/systemui/util/time/SystemClockImpl.java",
                                     lambda: f'android.util.Log.v("SystemClockImpl", "BENCHMARK = {random.randint(0, 1000000)}");\n',
                                     before="return android.os.SystemClock.uptimeMillis();"),
                       modules=["SystemUI-application"],

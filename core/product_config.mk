@@ -569,6 +569,9 @@ ifeq (,$(filter true false,$(PRODUCT_COMPRESSED_APEX)))
   $(error PRODUCT_COMPRESSED_APEX should be either true or false)
 endif
 PRODUCT_SYSTEM_PROPERTIES += apexd.config.compressed_apex=$(PRODUCT_COMPRESSED_APEX)
+# This is a system property but cannot be defined in the system makefile because
+# the PRODUCT_COMPRESSED_APEX is not available. Add it to the allowed list.
+PRODUCT_ARTIFACT_PATH_REQUIREMENT_SYSPROP_ALLOWED_LIST += apexd.config.compressed_apex
 
 ###########################################
 # Set the default payload type for APEXes
@@ -709,7 +712,7 @@ endef
 ifndef PRODUCT_VIRTUAL_AB_COW_VERSION
   PRODUCT_VIRTUAL_AB_COW_VERSION := 2
   ifdef PRODUCT_SHIPPING_API_LEVEL
-    ifeq (true,$(call math_gt_or_eq,$(PRODUCT_SHIPPING_API_LEVEL),34))
+    ifeq (true,$(call math_gt_or_eq,$(PRODUCT_SHIPPING_API_LEVEL),35))
       PRODUCT_VIRTUAL_AB_COW_VERSION := 3
     endif
   endif
@@ -741,6 +744,20 @@ ifdef PRODUCT_SOONG_ONLY
     ifneq ($(PRODUCT_SOONG_ONLY),false)
       $(error PRODUCT_SOONG_ONLY can only be true, false or unset)
     endif
+  endif
+endif
+
+ifdef PRODUCT_SOONG_INCREMENTAL_ANALYSIS
+  ifneq ($(PRODUCT_SOONG_INCREMENTAL_ANALYSIS),true)
+    ifneq ($(PRODUCT_SOONG_INCREMENTAL_ANALYSIS),false)
+      $(error PRODUCT_SOONG_INCREMENTAL_ANALYSIS can only be true, false or unset)
+    endif
+  endif
+endif
+
+ifndef PRODUCT_ENFORCE_SELINUX_TREBLE_LABELING
+  ifeq (true,$(call math_gt_or_eq,$(RELEASE_BOARD_API_LEVEL),202604))
+    PRODUCT_ENFORCE_SELINUX_TREBLE_LABELING := true
   endif
 endif
 

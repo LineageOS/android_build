@@ -1,5 +1,6 @@
 package {
     default_applicable_licenses: ["Android-Apache-2.0"],
+    default_team: "trendy_team_android_core_experiments",
 }
 
 rust_defaults {
@@ -17,6 +18,10 @@ rust_defaults {
         "//apex_available:anyapex",
         "//apex_available:platform",
     ],
+    cfgs: select(release_flag("RELEASE_ACONFIG_PARSE_V4"), {
+        true: ["enable_parse_v4"],
+        default: [],
+    }),
 }
 
 rust_library {
@@ -35,8 +40,7 @@ rust_test_host {
     test_suites: ["general-tests"],
     defaults: ["aconfig_storage_write_api.defaults"],
     data: [
-        "tests/flag.val",
-        "tests/flag.info",
+        ":test_storage_files",
     ],
     rustlibs: [
         "libaconfig_storage_read_api_with_test_utils",

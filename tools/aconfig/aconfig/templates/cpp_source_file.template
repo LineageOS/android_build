@@ -6,6 +6,7 @@
 #include <android/log.h>
 #define LOG_TAG "aconfig_cpp_codegen"
 #define ALOGE(...) __android_log_print(ANDROID_LOG_ERROR, LOG_TAG, __VA_ARGS__)
+#define ALOGI(...) __android_log_print(ANDROID_LOG_INFO, LOG_TAG, __VA_ARGS__)
 {{ -endif }}
 
 {{ if is_test_mode }}
@@ -17,16 +18,27 @@
 #include <vector>
 {{ -endif }}
 {{ -endif }}
+{{ if has_readwrite_int- }}
+#include <cstdint>
+{{ -endif }}
 
 namespace {cpp_namespace} \{
 
 {{ if is_test_mode }}
     class flag_provider : public flag_provider_interface \{
     private:
-        std::unordered_map<std::string, bool> overrides_;
+        {#- the variables names of overrides need to match the names defined in CppFlagTypeInfo #}
+        std::unordered_map<std::string, bool> bool_overrides_;
+        std::unordered_map<std::string, int64_t> i64_overrides_;
 
     {{ if readwrite- }}
+        {{ if has_readwrite_bool- }}
         uint32_t boolean_start_index_;
+        {{ -endif }}
+
+        {{ if has_readwrite_int- }}
+        uint32_t int_start_index_;
+        {{ -endif }}
 
         std::unique_ptr<aconfig_storage::MappedStorageFile> flag_value_file_;
 
@@ -40,8 +52,14 @@ namespace {cpp_namespace} \{
     public:
     {{ if readwrite- }}
         flag_provider()
-            : overrides_()
+            : bool_overrides_()
+            , i64_overrides_()
+            {{ if has_readwrite_bool- }}
             , boolean_start_index_()
+            {{ -endif }}
+            {{ if has_readwrite_int- }}
+            , int_start_index_()
+            {{ -endif }}
             , flag_value_file_(nullptr)
             {{ if use_package_fingerprint- }}
             , package_exists_in_storage_(true)
@@ -87,8 +105,14 @@ namespace {cpp_namespace} \{
                 }
             {{ -endif }}{#- end of use_package_fingerprint #}
 
+            {{ if has_readwrite_bool- }}
             // cache package boolean flag start index
             boolean_start_index_ = context->boolean_start_index;
+            {{ -endif }}
+            {{ if has_readwrite_int- }}
+            // cache package integer flag start index
+            int_start_index_ = context->int_start_index;
+            {{ -endif }}
 
             auto flag_value_file = aconfig_storage::get_mapped_file(
                 "{container}",
@@ -106,14 +130,15 @@ namespace {cpp_namespace} \{
         }
     {{ -else }}
         flag_provider()
-            : overrides_()
+            : bool_overrides_()
+            , i64_overrides_()
         \{}
     {{ -endif }}
 
     {{ for item in class_elements }}
-        virtual bool {item.flag_name}() override \{
-            auto it = overrides_.find("{item.flag_name}");
-            if (it != overrides_.end()) \{
+        virtual {item.type_info.cpp_type} {item.flag_name}() override \{
+            auto it = {item.type_info.override_map}.find("{item.flag_name}");
+            if (it != {item.type_info.override_map}.end()) \{
                 return it->second;
             } else \{
                 {{ if item.readwrite- }}
@@ -123,14 +148,15 @@ namespace {cpp_namespace} \{
                 {{ if use_package_fingerprint- }}
 
                 if (!fingerprint_matches_) \{
-                    ALOGE("error: package fingerprint mismtach, returning flag default value.");
+                    // TODO (b/480204891)
+                    // ALOGI("error: package fingerprint mismatch for package {package}, returning flag default value.");
                     return {item.default_value};
                 }
                 {{ -endif }}{#- end of use_package_fingerprint #}
 
-                auto value = aconfig_storage::get_boolean_flag_value(
+                auto value = aconfig_storage::{item.type_info.get_value_fn}(
                     *flag_value_file_,
-                    boolean_start_index_ + {item.flag_offset});
+                    {item.type_info.start_index_field} + {item.flag_offset});
 
                 if (!value.ok()) \{
                     ALOGE("error: failed to read flag value: %s", value.error().c_str());
@@ -144,13 +170,14 @@ namespace {cpp_namespace} \{
             }
         }
 
-        virtual void {item.flag_name}(bool val) override \{
-            overrides_["{item.flag_name}"] = val;
+        virtual void {item.flag_name}({item.type_info.cpp_type} val) override \{
+            {item.type_info.override_map}["{item.flag_name}"] = val;
         }
     {{ endfor }}
 
         virtual void reset_flags() override \{
-            overrides_.clear();
+            bool_overrides_.clear();
+            i64_overrides_.clear();
         }
     };
 
@@ -161,18 +188,31 @@ namespace {cpp_namespace} \{
 
         {{ if readwrite- }}
         flag_provider()
-            : cache_({readwrite_count})
+            : flag_value_file_(nullptr)
+            {{ if has_readwrite_bool- }}
+            , boolean_cache_({readwrite_bool_count})
             , boolean_start_index_()
-            , flag_value_file_(nullptr)
+            {{ -endif }}
+            {{ if has_readwrite_int- }}
+            , int64_cache_({readwrite_int_count})
+            , int_start_index_()
+            {{ -endif }}
             {{ if use_package_fingerprint- }}
             , package_exists_in_storage_(true)
             , fingerprint_matches_(true) \{
             {{ -else }}
             , package_exists_in_storage_(true) \{
             {{ -endif }}{#- end of use_package_fingerprint #}
-            for (size_t i = 0 ; i < {readwrite_count}; i++) \{
-                cache_[i] = -1;
+            {{ if has_readwrite_bool- }}
+            for (size_t i = 0; i < {readwrite_bool_count}; i++) \{
+                boolean_cache_[i] = -1;
             }
+            {{ -endif }}
+            {{ if has_readwrite_int- }}
+            for (size_t i = 0; i < {readwrite_int_count}; i++) \{
+                int64_cache_[i] = INT64_MIN;
+            }
+            {{ -endif }}
 
 // Storage files are only available on Android, not on host.
 #ifndef __ANDROID__
@@ -209,8 +249,14 @@ namespace {cpp_namespace} \{
                 }
             {{ -endif }}{#- end of use_package_fingerprint #}
 
+            {{ if has_readwrite_bool- }}
             // cache package boolean flag start index
             boolean_start_index_ = context->boolean_start_index;
+            {{ -endif }}
+            {{ if has_readwrite_int- }}
+            // cache package integer flag start index
+            int_start_index_ = context->int_start_index;
+            {{ -endif }}
 
             auto flag_value_file = aconfig_storage::get_mapped_file(
                 "{container}",
@@ -229,32 +275,33 @@ namespace {cpp_namespace} \{
         {{ -endif }}
 
         {{ -for item in class_elements }}
-        virtual bool {item.flag_name}() override \{
+        virtual {item.type_info.cpp_type} {item.flag_name}() override \{
             {{ -if item.readwrite }}
-            if (cache_[{item.readwrite_idx}].load(std::memory_order_relaxed) == -1) \{
+            if ({item.type_info.cache_name}[{item.readwrite_idx}].load(std::memory_order_relaxed) == {item.type_info.cache_default_value}) \{
                 if (!package_exists_in_storage_) \{
                     return {item.default_value};
                 }
                 {{ if use_package_fingerprint- }}
 
                 if (!fingerprint_matches_) \{
-                    ALOGE("error: package fingerprint mismtach, returning flag default value.");
+                    // TODO (b/480204891)
+                    // ALOGI("error: package fingerprint mismatch for package {package}, returning flag default value.");
                     return {item.default_value};
                 }
                 {{ -endif }}{#- end of use_package_fingerprint #}
 
-                auto value = aconfig_storage::get_boolean_flag_value(
+                auto value = aconfig_storage::{item.type_info.get_value_fn}(
                     *flag_value_file_,
-                    boolean_start_index_ + {item.flag_offset});
+                    {item.type_info.start_index_field} + {item.flag_offset});
 
                 if (!value.ok()) \{
                     ALOGE("error: failed to read flag value: %s", value.error().c_str());
                     return {item.default_value};
                 }
 
-                cache_[{item.readwrite_idx}].store(*value, std::memory_order_relaxed);
+                {item.type_info.cache_name}[{item.readwrite_idx}].store(*value, std::memory_order_relaxed);
             }
-            return cache_[{item.readwrite_idx}].load(std::memory_order_relaxed);
+            return {item.type_info.cache_name}[{item.readwrite_idx}].load(std::memory_order_relaxed);
             {{ -else }}
             {{ -if item.is_fixed_read_only }}
             return {package_macro}_{item.flag_macro};
@@ -267,11 +314,20 @@ namespace {cpp_namespace} \{
 
     {{ if readwrite- }}
     private:
-        std::vector<std::atomic_int8_t> cache_;
+        std::unique_ptr<aconfig_storage::MappedStorageFile> flag_value_file_;
+
+        {#- the variables names of caches need to match the names defined in CppFlagTypeInfo #}
+        {{ if has_readwrite_bool- }}
+        std::vector<std::atomic_int8_t> boolean_cache_;
 
         uint32_t boolean_start_index_;
+        {{ -endif }}
 
-        std::unique_ptr<aconfig_storage::MappedStorageFile> flag_value_file_;
+        {{ if has_readwrite_int- }}
+        std::vector<std::atomic_int64_t> int64_cache_;
+
+        uint32_t int_start_index_;
+        {{ -endif }}
 
         bool package_exists_in_storage_;
         {{ if use_package_fingerprint- }}
@@ -293,7 +349,7 @@ namespace {cpp_namespace} \{
 }
 
 {{ for item in class_elements }}
-bool {header}_{item.flag_name}() \{
+{item.type_info.cpp_type} {header}_{item.flag_name}() \{
     {{ -if is_test_mode }}
     return {cpp_namespace}::{item.flag_name}();
     {{ -else }}
@@ -310,7 +366,7 @@ bool {header}_{item.flag_name}() \{
 }
 
 {{ -if is_test_mode }}
-void set_{header}_{item.flag_name}(bool val) \{
+void set_{header}_{item.flag_name}({item.type_info.cpp_type} val) \{
     {cpp_namespace}::{item.flag_name}(val);
 }
 {{ -endif }}

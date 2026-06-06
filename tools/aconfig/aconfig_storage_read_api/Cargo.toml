@@ -9,7 +9,7 @@ cargo = []
 
 [dependencies]
 rand = "0.8.5"
-anyhow = "1.0.69"
+anyhow = { path = "../../../../../external/rust/android-crates-io/crates/anyhow" }
 memmap2 = "0.8.0"
 cxx = "1.0"
 thiserror = "1.0.56"
@@ -18,3 +18,12 @@ aconfig_storage_file = { path = "../aconfig_storage_file" }
 [build-dependencies]
 protobuf-codegen = "3.2.0"
 cxx-build = "1.0"
+
+[dev-dependencies]
+aconfig_storage_file = { path = "../aconfig_storage_file", features = ["test_utils"] }
+
+[lints.rust.unexpected_cfgs]
+level = "warn"
+check-cfg = [
+    "cfg(enable_parse_v4)",
+]

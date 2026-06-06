@@ -81,6 +81,7 @@ gsi_symlinks = [
     },
 ]
 
+// Inherits gsi_<partition>.mk -> media_<partition>.mk
 android_filesystem_defaults {
     name: "android_gsi_defaults",
     defaults: [
@@ -91,6 +92,14 @@ android_filesystem_defaults {
     symlinks: gsi_symlinks,
     dirs: ["cache"],
     deps: [
+        ///////////////////////////////////////////
+        // base_system
+        //
+        // These modules are not installed in non-GSI targets because they are
+        // overridden by product modules.
+        ///////////////////////////////////////////
+        "charger",
+
         ///////////////////////////////////////////
         // gsi_system_ext
         ///////////////////////////////////////////
@@ -103,10 +112,11 @@ android_filesystem_defaults {
         "SystemUI",
 
         // Allowlist for handheld packages
-        "preinstalled_packages_handheld_system_ext.xml",
+        "preinstalled-packages-handheld-system-ext.xml",
 
         // telephony packages
         "CarrierConfig",
+        "preinstalled-packages-gsi-system-ext.xml",
 
         ///////////////////////////////////////////
         // gsi_release
@@ -121,7 +131,6 @@ android_filesystem_defaults {
         ///////////////////////////////////////////
         // VNDK
         ///////////////////////////////////////////
-        "com.android.vndk.v30",
         "com.android.vndk.v31",
         "com.android.vndk.v32",
         "com.android.vndk.v33",
@@ -137,6 +146,17 @@ android_filesystem_defaults {
         "messaging",
         "apns-full-conf.xml",
         "frameworks-base-overlays",
+
+        ///////////////////////////////////////////
+        // PRODUCT_PACKAGES_SHIPPING_API_LEVEL_33
+        ///////////////////////////////////////////
+        "wificond",
+
+        ///////////////////////////////////////////
+        // PRODUCT_PACKAGES_SHIPPING_API_LEVEL_34
+        ///////////////////////////////////////////
+        "hwservicemanager",
+        "android.hidl.allocator@1.0-service",
     ],
     multilib: {
         lib64: {
@@ -175,19 +195,21 @@ android_system_image {
 }
 
 // system.img for aosp_{arch} targets
+// Inherits telephony_<partition>.mk and handheld_<partition>.mk -> media_<partition>.mk
 android_system_image {
     name: "aosp_system_image",
     defaults: ["android_gsi_defaults"],
     deps: [
         // handheld_system_ext
         "AccessibilityMenu",
+        "AvatarPicker",
         "WallpaperCropper",
 
         // telephony_system_ext
         "EmergencyInfo",
+        "preinstalled-packages-platform-telephony-system-ext.xml",
 
         // handheld_product
-        "AvatarPicker",
         "Calendar",
         "Contacts",
         "DeskClock",
@@ -201,6 +223,7 @@ android_system_image {
         // telephony_product
         "ImsServiceEntitlement",
         "preinstalled-packages-platform-telephony-product.xml",
+        "preinstalled-packages-telephony-system-ext.xml",
 
         // more AOSP packages
         "initial-package-stopped-states-aosp.xml",

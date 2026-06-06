@@ -24,6 +24,12 @@ $(call inherit-product-if-exists, vendor/google/security/adb/vendor_key.mk)
 # Enable updating of APEXes
 $(call inherit-product, $(SRC_TARGET_DIR)/product/updatable_apex.mk)
 
+# When adding a module to this block, you must also add it to the deps of the
+# `system_image_defaults` module in target/product/generic/Android.bp.
+# See tools/filelistdiff/README.md for more details.
+#
+# LINT.IfChange
+
 # Shared java libs
 PRODUCT_PACKAGES += \
     com.android.nfc_extras \
@@ -59,14 +65,6 @@ PRODUCT_PACKAGES += libfwdlockengine
 # System libraries commonly depended on by things on the system_ext or product partitions.
 # These lists will be pruned periodically.
 PRODUCT_PACKAGES += \
-    android.hardware.biometrics.fingerprint@2.1 \
-    android.hardware.radio@1.0 \
-    android.hardware.radio@1.1 \
-    android.hardware.radio@1.2 \
-    android.hardware.radio@1.3 \
-    android.hardware.radio@1.4 \
-    android.hardware.radio.config@1.0 \
-    android.hardware.radio.deprecated@1.0 \
     android.hardware.secure_element@1.0 \
     libaudio-resampler \
     libaudiohal \
@@ -119,6 +117,8 @@ PRODUCT_PACKAGES += \
 PRODUCT_PACKAGES += \
     android.software.credentials.prebuilt.xml
 
+# LINT.ThenChange(/target/product/generic/Android.bp)
+
 # Enable dynamic partition size
 PRODUCT_USE_DYNAMIC_PARTITION_SIZE := true
 
@@ -129,10 +129,10 @@ PRODUCT_BRAND := generic
 
 # Define /system partition-specific product properties to identify that /system
 # partition is generic_system.
-PRODUCT_SYSTEM_NAME := mainline
+PRODUCT_SYSTEM_NAME := generic_system
 PRODUCT_SYSTEM_BRAND := Android
 PRODUCT_SYSTEM_MANUFACTURER := Android
-PRODUCT_SYSTEM_MODEL := mainline
+PRODUCT_SYSTEM_MODEL := Generic System
 PRODUCT_SYSTEM_DEVICE := generic
 
 _base_mk_allowed_list :=

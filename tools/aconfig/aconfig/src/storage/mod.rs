@@ -19,16 +19,17 @@ pub mod flag_table;
 pub mod flag_value;
 pub mod package_table;
 
-use anyhow::Result;
+use anyhow::{Ok, Result};
 use std::collections::{HashMap, HashSet};
+use std::vec;
 
 use crate::commands::{compute_flags_fingerprint, should_include_flag};
 use crate::storage::{
     flag_info::create_flag_info, flag_table::create_flag_table, flag_value::create_flag_value,
     package_table::create_package_table,
 };
-use aconfig_protos::{ProtoParsedFlag, ProtoParsedFlags};
-use aconfig_storage_file::StorageFileType;
+use aconfig_protos::{ProtoFlagType, ProtoParsedFlag, ProtoParsedFlags};
+use aconfig_storage_file::{INT_FLAG_MIN_VERSION, StorageFileType};
 
 #[derive(Clone)]
 pub struct FlagPackage<'a> {
@@ -41,6 +42,10 @@ pub struct FlagPackage<'a> {
     // The index of the first boolean flag in this aconfig package among all boolean
     // flags in this container.
     pub boolean_start_index: u32,
+    pub int_flags: Vec<&'a ProtoParsedFlag>,
+    // The index of the first integer flag in this aconfig package among all integer
+    // flags in this container.
+    pub int_start_index: u32,
 }
 
 impl<'a> FlagPackage<'a> {
@@ -53,12 +58,19 @@ impl<'a> FlagPackage<'a> {
             flag_names: HashSet::new(),
             boolean_flags: vec![],
             boolean_start_index: 0,
+            int_flags: vec![],
+            int_start_index: 0,
         }
     }
 
     fn insert(&mut self, pf: &'a ProtoParsedFlag) {
         if self.flag_names.insert(pf.name()) {
-            self.boolean_flags.push(pf);
+            match pf.type_() {
+                ProtoFlagType::FLAG_TYPE_INTEGER => self.int_flags.push(pf),
+                ProtoFlagType::FLAG_TYPE_BOOLEAN | ProtoFlagType::FLAG_TYPE_UNSPECIFIED => {
+                    self.boolean_flags.push(pf)
+                }
+            }
         }
     }
 }
@@ -77,6 +89,13 @@ where
                 continue;
             }
 
+            // Skip integer flags if the version does not support them.
+            if parsed_flag.type_() == ProtoFlagType::FLAG_TYPE_INTEGER
+                && version < INT_FLAG_MIN_VERSION
+            {
+                continue;
+            }
+
             let index = *(package_index.entry(parsed_flag.package()).or_insert(packages.len()));
             if index == packages.len() {
                 packages.push(FlagPackage::new(parsed_flag.package(), index as u32));
@@ -85,11 +104,17 @@ where
         }
     }
 
-    // Calculate boolean flag start index for each package
+    // Calculate flag start index for each package.
     let mut boolean_start_index = 0;
+    let mut int_start_index = 0;
     for p in packages.iter_mut() {
         p.boolean_start_index = boolean_start_index;
         boolean_start_index += p.boolean_flags.len() as u32;
+
+        if version >= INT_FLAG_MIN_VERSION {
+            p.int_start_index = int_start_index;
+            int_start_index += p.int_flags.len() as u32;
+        }
 
         if version >= 2 {
             let mut flag_names_vec =
@@ -188,6 +213,7 @@ mod tests {
                     }],
                     None,
                     extended_permissions_options,
+                    /*allow_int= */ true,
                 )
                 .unwrap();
                 aconfig_protos::parsed_flags::try_from_binary_proto(&bytes).unwrap()

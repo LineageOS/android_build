@@ -33,6 +33,7 @@ PRODUCT_VENDOR_PROPERTIES += \
     ro.recovery.usb.vid?=18D1 \
     ro.recovery.usb.adb.pid?=D001 \
     ro.recovery.usb.fastboot.pid?=4EE0 \
+    ro.zygote?=zygote32 \
 
 # These had been pulled in via init_second_stage.recovery, but may not be needed.
 PRODUCT_HOST_PACKAGES += \
@@ -75,6 +76,7 @@ PRODUCT_PACKAGES += \
     selinux_policy_odm \
     shell_and_utilities_vendor \
     odm-build.prop \
+    vendor_tracing_descriptors \
 
 # libhealthloop BPF filter. This is in base_vendor.mk because libhealthloop must
 # be a static library and because the Android build system ignores 'required'
@@ -94,8 +96,11 @@ ifneq ($(TARGET_SUPPORTS_OMX_SERVICE),false)
 endif
 
 # Base modules when shipping api level is less than or equal to 33
-PRODUCT_PACKAGES_SHIPPING_API_LEVEL_33 += \
-    android.hardware.cas@1.2-service \
+ifneq ($(TARGET_REQUIRES_HIDL_CAS_HAL),false)
+    PRODUCT_PACKAGES_SHIPPING_API_LEVEL_33 += \
+        android.hardware.cas@1.2-service \
+
+endif
 
 # Base modules when shipping api level is less than or equal to 29
 PRODUCT_PACKAGES_SHIPPING_API_LEVEL_29 += \
@@ -106,6 +111,10 @@ PRODUCT_PACKAGES_SHIPPING_API_LEVEL_29 += \
 # VINTF data for vendor image
 PRODUCT_PACKAGES += \
     vendor_compatibility_matrix.xml \
+
+# Supplemental security patches XML for vendor partition
+PRODUCT_PACKAGES += \
+    vendor_supplemental_security_patches.xml
 
 # Base modules and settings for the debug ramdisk, which is then packed
 # into a boot-debug.img and a vendor_boot-debug.img.

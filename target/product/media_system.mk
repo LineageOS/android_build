@@ -20,6 +20,11 @@
 # choose base_system.mk.
 $(call inherit-product, $(SRC_TARGET_DIR)/product/base_system.mk)
 
+# When adding a module to this block, you must also add it to the deps of the
+# `system_image_defaults` module in target/product/generic/Android.bp.
+# See tools/filelistdiff/README.md for more details.
+#
+# LINT.IfChange
 PRODUCT_PACKAGES += \
     android.software.webview.prebuilt.xml \
     com.android.future.usb.accessory \
@@ -35,6 +40,13 @@ PRODUCT_PACKAGES += \
     libwebviewchromium_plat_support \
     make_f2fs \
     requestsync \
+
+# Allowlist for system packages included in media_system.mk
+PRODUCT_PACKAGES += preinstalled-packages-media-system.xml
+
+ifeq ($(RELEASE_PACKAGE_COMPUTER_CONTROL),true)
+  PRODUCT_PACKAGES += VirtualDeviceManager
+endif
 
 PRODUCT_HOST_PACKAGES += \
     fsck.f2fs \
@@ -52,19 +64,7 @@ PRODUCT_SYSTEM_SERVER_JARS := \
 PRODUCT_COPY_FILES += \
     system/core/rootdir/etc/public.libraries.android.txt:system/etc/public.libraries.txt
 
-# Enable boot.oat filtering of compiled classes to reduce boot.oat size. b/28026683
-PRODUCT_COPY_FILES += $(call add-to-product-copy-files-if-exists,\
-    frameworks/base/config/compiled-classes-phone:system/etc/compiled-classes)
-
-# On userdebug builds, collect more tombstones by default.
-ifneq (,$(filter userdebug eng,$(TARGET_BUILD_VARIANT)))
-PRODUCT_VENDOR_PROPERTIES += \
-    tombstoned.max_tombstone_count?=50
-endif
-
-PRODUCT_VENDOR_PROPERTIES += \
-    ro.logd.size.stats=64K \
-    log.tag.stats_log=I
+# LINT.ThenChange(/target/product/generic/Android.bp)
 
 # Enable CFI for security-sensitive components
 $(call inherit-product, $(SRC_TARGET_DIR)/product/cfi-common.mk)

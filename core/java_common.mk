@@ -32,10 +32,8 @@ ifeq (,$(LOCAL_JAVA_LANGUAGE_VERSION))
     else ifneq (,$(LOCAL_SDK_VERSION)$(TARGET_BUILD_USE_PREBUILT_SDKS))
       # TODO(ccross): allow 1.9 for current and unbundled once we have SDK system modules
       LOCAL_JAVA_LANGUAGE_VERSION := 1.8
-    else ifeq ($(RELEASE_TARGET_JAVA_21),true)
-      LOCAL_JAVA_LANGUAGE_VERSION := 21
     else
-      LOCAL_JAVA_LANGUAGE_VERSION := 17
+      LOCAL_JAVA_LANGUAGE_VERSION := 21
     endif
   endif
 endif
@@ -200,13 +198,6 @@ ifdef need_compile_java
 annotation_processor_flags :=
 annotation_processor_deps :=
 annotation_processor_jars :=
-
-# If error prone is enabled then add LOCAL_ERROR_PRONE_FLAGS to LOCAL_JAVACFLAGS
-ifeq ($(RUN_ERROR_PRONE),true)
-annotation_processor_jars += $(ERROR_PRONE_JARS)
-LOCAL_JAVACFLAGS += $(ERROR_PRONE_FLAGS)
-LOCAL_JAVACFLAGS += '-Xplugin:ErrorProne $(ERROR_PRONE_CHECKS) $(LOCAL_ERROR_PRONE_FLAGS)'
-endif
 
 ifdef LOCAL_ANNOTATION_PROCESSORS
   annotation_processor_jars += $(call java-lib-files,$(LOCAL_ANNOTATION_PROCESSORS),true)

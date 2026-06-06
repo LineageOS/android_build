@@ -7,17 +7,8 @@ $(info [$(include_makefiles_total)/$(include_makefiles_total)] finishing Make pa
 LOCAL_PATH := $(BUILD_SYSTEM)
 
 SYSTEM_NOTICE_DEPS :=
-VENDOR_NOTICE_DEPS :=
 UNMOUNTED_NOTICE_DEPS :=
 UNMOUNTED_NOTICE_VENDOR_DEPS :=
-ODM_NOTICE_DEPS :=
-OEM_NOTICE_DEPS :=
-PRODUCT_NOTICE_DEPS :=
-SYSTEM_EXT_NOTICE_DEPS :=
-VENDOR_DLKM_NOTICE_DEPS :=
-ODM_DLKM_NOTICE_DEPS :=
-SYSTEM_DLKM_NOTICE_DEPS :=
-
 
 # IMAGES_TO_BUILD is a list of the partition .img files that will be created.
 IMAGES_TO_BUILD:=
@@ -90,6 +81,21 @@ endif
 # -----------------------------------------------------------------
 include $(BUILD_SYSTEM)/packaging/flags.mk
 
+
+# -----------------------------------------------------------------
+# Define rules to copy PRODUCT_ADDITIONAL_UPDATE_PACKAGE_FILES defined by the product.
+# PRODUCT_ADDITIONAL_UPDATE_PACKAGE_FILES contains a list of source files to be copied
+# to the build output directory (PRODUCT_OUT).
+INSTALLED_UPDATE_PACKAGE_FILES :=
+$(foreach file,$(PRODUCT_ADDITIONAL_UPDATE_PACKAGE_FILES), \
+  $(eval _src := $(file)) \
+  $(eval _dest := $(PRODUCT_OUT)/$(notdir $(file))) \
+  $(eval INSTALLED_UPDATE_PACKAGE_FILES += $(_dest)) \
+  $(eval $(call copy-one-file,$(_src),$(_dest))))
+
+ALL_DEFAULT_INSTALLED_MODULES += $(INSTALLED_UPDATE_PACKAGE_FILES)
+
+$(call declare-container-license-deps,$(INSTALLED_UPDATE_PACKAGE_FILES),$(PRODUCT_ADDITIONAL_UPDATE_PACKAGE_FILES),$(PRODUCT_OUT)/:/)
 
 # -----------------------------------------------------------------
 # Define rules to copy PRODUCT_COPY_FILES defined by the product.
@@ -208,6 +214,31 @@ $(1): $$(HOST_OUT_EXECUTABLES)/extra_install_zips_file_list $(foreach p,$(call r
 endef
 
 # -----------------------------------------------------------------
+# $(1): Merged XML output file path
+# $(2): Source XML shard paths
+define merge-sysconfig-xml-files
+$(1): $(2) $$(HOST_OUT_EXECUTABLES)/merge_sysconfig
+	@echo "Merging SysConfig allowlists: $$@"
+	@mkdir -p $$(dir $$@)
+	$$(hide) $$(HOST_OUT_EXECUTABLES)/merge_sysconfig $$@ $(2)
+endef
+
+# -----------------------------------------------------------------
+# $(1): Lowercase partition name (e.g. system, product, system_ext)
+# $(2): Partition staging directory (e.g. $(TARGET_OUT))
+# $(3): Name of the files list variable (e.g. INTERNAL_SYSTEMIMAGE_FILES)
+define filter-and-merge-sysconfig
+# We currently restrict the merging feature to preinstalled-packages-*.xml allowlist
+# files rather than all sysconfig XML files.
+$(3)_SHARDS := $$(filter $(2)/etc/sysconfig/preinstalled-packages-%.xml,$$($(3)))
+ifneq (,$$($(3)_SHARDS))
+  $(3) := $$(filter-out $$($(3)_SHARDS),$$($(3)))
+  $(3) += $(2)/etc/sysconfig/preinstalled-packages-merged-$(1).xml
+  $$(eval $$(call merge-sysconfig-xml-files,$(2)/etc/sysconfig/preinstalled-packages-merged-$(1).xml,$$($(3)_SHARDS)))
+endif
+endef
+
+# -----------------------------------------------------------------
 # Returns the max allowed size for an image suitable for hash verification
 # (e.g., boot.img, recovery.img, etc).
 # The value 69632 derives from MAX_VBMETA_SIZE + MAX_FOOTER_SIZE in $(AVBTOOL).
@@ -295,6 +326,10 @@ ifneq ($(BOARD_MOVE_RECOVERY_RESOURCES_TO_VENDOR_BOOT),true)
 INSTALLED_RECOVERYIMAGE_TARGET := $(PRODUCT_OUT)/recovery.img
 endif
 endif
+endif
+
+ifeq ($(BOARD_USES_PVMFWIMAGE),true)
+INSTALLED_PVMFWIMAGE_TARGET := $(PRODUCT_OUT)/pvmfw.img
 endif
 
 # Do this early because sysprop.mk depends on BUILT_KERNEL_VERSION_FILE_FOR_UFFD_GC.
@@ -822,7 +857,8 @@ $(APKCERTS_FILE): $(make_apkcerts_file) $(soong_apkcerts_file_with_soong_and_mak
 	@rm -f $@
 	cat $(make_apkcerts_file) $(soong_apkcerts_file_with_soong_and_make_modules_removed) > $@
 	$(if $(filter true,$(PRODUCT_FSVERITY_GENERATE_METADATA)),\
-	  $(call _apkcerts_write_line,BuildManifest,$(FSVERITY_APK_KEY_PATH).x509.pem,$(FSVERITY_APK_KEY_PATH).pk8,,system,$@) \
+	  $(if $(filter true,$(BUILDING_SYSTEM_IMAGE)),\
+	    $(call _apkcerts_write_line,BuildManifest,$(FSVERITY_APK_KEY_PATH).x509.pem,$(FSVERITY_APK_KEY_PATH).pk8,,system,$@)) \
 	  $(if $(filter true,$(BUILDING_SYSTEM_EXT_IMAGE)),\
             $(call _apkcerts_write_line,BuildManifestSystemExt,$(FSVERITY_APK_KEY_PATH).x509.pem,$(FSVERITY_APK_KEY_PATH).pk8,,system_ext,$@)))
 	# In case value of PACKAGES is empty.
@@ -1061,7 +1097,7 @@ $(INSTALLED_DTBOIMAGE_TARGET): $(BOARD_PREBUILT_DTBOIMAGE) $(AVBTOOL) $(BOARD_AV
 	$(AVBTOOL) add_hash_footer \
 	    --image $@ \
 	    $(call get-partition-size-argument,$(BOARD_DTBOIMG_PARTITION_SIZE)) \
-	    $(if $(RELEASE_DTBO_DETERMINISTIC_AVB_SALT), --salt $$(sha256sum $(BUILD_NUMBER_FILE) $(BUILD_DATETIME_FILE) | cut -d " " -f 1 | tr -d '\n') ) \
+	    --salt $$(sha256sum $(BUILD_NUMBER_FILE) $(BUILD_DATETIME_FILE) | cut -d " " -f 1 | tr -d '\n') \
 	    --partition_name dtbo $(INTERNAL_AVB_DTBO_SIGNING_ARGS) \
 	    $(BOARD_AVB_DTBO_ADD_HASH_FOOTER_ARGS)
 
@@ -1123,18 +1159,6 @@ SYSTEM_DLKM_MODULE_PATTERNS := $(foreach path,$(BOARD_SYSTEM_KERNEL_MODULES),%/$
 
 endif
 
-# BOARD_KERNEL_MODULES_16K might contain duplicate modules under different path.
-# for example, foo/bar/wifi.ko and foo/wifi.ko . To avoid build issues, de-dup
-# module list on basename first.
-BOARD_KERNEL_MODULES_16K := $(foreach \
-  pattern,\
-  $(sort $(foreach \
-    path,\
-    $(BOARD_KERNEL_MODULES_16K),\
-    %/$(notdir $(path)))\
-  ),\
-  $(firstword $(filter $(pattern),$(BOARD_KERNEL_MODULES_16K))) \
-)
 # For non-GKI modules, strip them before install. As debug symbols take up
 # significant space.
 $(foreach \
@@ -1201,7 +1225,7 @@ $(INSTALLED_DTBOIMAGE_16KB_TARGET): $(BOARD_PREBUILT_DTBOIMAGE_16KB) $(AVBTOOL) 
 	$(AVBTOOL) add_hash_footer \
 	    --image $@ \
 	    $(call get-partition-size-argument,$(BOARD_DTBOIMG_PARTITION_SIZE)) \
-	    $(if $(RELEASE_DTBO_DETERMINISTIC_AVB_SALT), --salt $$(sha256sum $(BUILD_NUMBER_FILE) $(BUILD_DATETIME_FILE) | cut -d " " -f 1 | tr -d '\n') ) \
+	    --salt $$(sha256sum $(BUILD_NUMBER_FILE) $(BUILD_DATETIME_FILE) | cut -d " " -f 1 | tr -d '\n') \
 	    --partition_name dtbo $(INTERNAL_AVB_DTBO_SIGNING_ARGS) \
 	    $(BOARD_AVB_DTBO_ADD_HASH_FOOTER_ARGS)
 
@@ -1660,8 +1684,39 @@ $(INTERNAL_VENDOR_RAMDISK_TARGET): PRIVATE_ADDITIONAL_DIR := $(TARGET_RECOVERY_R
 endif
 endif
 
-$(INTERNAL_VENDOR_RAMDISK_TARGET): $(MKBOOTFS) $(INTERNAL_VENDOR_RAMDISK_FILES) | $(COMPRESSION_COMMAND_DEPS)
-	$(MKBOOTFS) -d $(TARGET_OUT) $(TARGET_VENDOR_RAMDISK_OUT) $(PRIVATE_ADDITIONAL_DIR) | $(COMPRESSION_COMMAND) > $@
+# If microcode update is enabled - check for right arch and ucode blobs
+ifeq ($(MICROCODE_UPDATE_ENABLED), true)
+ifneq ($(TARGET_ARCH),x86_64)
+$(error MICROCODE_UPDATE_ENABLED is set but architecture is not x86_64 (arch - $(TARGET_ARCH)).)
+endif
+
+ifeq ($(strip $(BOARD_MICROCODE_BLOBS)),)
+$(error MICROCODE_UPDATE_ENABLED is true, but BOARD_MICROCODE_BLOBS is empty. You must list the microcode files in BoardConfig.mk.)
+endif
+
+MICROCODE_GEN_CPIO := $(call intermediates-dir-for,PACKAGING,microcode_cpio)/microcode.cpio
+
+# create a microcode cpio archive from the provided blobs
+$(MICROCODE_GEN_CPIO): $(BOARD_MICROCODE_BLOBS)
+	@echo "Generating microcode CPIO from blobs..."
+	@rm -rf $(dir $@)/microcode_tmp
+	@mkdir -p $(dir $@)/microcode_tmp/kernel/x86/microcode
+	@cat $^ > $(dir $@)/microcode_tmp/kernel/x86/microcode/GenuineIntel.bin
+	@(cd $(dir $@)/microcode_tmp && find * | cpio -o -H newc) > $@
+	@rm -rf $(dir $@)/microcode_tmp
+
+endif
+
+$(INTERNAL_VENDOR_RAMDISK_TARGET): $(MKBOOTFS) $(INTERNAL_VENDOR_RAMDISK_FILES) $(if $(filter true,$(MICROCODE_UPDATE_ENABLED)),$(MICROCODE_GEN_CPIO)) | $(COMPRESSION_COMMAND_DEPS)
+	$(MKBOOTFS) -d $(TARGET_OUT) $(TARGET_VENDOR_RAMDISK_OUT) $(PRIVATE_ADDITIONAL_DIR) | $(COMPRESSION_COMMAND) > $@.tmp
+# To include microcode in the vendor boot we need to prepend the microcode cpio archive to the already compressed vendor ramdisk
+ifeq ($(MICROCODE_UPDATE_ENABLED), true)
+	@echo "Building vendor ramdisk with prepended microcode for x86_64..."
+	cat $(MICROCODE_GEN_CPIO) $@.tmp > $@
+else
+	mv $@.tmp $@
+endif
+	rm -f $@.tmp
 
 INSTALLED_VENDOR_RAMDISK_TARGET := $(PRODUCT_OUT)/vendor_ramdisk.img
 $(INSTALLED_VENDOR_RAMDISK_TARGET): $(INTERNAL_VENDOR_RAMDISK_TARGET)
@@ -1670,8 +1725,6 @@ $(INSTALLED_VENDOR_RAMDISK_TARGET): $(INTERNAL_VENDOR_RAMDISK_TARGET)
 
 $(call declare-1p-container,$(INSTALLED_VENDOR_RAMDISK_TARGET),)
 $(call declare-container-license-deps,$(INSTALLED_VENDOR_RAMDISK_TARGET),$(INTERNAL_VENDOR_RAMDISK_TARGET),$(PRODUCT_OUT)/:/)
-
-VENDOR_NOTICE_DEPS += $(INSTALLED_VENDOR_RAMDISK_TARGET)
 
 INSTALLED_FILES_FILE_VENDOR_RAMDISK := $(PRODUCT_OUT)/installed-files-vendor-ramdisk.txt
 INSTALLED_FILES_JSON_VENDOR_RAMDISK := $(INSTALLED_FILES_FILE_VENDOR_RAMDISK:.txt=.json)
@@ -1777,7 +1830,6 @@ endif
 
 $(call declare-1p-container,$(INSTALLED_VENDOR_BOOTIMAGE_TARGET),)
 $(call declare-container-license-deps,$(INSTALLED_VENDOR_BOOTIMAGE_TARGET),$(INTERNAL_VENDOR_RAMDISK_TARGET) $(INSTALLED_DTB_IMAGE_TARGET) $(INTERNAL_VENDOR_RAMDISK_FRAGMENT_TARGETS) $(INTERNAL_VENDOR_BOOTCONDIG_TARGET),$(PRODUCT_OUT)/:/)
-VENDOR_NOTICE_DEPS += $(INSTALLED_VENDOR_BOOTIMAGE_TARGET)
 
 else # BUILDING_VENDOR_BOOT_IMAGE not defined, use prebuilt image
 
@@ -1850,7 +1902,7 @@ endif
 
 
 ifeq ($(BOARD_AVB_ENABLE),true)
-$(INSTALLED_VENDOR_KERNEL_BOOTIMAGE_TARGET): $(AVBTOOL) $(BOARD_AVB_VENDOR_KERNEL_BOOTIMAGE_KEY_PATH)
+$(INSTALLED_VENDOR_KERNEL_BOOTIMAGE_TARGET): $(AVBTOOL) $(BOARD_AVB_VENDOR_KERNEL_BOOT_KEY_PATH)
 	$(call pretty,"Target vendor_kernel_boot image: $@")
 	$(MKBOOTIMG) $(INTERNAL_VENDOR_KERNEL_BOOTIMAGE_ARGS) $(BOARD_MKBOOTIMG_ARGS) --vendor_boot $@
 	$(call assert-max-image-size,$@,$(BOARD_VENDOR_KERNEL_BOOTIMAGE_PARTITION_SIZE))
@@ -1874,38 +1926,38 @@ $(call declare-container-license-deps,$(INSTALLED_VENDOR_KERNEL_BOOTIMAGE_TARGET
 else
 $(call declare-container-license-deps,$(INSTALLED_VENDOR_KERNEL_BOOTIMAGE_TARGET),$(INTERNAL_VENDOR_KERNEL_RAMDISK_TARGET),$(INSTALLED_VENDOR_KERNEL_BOOTIMAGE_TARGET):)
 endif
+else # BUILDING_VENDOR_KERNEL_BOOT_IMAGE
+
+ifdef BOARD_PREBUILT_VENDOR_KERNEL_BOOT_IMAGE
+INTERNAL_PREBUILT_VENDOR_KERNEL_BOOTIMAGE := $(BOARD_PREBUILT_VENDOR_KERNEL_BOOT_IMAGE)
+INSTALLED_VENDOR_KERNEL_BOOTIMAGE_TARGET := $(PRODUCT_OUT)/vendor_kernel_boot.img
+
+ifeq ($(BOARD_AVB_ENABLE),true)
+$(INSTALLED_VENDOR_KERNEL_BOOTIMAGE_TARGET): $(INTERNAL_PREBUILT_VENDOR_KERNEL_BOOTIMAGE) $(AVBTOOL) $(BOARD_AVB_VENDOR_KERNEL_BOOT_KEY_PATH)
+	cp $(INTERNAL_PREBUILT_VENDOR_KERNEL_BOOTIMAGE) $@
+	chmod +w $@
+	$(AVBTOOL) add_hash_footer \
+	    --image $@ \
+	    $(call get-partition-size-argument,$(BOARD_VENDOR_KERNEL_BOOTIMAGE_PARTITION_SIZE)) \
+	    --partition_name vendor_kernel_boot $(INTERNAL_AVB_VENDOR_KERNEL_BOOT_SIGNING_ARGS) \
+	    --salt $$(sha256sum $(BUILD_NUMBER_FILE) $(BUILD_DATETIME_FILE) | cut -d " " -f 1 | tr -d '\n') \
+	    $(BOARD_AVB_VENDOR_KERNEL_BOOT_ADD_HASH_FOOTER_ARGS)
+else
+$(INSTALLED_VENDOR_KERNEL_BOOTIMAGE_TARGET): $(INTERNAL_PREBUILT_VENDOR_KERNEL_BOOTIMAGE)
+	cp $(INTERNAL_PREBUILT_VENDOR_KERNEL_BOOTIMAGE) $@
+endif # BOARD_AVB_ENABLE
+
+$(call declare-1p-container,$(INSTALLED_VENDOR_KERNEL_BOOTIMAGE_TARGET),)
+$(call declare-container-license-deps,\
+    $(INSTALLED_VENDOR_KERNEL_BOOTIMAGE_TARGET),\
+    $(INTERNAL_PREBUILT_VENDOR_KERNEL_BOOTIMAGE),\
+    $(PRODUCT_OUT)/:/)
+endif # BOARD_PREBUILT_VENDOR_KERNEL_BOOT_IMAGE
 endif # BUILDING_VENDOR_KERNEL_BOOT_IMAGE
 
 # -----------------------------------------------------------------
 # NOTICE files
-#
-# We are required to publish the licenses for all code under BSD, GPL and
-# Apache licenses (and possibly other more exotic ones as well). We err on the
-# side of caution, so the licenses for other third-party code are included here
-# too.
-#
-# This needs to be before the systemimage rules, because it adds to
-# ALL_DEFAULT_INSTALLED_MODULES, which those use to pick which files
-# go into the systemimage.
-
 .PHONY: notice_files
-
-# Convert license metadata into xml notice file.
-# $(1) - Output target notice filename
-# $(2) - Product name
-# $(3) - File title
-# $(4) - License metadata file roots
-# $(5) - Prefixes to strip
-#
-define xml-notice-rule
-$(1): PRIVATE_PRODUCT := $(2)
-$(1): PRIVATE_MESSAGE := $(3)
-$(1): PRIVATE_DEPS := $(call corresponding-license-metadata,$(4))
-$(1): $(call corresponding-license-metadata,$(4)) $(XMLNOTICE) $(BUILD_SYSTEM)/Makefile
-	OUT_DIR=$(OUT_DIR) $(XMLNOTICE) -o $$@ -product=$$(PRIVATE_PRODUCT) -title=$$(PRIVATE_MESSAGE) $(foreach prefix, $(5), -strip_prefix=$(prefix)) $$(PRIVATE_DEPS)
-
-notice_files: $(1)
-endef
 
 # Convert license metadata into text notice file.
 # $(1) - Output target notice filename
@@ -1939,7 +1991,7 @@ $(1): $(call corresponding-license-metadata,$(4)) $(HTMLNOTICE) $(BUILD_SYSTEM)/
 notice_files: $(1)
 endef
 
-$(KATI_obsolete_var combine-notice-files, To create notice files use xml-notice-rule, html-notice-rule, or text-notice-rule.)
+$(KATI_obsolete_var combine-notice-files, To create notice files use html-notice-rule, or text-notice-rule.)
 
 # Notice file logic isn't relevant for TARGET_BUILD_APPS
 ifndef TARGET_BUILD_APPS
@@ -1953,29 +2005,6 @@ kernel_notice_file := $(TARGET_OUT_NOTICE_FILES)/src/kernel.txt
 # reasons--not to be flashed onto any device. Targets under these directories
 # need no associated notice file on the device UI.
 exclude_target_dirs := apex
-
-# target_notice_file_xml := $(TARGET_OUT_INTERMEDIATES)/NOTICE.xml
-
-target_vendor_notice_file_txt := $(TARGET_OUT_INTERMEDIATES)/NOTICE_VENDOR.txt
-target_vendor_notice_file_xml_gz := $(TARGET_OUT_INTERMEDIATES)/NOTICE_VENDOR.xml.gz
-
-target_product_notice_file_txt := $(TARGET_OUT_INTERMEDIATES)/NOTICE_PRODUCT.txt
-target_product_notice_file_xml_gz := $(TARGET_OUT_INTERMEDIATES)/NOTICE_PRODUCT.xml.gz
-
-target_system_ext_notice_file_txt := $(TARGET_OUT_INTERMEDIATES)/NOTICE_SYSTEM_EXT.txt
-target_system_ext_notice_file_xml_gz := $(TARGET_OUT_INTERMEDIATES)/NOTICE_SYSTEM_EXT.xml.gz
-
-target_odm_notice_file_txt := $(TARGET_OUT_INTERMEDIATES)/NOTICE_ODM.txt
-target_odm_notice_file_xml_gz := $(TARGET_OUT_INTERMEDIATES)/NOTICE_ODM.xml.gz
-
-target_vendor_dlkm_notice_file_txt := $(TARGET_OUT_INTERMEDIATES)/NOTICE_VENDOR_DLKM.txt
-target_vendor_dlkm_notice_file_xml_gz := $(TARGET_OUT_INTERMEDIATES)/NOTICE_VENDOR_DLKM.xml.gz
-
-target_odm_dlkm_notice_file_txt := $(TARGET_OUT_INTERMEDIATES)/NOTICE_ODM_DLKM.txt
-target_odm_dlkm_notice_file_xml_gz := $(TARGET_OUT_INTERMEDIATES)/NOTICE_ODM_DLKM.xml.gz
-
-target_system_dlkm_notice_file_txt := $(TARGET_OUT_INTERMEDIATES)/NOTICE_SYSTEM_DLKM.txt
-target_system_dlkm_notice_file_xml_gz := $(TARGET_OUT_INTERMEDIATES)/NOTICE_SYSTEM_DLKM.xml.gz
 
 ifeq (,$(DISABLE_NOTICE_XML_GENERATION))
   target_notice_file_xml_gz := $(TARGET_OUT_INTERMEDIATES)/NOTICE.xml.gz
@@ -1998,22 +2027,6 @@ else
   installed_odm_dlkm_notice_xml_gz :=
   installed_system_dlkm_notice_xml_gz :=
 endif
-
-ALL_INSTALLED_NOTICE_FILES := \
-  $(installed_notice_html_or_xml_gz) \
-  $(installed_vendor_notice_xml_gz) \
-  $(installed_product_notice_xml_gz) \
-  $(installed_system_ext_notice_xml_gz) \
-  $(installed_odm_notice_xml_gz) \
-  $(installed_vendor_dlkm_notice_xml_gz) \
-  $(installed_odm_dlkm_notice_xml_gz) \
-  $(installed_system_dlkm_notice_xml_gz) \
-
-# $1 installed file path, e.g. out/target/product/vsoc_x86_64/system_ext/etc/NOTICE.xml.gz
-define is-notice-file
-$(if $(filter true,$(PRODUCT_USE_SOONG_NOTICE_XML)),, \
-  $(if $(findstring $1,$(ALL_INSTALLED_NOTICE_FILES)),Y))
-endef
 
 # Notice files are copied to TARGET_OUT_NOTICE_FILES as a side-effect of their module
 # being built. A notice xml file must depend on all modules that could potentially
@@ -2237,6 +2250,7 @@ $(eval _var := $(call to-upper,$(1)))
 $(if $(BOARD_$(_var)IMAGE_EROFS_COMPRESSOR),$(hide) echo "$(1)_erofs_compressor=$(BOARD_$(_var)IMAGE_EROFS_COMPRESSOR)" >> $(2))
 $(if $(BOARD_$(_var)IMAGE_EROFS_COMPRESS_HINTS),$(hide) echo "$(1)_erofs_compress_hints=$(BOARD_$(_var)IMAGE_EROFS_COMPRESS_HINTS)" >> $(2))
 $(if $(BOARD_$(_var)IMAGE_EROFS_PCLUSTER_SIZE),$(hide) echo "$(1)_erofs_pcluster_size=$(BOARD_$(_var)IMAGE_EROFS_PCLUSTER_SIZE)" >> $(2))
+$(if $(BOARD_$(_var)IMAGE_EROFS_ENABLE_DEDUPE),$(hide) echo "$(1)_erofs_enable_dedupe=$(BOARD_$(_var)IMAGE_EROFS_ENABLE_DEDUPE)" >> $(2))
 $(if $(BOARD_$(_var)IMAGE_EROFS_BLOCKSIZE),$(hide) echo "$(1)_erofs_blocksize=$(BOARD_$(_var)IMAGE_EROFS_BLOCKSIZE)" >> $(2))
 $(if $(BOARD_$(_var)IMAGE_EXTFS_INODE_COUNT),$(hide) echo "$(1)_extfs_inode_count=$(BOARD_$(_var)IMAGE_EXTFS_INODE_COUNT)" >> $(2))
 $(if $(BOARD_$(_var)IMAGE_EXTFS_RSV_PCT),$(hide) echo "$(1)_extfs_rsv_pct=$(BOARD_$(_var)IMAGE_EXTFS_RSV_PCT)" >> $(2))
@@ -2247,10 +2261,6 @@ $(if $(BOARD_$(_var)IMAGE_FILE_SYSTEM_TYPE),$(hide) echo "$(1)_fs_type=$(BOARD_$
 $(if $(BOARD_$(_var)IMAGE_JOURNAL_SIZE),$(hide) echo "$(1)_journal_size=$(BOARD_$(_var)IMAGE_JOURNAL_SIZE)" >> $(2))
 $(if $(BOARD_$(_var)IMAGE_PARTITION_RESERVED_SIZE),$(hide) echo "$(1)_reserved_size=$(BOARD_$(_var)IMAGE_PARTITION_RESERVED_SIZE)" >> $(2))
 $(if $(BOARD_$(_var)IMAGE_PARTITION_SIZE),$(hide) echo "$(1)_size=$(BOARD_$(_var)IMAGE_PARTITION_SIZE)" >> $(2))
-$(if $(BOARD_$(_var)IMAGE_SQUASHFS_BLOCK_SIZE),$(hide) echo "$(1)_squashfs_block_size=$(BOARD_$(_var)IMAGE_SQUASHFS_BLOCK_SIZE)" >> $(2))
-$(if $(BOARD_$(_var)IMAGE_SQUASHFS_COMPRESSOR),$(hide) echo "$(1)_squashfs_compressor=$(BOARD_$(_var)IMAGE_SQUASHFS_COMPRESSOR)" >> $(2))
-$(if $(BOARD_$(_var)IMAGE_SQUASHFS_COMPRESSOR_OPT),$(hide) echo "$(1)_squashfs_compressor_opt=$(BOARD_$(_var)IMAGE_SQUASHFS_COMPRESSOR_OPT)" >> $(2))
-$(if $(BOARD_$(_var)IMAGE_SQUASHFS_DISABLE_4K_ALIGN),$(hide) echo "$(1)_squashfs_disable_4k_align=$(BOARD_$(_var)IMAGE_SQUASHFS_DISABLE_4K_ALIGN)" >> $(2))
 $(if $(PRODUCT_$(_var)_BASE_FS_PATH),$(hide) echo "$(1)_base_fs_file=$(PRODUCT_$(_var)_BASE_FS_PATH)" >> $(2))
 $(eval _size := $(BOARD_$(_var)IMAGE_PARTITION_SIZE))
 $(eval _reserved := $(BOARD_$(_var)IMAGE_PARTITION_RESERVED_SIZE))
@@ -2323,7 +2333,6 @@ $(if $(filter true,$(TARGET_USERIMAGES_USE_EXT2)),$(hide) echo "fs_type=ext2" >>
 
 $(if $(filter true,$(TARGET_USERIMAGES_SPARSE_EXT_DISABLED)),,$(hide) echo "extfs_sparse_flag=-s" >> $(1))
 $(if $(filter true,$(TARGET_USERIMAGES_SPARSE_EROFS_DISABLED)),,$(hide) echo "erofs_sparse_flag=-s" >> $(1))
-$(if $(filter true,$(TARGET_USERIMAGES_SPARSE_SQUASHFS_DISABLED)),,$(hide) echo "squashfs_sparse_flag=-s" >> $(1))
 $(if $(filter true,$(TARGET_USERIMAGES_SPARSE_F2FS_DISABLED)),,$(hide) echo "f2fs_sparse_flag=-S" >> $(1))
 $(if $(BOARD_EROFS_COMPRESSOR),$(hide) echo "erofs_default_compressor=$(BOARD_EROFS_COMPRESSOR)" >> $(1))
 $(if $(BOARD_EROFS_COMPRESS_HINTS),$(hide) echo "erofs_default_compress_hints=$(BOARD_EROFS_COMPRESS_HINTS)" >> $(1))
@@ -2331,8 +2340,10 @@ $(if $(BOARD_EROFS_PCLUSTER_SIZE),$(hide) echo "erofs_pcluster_size=$(BOARD_EROF
 $(if $(BOARD_EROFS_BLOCKSIZE),$(hide) echo "erofs_blocksize=$(BOARD_EROFS_BLOCKSIZE)" >> $(1))
 $(if $(BOARD_EROFS_SHARE_DUP_BLOCKS),$(hide) echo "erofs_share_dup_blocks=$(BOARD_EROFS_SHARE_DUP_BLOCKS)" >> $(1))
 $(if $(BOARD_EROFS_USE_LEGACY_COMPRESSION),$(hide) echo "erofs_use_legacy_compression=$(BOARD_EROFS_USE_LEGACY_COMPRESSION)" >> $(1))
+$(if $(BOARD_EROFS_ENABLE_DEDUPE),$(hide) echo "erofs_enable_dedupe=$(BOARD_EROFS_ENABLE_DEDUPE)" >> $(1))
 $(if $(BOARD_EXT4_SHARE_DUP_BLOCKS),$(hide) echo "ext4_share_dup_blocks=$(BOARD_EXT4_SHARE_DUP_BLOCKS)" >> $(1))
 $(if $(BOARD_F2FS_BLOCKSIZE),$(hide) echo "f2fs_blocksize=$(BOARD_F2FS_BLOCKSIZE)" >> $(1))
+$(if $(BOARD_F2FS_PACKED_SSA),$(hide) echo "f2fs_packed_ssa=$(BOARD_F2FS_PACKED_SSA)" >> $(1))
 $(if $(BOARD_FLASH_LOGICAL_BLOCK_SIZE), $(hide) echo "flash_logical_block_size=$(BOARD_FLASH_LOGICAL_BLOCK_SIZE)" >> $(1))
 $(if $(BOARD_FLASH_ERASE_BLOCK_SIZE), $(hide) echo "flash_erase_block_size=$(BOARD_FLASH_ERASE_BLOCK_SIZE)" >> $(1))
 $(if $(filter eng, $(TARGET_BUILD_VARIANT)),$(hide) echo "verity_disable=true" >> $(1))
@@ -2722,7 +2733,8 @@ $(INSTALLED_RECOVERY_BUILD_PROP_TARGET): PRIVATE_RECOVERY_UI_PROPERTIES := \
     TARGET_RECOVERY_UI_BRIGHTNESS_FILE:brightness_file \
     TARGET_RECOVERY_UI_MAX_BRIGHTNESS_FILE:max_brightness_file \
     TARGET_RECOVERY_UI_BRIGHTNESS_NORMAL:brightness_normal_percent \
-    TARGET_RECOVERY_UI_BRIGHTNESS_DIMMED:brightness_dimmed_percent
+    TARGET_RECOVERY_UI_BRIGHTNESS_DIMMED:brightness_dimmed_percent \
+    TARGET_RECOVERY_UI_GRAPHICS_TIMEOUT_MS:graphics_timeout_ms
 
 # Parses the given list of build variables and writes their values as build properties if defined.
 # For example, if a target defines `TARGET_RECOVERY_UI_MARGIN_HEIGHT := 100`,
@@ -3131,8 +3143,6 @@ $(INSTALLED_VENDOR_DEBUG_RAMDISK_TARGET): $(INTERNAL_VENDOR_DEBUG_RAMDISK_TARGET
 $(call declare-1p-container,$(INSTALLED_VENDOR_DEBUG_RAMDISK_TARGET),)
 $(call declare-container-license-deps,$(INSTALLED_VENDOR_DEBUG_RAMDISK_TARGET),$(INTERNAL_VENDOR_DEBUG_RAMDISK_TARGET),$(PRODUCT_OUT)/:/)
 
-VENDOR_NOTICE_DEPS += $(INSTALLED_VENDOR_DEBUG_RAMDISK_TARGET)
-
 # -----------------------------------------------------------------
 # vendor_boot-debug.img.
 INSTALLED_VENDOR_DEBUG_BOOTIMAGE_TARGET := $(PRODUCT_OUT)/vendor_boot-debug.img
@@ -3174,28 +3184,10 @@ endif
 $(call declare-1p-container,$(INSTALLED_VENDOR_DEBUG_BOOTIMAGE_TARGET),)
 $(call declare-container-license-deps,$(INSTALLED_VENDOR_DEBUG_BOOTIMAGE_TARGET),$(INTERNAL_VENDOR_DEBUG_RAMDISK_TARGET),$(PRODUCT_OUT)/:/)
 
-VENDOR_NOTICE_DEPS += $(INSTALLED_VENDOR_DEBUG_BOOTIMAGE_TARGET)
-
 endif # BUILDING_DEBUG_VENDOR_BOOT_IMAGE
-
-# Appends a few test harness specific properties into the adb_debug.prop.
-ADDITIONAL_TEST_HARNESS_PROPERTIES := ro.audio.silent=1
-ADDITIONAL_TEST_HARNESS_PROPERTIES += ro.test_harness=1
 
 INTERNAL_DEBUG_RAMDISK_ADB_DEBUG_PROP_TARGET := $(strip $(filter $(TARGET_DEBUG_RAMDISK_OUT)/adb_debug.prop,$(INTERNAL_DEBUG_RAMDISK_FILES)))
 INTERNAL_TEST_HARNESS_RAMDISK_ADB_DEBUG_PROP_TARGET := $(TARGET_TEST_HARNESS_RAMDISK_OUT)/adb_debug.prop
-$(INTERNAL_TEST_HARNESS_RAMDISK_ADB_DEBUG_PROP_TARGET): $(INTERNAL_DEBUG_RAMDISK_ADB_DEBUG_PROP_TARGET)
-	$(hide) rm -f $@
-	$(hide) mkdir -p $(dir $@)
-ifdef INTERNAL_DEBUG_RAMDISK_ADB_DEBUG_PROP_TARGET
-	$(hide) cp $(INTERNAL_DEBUG_RAMDISK_ADB_DEBUG_PROP_TARGET) $@
-endif
-	$(hide) echo "" >> $@
-	$(hide) echo "#" >> $@
-	$(hide) echo "# ADDITIONAL TEST HARNESS PROPERTIES" >> $@
-	$(hide) echo "#" >> $@
-	$(hide) $(foreach line,$(ADDITIONAL_TEST_HARNESS_PROPERTIES), \
-	          echo "$(line)" >> $@;)
 
 $(call declare-1p-target,$(INTERNAL_TEST_HARNESS_RAMDISK_ADB_DEBUG_PROP_TARGET))
 
@@ -3203,6 +3195,135 @@ INSTALLED_FILES_OUTSIDE_IMAGES := $(filter-out $(TARGET_TEST_HARNESS_RAMDISK_OUT
 INTERNAL_TEST_HARNESS_RAMDISK_FILES := $(filter $(TARGET_TEST_HARNESS_RAMDISK_OUT)/%, \
     $(INTERNAL_TEST_HARNESS_RAMDISK_ADB_DEBUG_PROP_TARGET) \
     $(ALL_DEFAULT_INSTALLED_MODULES))
+
+# -----------------------------------------------------------------
+# vendor_boot_recovery_media.img and recovery_media.img (installer bundle)
+ifeq ($(BOARD_USES_RECOVERY_MEDIA),true)
+
+# Real path to the custom recovery media binary and rc script
+CUSTOM_RECOVERY_MEDIA_BINARY := $(call intermediates-dir-for,EXECUTABLES,recovery_media)/recovery_media
+CUSTOM_RECOVERY_MEDIA_RC := $(call intermediates-dir-for,ETC,recovery_media_init_rc_config)/recovery_media_init_rc_config
+INTERNAL_VENDOR_RAMDISK_RECOVERY_MEDIA_TARGET := $(call intermediates-dir-for,PACKAGING,vendor_boot_recovery_media)/vendor_ramdisk.cpio$(RAMDISK_EXT)
+INSTALLED_VENDOR_BOOT_RECOVERY_MEDIA_TARGET := $(PRODUCT_OUT)/vendor_boot_recovery_media.img
+
+MEDIA_INSTALLER_DEPS := \
+    $(TARGET_OUT_VENDOR_EXECUTABLES)/cgpt \
+    $(TARGET_OUT_VENDOR_EXECUTABLES)/partition-common.sh \
+    $(TARGET_OUT_VENDOR_EXECUTABLES)/partition-script.sh \
+    $(TARGET_OUT_VENDOR_EXECUTABLES)/partition-common-cgpt.sh \
+
+$(INTERNAL_VENDOR_RAMDISK_RECOVERY_MEDIA_TARGET): PRIVATE_STAGING_DIR := $(call intermediates-dir-for,PACKAGING,vendor_boot_recovery_media_ramdisk)
+$(INTERNAL_VENDOR_RAMDISK_RECOVERY_MEDIA_TARGET): $(MKBOOTFS) $(CUSTOM_RECOVERY_MEDIA_BINARY) $(CUSTOM_RECOVERY_MEDIA_RC) $(INTERNAL_VENDOR_RAMDISK_TARGET) $(INTERNAL_VENDOR_RAMDISK_FRAGMENT_TARGETS) $(MEDIA_INSTALLER_DEPS) | $(COMPRESSION_COMMAND_DEPS)
+	@echo "Target vendor ramdisk fragment (all merged for media): $@"
+	$(hide) rm -rf $(PRIVATE_STAGING_DIR) && mkdir -p $(PRIVATE_STAGING_DIR)
+	$(hide) if [ -n "$(INTERNAL_VENDOR_RAMDISK_TARGET)" ]; then \
+	    $(LZ4) -d -c $(INTERNAL_VENDOR_RAMDISK_TARGET) | (cd $(PRIVATE_STAGING_DIR) && cpio -i -u); \
+	fi
+	$(hide) $(foreach fragment,$(INTERNAL_VENDOR_RAMDISK_FRAGMENT_TARGETS), \
+	    $(LZ4) -d -c $(fragment) | (cd $(PRIVATE_STAGING_DIR) && cpio -i -u); \
+	)
+
+	# Purge large unnecessary files from the merged ramdisk to fit in 32MB
+	$(hide) rm -f $(PRIVATE_STAGING_DIR)/system/bin/adbd
+	$(hide) rm -f $(PRIVATE_STAGING_DIR)/system/bin/fastbootd
+	$(hide) rm -f $(PRIVATE_STAGING_DIR)/system/bin/strace
+	$(hide) rm -rf $(PRIVATE_STAGING_DIR)/res/images
+
+	$(hide) mkdir -p $(PRIVATE_STAGING_DIR)/system/bin $(PRIVATE_STAGING_DIR)/vendor/bin $(PRIVATE_STAGING_DIR)/system/lib64 $(PRIVATE_STAGING_DIR)/vendor/etc/init
+	$(hide) cp -f $(CUSTOM_RECOVERY_MEDIA_BINARY) $(PRIVATE_STAGING_DIR)/system/bin/recovery
+	$(hide) cp -f $(CUSTOM_RECOVERY_MEDIA_BINARY) $(PRIVATE_STAGING_DIR)/vendor/bin/recovery_media
+	$(hide) cp -f $(CUSTOM_RECOVERY_MEDIA_RC) $(PRIVATE_STAGING_DIR)/vendor/etc/init/recovery_media.rc
+
+	$(hide) cp -f $(MEDIA_INSTALLER_DEPS) $(PRIVATE_STAGING_DIR)/system/bin/
+
+	$(hide) if [ -d $(PRIVATE_STAGING_DIR)/first_stage_ramdisk ]; then \
+	    mkdir -p $(PRIVATE_STAGING_DIR)/first_stage_ramdisk/system/bin $(PRIVATE_STAGING_DIR)/first_stage_ramdisk/vendor/bin; \
+	    cp -f $(CUSTOM_RECOVERY_MEDIA_BINARY) $(PRIVATE_STAGING_DIR)/first_stage_ramdisk/system/bin/recovery; \
+	    cp -f $(CUSTOM_RECOVERY_MEDIA_BINARY) $(PRIVATE_STAGING_DIR)/first_stage_ramdisk/vendor/bin/recovery_media; \
+	fi
+	$(hide) $(MKBOOTFS) $(PRIVATE_STAGING_DIR) | $(COMPRESSION_COMMAND) > $@
+
+$(INSTALLED_VENDOR_BOOT_RECOVERY_MEDIA_TARGET): PRIVATE_BOOTCONFIG := androidboot.init_rc=/vendor/etc/init/recovery_media.rc
+$(INSTALLED_VENDOR_BOOT_RECOVERY_MEDIA_TARGET): $(MKBOOTIMG) $(INTERNAL_VENDOR_RAMDISK_RECOVERY_MEDIA_TARGET) $(AVBTOOL) $(INTERNAL_VENDOR_BOOTCONFIG_TARGET) $(INTERNAL_VENDOR_RAMDISK_FRAGMENT_TARGETS) $(INTERNAL_VENDOR_RAMDISK_TARGET)
+	@echo "Target Recovery Media Image: $@"
+	$(hide) rm -f $(dir $@)vendor-bootconfig-recovery-media.img
+	$(hide) if [ -f "$(INTERNAL_VENDOR_BOOTCONFIG_TARGET)" ]; then \
+	    sed -e 's/androidboot.force_normal_boot *= *"1"/androidboot.force_normal_boot = "0"/' \
+	        -e 's/androidboot.force_normal_boot=1/androidboot.force_normal_boot=0/' \
+	        $(INTERNAL_VENDOR_BOOTCONFIG_TARGET) > $(dir $@)vendor-bootconfig-recovery-media.img; \
+	else \
+	    echo "androidboot.force_normal_boot=0" > $(dir $@)vendor-bootconfig-recovery-media.img; \
+	fi
+	$(hide) if ! grep -q "androidboot.force_normal_boot" $(dir $@)vendor-bootconfig-recovery-media.img; then \
+	    echo "androidboot.force_normal_boot=0" >> $(dir $@)vendor-bootconfig-recovery-media.img; \
+	fi
+	$(hide) echo "$(PRIVATE_BOOTCONFIG)" >> $(dir $@)vendor-bootconfig-recovery-media.img
+	$(hide) $(MKBOOTIMG) \
+		$(filter-out --vendor_bootconfig $(INTERNAL_VENDOR_BOOTCONFIG_TARGET),$(INTERNAL_VENDOR_BOOTIMAGE_ARGS)) \
+		$(BOARD_MKBOOTIMG_ARGS) \
+		--vendor_ramdisk $(INTERNAL_VENDOR_RAMDISK_RECOVERY_MEDIA_TARGET) \
+		--vendor_bootconfig $(dir $@)vendor-bootconfig-recovery-media.img \
+		--vendor_boot $@
+ifeq ($(BOARD_AVB_ENABLE),true)
+	$(call assert-max-image-size,$@,$(call get-hash-image-max-size,$(BOARD_VENDOR_BOOTIMAGE_PARTITION_SIZE)))
+	$(hide) $(AVBTOOL) add_hash_footer \
+	    --image $@ \
+	    $(call get-partition-size-argument,$(BOARD_VENDOR_BOOTIMAGE_PARTITION_SIZE)) \
+	    --salt $$(sha256sum $(BUILD_NUMBER_FILE) $(BUILD_DATETIME_FILE) | cut -d " " -f 1 | tr -d '\n') \
+	    --partition_name vendor_boot $(INTERNAL_AVB_VENDOR_BOOT_SIGNING_ARGS) \
+	    $(BOARD_AVB_VENDOR_BOOT_ADD_HASH_FOOTER_ARGS)
+else
+	$(call assert-max-image-size,$@,$(BOARD_VENDOR_BOOTIMAGE_PARTITION_SIZE))
+endif
+
+# recovery_media.img bundle (installer kernel image)
+INSTALLED_RECOVERY_MEDIA_TARGET := $(PRODUCT_OUT)/recovery_media.img
+$(INSTALLED_RECOVERY_MEDIA_TARGET): PRIVATE_STAGING_DIR := $(call intermediates-dir-for,PACKAGING,recovery_media_bundle)
+$(INSTALLED_RECOVERY_MEDIA_TARGET): $(MKEROFS) $(AVBTOOL) $(INSTALLED_BOOTIMAGE_TARGET) $(INSTALLED_INIT_BOOT_IMAGE_TARGET) $(INSTALLED_PVMFWIMAGE_TARGET) $(INSTALLED_VENDOR_BOOT_RECOVERY_MEDIA_TARGET) $(INSTALLED_DTBOIMAGE_TARGET)
+	@echo "Target Recovery Media EROFS Image: $@"
+	$(hide) rm -rf $(PRIVATE_STAGING_DIR) && mkdir -p $(PRIVATE_STAGING_DIR)
+	$(hide) cp $(INSTALLED_BOOTIMAGE_TARGET) $(PRIVATE_STAGING_DIR)/boot.img
+	$(hide) cp $(INSTALLED_INIT_BOOT_IMAGE_TARGET) $(PRIVATE_STAGING_DIR)/init_boot.img
+	$(hide) cp $(INSTALLED_VENDOR_BOOT_RECOVERY_MEDIA_TARGET) $(PRIVATE_STAGING_DIR)/vendor_boot.img
+	$(hide) if [ -f "$(INSTALLED_PVMFWIMAGE_TARGET)" ]; then \
+	    cp $(INSTALLED_PVMFWIMAGE_TARGET) $(PRIVATE_STAGING_DIR)/pvmfw.img; \
+	    PVMFW_ARG="--include_descriptors_from_image $(INSTALLED_PVMFWIMAGE_TARGET)"; \
+	else \
+	    truncate -s 1M $(PRIVATE_STAGING_DIR)/pvmfw.img; \
+	    PVMFW_ARG=""; \
+	fi; \
+	if [ -f "$(INSTALLED_DTBOIMAGE_TARGET)" ]; then \
+	    cp $(INSTALLED_DTBOIMAGE_TARGET) $(PRIVATE_STAGING_DIR)/dtbo.img; \
+	    DTBO_ARG="--include_descriptors_from_image $(INSTALLED_DTBOIMAGE_TARGET)"; \
+	else \
+	    DTBO_ARG=""; \
+	fi; \
+	$(AVBTOOL) make_vbmeta_image \
+	    --rollback_index $(if $(BOARD_AVB_ROLLBACK_INDEX),$(BOARD_AVB_ROLLBACK_INDEX),0) \
+	    --output $(PRIVATE_STAGING_DIR)/vbmeta \
+	    --algorithm $(if $(BOARD_AVB_RECOVERY_MEDIA_ALGORITHM),$(BOARD_AVB_RECOVERY_MEDIA_ALGORITHM),$(BOARD_AVB_ALGORITHM)) \
+	    --key $(if $(BOARD_AVB_RECOVERY_MEDIA_KEY_PATH),$(BOARD_AVB_RECOVERY_MEDIA_KEY_PATH),$(BOARD_AVB_KEY_PATH)) \
+	    --include_descriptors_from_image $(INSTALLED_BOOTIMAGE_TARGET) \
+	    --include_descriptors_from_image $(INSTALLED_INIT_BOOT_IMAGE_TARGET) \
+	    --include_descriptors_from_image $(INSTALLED_VENDOR_BOOT_RECOVERY_MEDIA_TARGET) \
+	    $$DTBO_ARG \
+	    $$PVMFW_ARG
+	$(hide) $(MKEROFS) -z lz4hc,9 $@ $(PRIVATE_STAGING_DIR)
+	$(hide) rm -rf $(PRIVATE_STAGING_DIR)
+
+# Provide recovery_media.img as recovery-kernel for the packing script
+$(PRODUCT_OUT)/recovery-kernel: $(INSTALLED_RECOVERY_MEDIA_TARGET)
+	$(hide) cp -f $< $@
+
+.PHONY: recovery-media-image
+recovery-media-image: $(INSTALLED_RECOVERY_MEDIA_TARGET) $(PRODUCT_OUT)/recovery-kernel
+
+$(call dist-for-goals,dist_files,$(INSTALLED_RECOVERY_MEDIA_TARGET))
+
+# Ensure the packing script depends on our dynamic recovery image
+$(PACK_RECOVERY_IMAGE_TARGET): $(INSTALLED_RECOVERY_MEDIA_TARGET)
+
+endif # BOARD_USES_RECOVERY_MEDIA
 
 # The order is important here. The test harness ramdisk staging directory has to
 # come last so that it can override the adb_debug.prop in the debug ramdisk
@@ -3312,8 +3433,6 @@ $(INSTALLED_VENDOR_TEST_HARNESS_RAMDISK_TARGET): $(INTERNAL_VENDOR_TEST_HARNESS_
 $(call declare-1p-container,$(INSTALLED_VENDOR_TEST_HARNESS_RAMDISK_TARGET),)
 $(call declare-container-license-deps,$(INSTALLED_VENDOR_TEST_HARNESS_RAMDISK_TARGET),$(INTERNAL_VENDOR_TEST_HARNESS_RAMDISK_TARGET),$(PRODUCT_OUT)/:/)
 
-VENDOR_NOTICE_DEPS += $(INSTALLED_VENDOR_TEST_HARNESS_RAMDISK_TARGET)
-
 # -----------------------------------------------------------------
 # vendor_boot-test-harness.img.
 INSTALLED_VENDOR_TEST_HARNESS_BOOTIMAGE_TARGET := $(PRODUCT_OUT)/vendor_boot-test-harness.img
@@ -3333,8 +3452,6 @@ $(INSTALLED_VENDOR_TEST_HARNESS_BOOTIMAGE_TARGET): $(INTERNAL_VENDOR_RAMDISK_FRA
 
 $(call declare-1p-container,$(INSTALLED_VENDOR_TEST_HARNESS_BOOTIMAGE_TARGET),)
 $(call declare-container-license-deps,$(INSTALLED_VENDOR_TEST_HARNESS_BOOTIMAGE_TARGET),$(INTERNAL_VENDOR_TEST_HARNESS_RAMDISK_TARGET),$(PRODUCT_OUT)/:/)
-
-VENDOR_NOTICE_DEPS += $(INSTALLED_VENDOR_TEST_HARNESS_BOOTIMAGE_TARGET)
 
 endif # BUILDING_DEBUG_VENDOR_BOOT_IMAGE
 
@@ -3642,6 +3759,8 @@ INSTALLED_FILES_OUTSIDE_IMAGES := $(filter-out $(TARGET_OUT)/%, $(INSTALLED_FILE
 ifdef BUILDING_SYSTEM_IMAGE
 INTERNAL_SYSTEMIMAGE_FILES := $(sort $(filter $(TARGET_OUT)/%, \
     $(ALL_DEFAULT_INSTALLED_MODULES)))
+
+$(eval $(call filter-and-merge-sysconfig,system,$(TARGET_OUT),INTERNAL_SYSTEMIMAGE_FILES))
 endif
 
 # Create symlink /system/vendor to /vendor if necessary.
@@ -3776,17 +3895,24 @@ ifeq (REL,$(PLATFORM_VERSION_CODENAME))
 system_file_diff_allowlist_next := $(ALL_MODULES.system_image_diff_allowlist_next.INSTALLED)
 $(system_file_diff_timestamp): PRIVATE_ALLOWLIST_NEXT := $(system_file_diff_allowlist_next)
 endif
+# Targets defining the soong system image for the first time may use a temporary
+# allowlist before all diffs are cleared and ready to use the soong system
+# image by defining the allowlist file in PRODUCT_TEMP_SYSTEM_DIFF_ALLOWLIST.
+# Targets must clear the allowlist for their final release.
+$(system_file_diff_timestamp): PRIVATE_ALLOWLIST_TEMP := $(PRODUCT_TEMP_SYSTEM_DIFF_ALLOWLIST)
 $(system_file_diff_timestamp): \
 	    $(systemimage_intermediates)/file_list.txt \
 	    $(ALL_MODULES.$(PRODUCT_SOONG_DEFINED_SYSTEM_IMAGE).FILESYSTEM_FILELIST) \
 	    $(ALL_MODULES.system_image_diff_allowlist.INSTALLED) \
 	    $(system_file_diff_allowlist_next) \
+	    $(PRODUCT_TEMP_SYSTEM_DIFF_ALLOWLIST) \
 	    $(file_list_diff)
 	$(file_list_diff) $(systemimage_intermediates)/file_list.txt \
 	  $(ALL_MODULES.$(PRODUCT_SOONG_DEFINED_SYSTEM_IMAGE).FILESYSTEM_FILELIST) \
 	  $(PRODUCT_SOONG_DEFINED_SYSTEM_IMAGE) \
 	  --allowlists $(ALL_MODULES.system_image_diff_allowlist.INSTALLED) \
-	  $(PRIVATE_ALLOWLIST_NEXT)
+	  $(PRIVATE_ALLOWLIST_NEXT) \
+	  $(PRIVATE_ALLOWLIST_TEMP)
 	touch $@
 
 $(BUILT_SYSTEMIMAGE): $(system_file_diff_timestamp)
@@ -4131,6 +4257,8 @@ $(call define declare-0p-target,$(vendor_linker_config_file),)
 INTERNAL_VENDORIMAGE_FILES += $(vendor_linker_config_file)
 ALL_DEFAULT_INSTALLED_MODULES += $(vendor_linker_config_file)
 
+$(eval $(call filter-and-merge-sysconfig,vendor,$(TARGET_OUT_VENDOR),INTERNAL_VENDORIMAGE_FILES))
+
 INSTALLED_FILES_FILE_VENDOR := $(PRODUCT_OUT)/installed-files-vendor.txt
 INSTALLED_FILES_JSON_VENDOR := $(INSTALLED_FILES_FILE_VENDOR:.txt=.json)
 $(INSTALLED_FILES_FILE_VENDOR): .KATI_IMPLICIT_OUTPUTS := $(INSTALLED_FILES_JSON_VENDOR)
@@ -4175,8 +4303,6 @@ $(INSTALLED_VENDORIMAGE_TARGET): \
     $(vendorimage_intermediates)/file_list.txt
 	$(build-vendorimage-target)
 
-VENDOR_NOTICE_DEPS += $(INSTALLED_VENDORIMAGE_TARGET)
-
 $(call declare-container-license-metadata,$(INSTALLED_VENDORIMAGE_TARGET),legacy_proprietary,proprietary,,"Vendor Image",vendor)
 $(call declare-container-license-deps,$(INSTALLED_VENDORIMAGE_TARGET),$(INTERNAL_USERIMAGES_DEPS) $(INTERNAL_VENDORIMAGE_FILES) $(RECOVERY_FROM_BOOT_PATH),$(PRODUCT_OUT)/:/)
 
@@ -4218,6 +4344,7 @@ $(call define declare-1p-target,$(product_linker_config_file),)
 INTERNAL_PRODUCTIMAGE_FILES += $(product_linker_config_file)
 ALL_DEFAULT_INSTALLED_MODULES += $(product_linker_config_file)
 
+$(eval $(call filter-and-merge-sysconfig,product,$(TARGET_OUT_PRODUCT),INTERNAL_PRODUCTIMAGE_FILES))
 
 INSTALLED_FILES_FILE_PRODUCT := $(PRODUCT_OUT)/installed-files-product.txt
 INSTALLED_FILES_JSON_PRODUCT := $(INSTALLED_FILES_FILE_PRODUCT:.txt=.json)
@@ -4262,8 +4389,6 @@ $(INSTALLED_PRODUCTIMAGE_TARGET): \
     $(productimage_intermediates)/file_list.txt
 	$(build-productimage-target)
 
-PRODUCT_NOTICE_DEPS += $(INSTALLED_PRODUCTIMAGE_TARGET)
-
 $(call declare-1p-container,$(INSTALLED_PRODUCTIMAGE_TARGET),)
 $(call declare-container-license-deps,$(INSTALLED_PRODUCTIMAGE_TARGET),$(INTERNAL_USERIMAGES_DEPS) $(INTERNAL_PRODUCTIMAGE_FILES) $(INSTALLED_FILES_FILE_PRODUCT),$(PRODUCT_OUT)/:/)
 
@@ -4286,6 +4411,8 @@ ifdef BUILDING_SYSTEM_EXT_IMAGE
 INTERNAL_SYSTEM_EXTIMAGE_FILES := \
     $(filter $(TARGET_OUT_SYSTEM_EXT)/%,\
       $(ALL_DEFAULT_INSTALLED_MODULES))
+
+$(eval $(call filter-and-merge-sysconfig,system_ext,$(TARGET_OUT_SYSTEM_EXT),INTERNAL_SYSTEM_EXTIMAGE_FILES))
 
 INSTALLED_FILES_FILE_SYSTEM_EXT := $(PRODUCT_OUT)/installed-files-system_ext.txt
 INSTALLED_FILES_JSON_SYSTEM_EXT := $(INSTALLED_FILES_FILE_SYSTEM_EXT:.txt=.json)
@@ -4331,8 +4458,6 @@ $(INSTALLED_SYSTEM_EXTIMAGE_TARGET): \
     $(INSTALLED_FILES_FILE_SYSTEM_EXT) \
     $(system_extimage_intermediates)/file_list.txt
 	$(build-system_extimage-target)
-
-SYSTEM_EXT_NOTICE_DEPS += $(INSTALLED_SYSTEM_EXTIMAGE_TARGET)
 
 $(call declare-1p-container,$(INSTALLED_SYSTEM_EXTIMAGE_TARGET),)
 $(call declare-container-license-deps,$(INSTALLED_SYSTEM_EXTIMAGE_TARGET),$(INTERNAL_USERIMAGES_DEPS) $(INTERNAL_SYSTEM_EXTIMAGE_FILES) $(INSTALLED_FILES_FILE_SYSTEM_EXT),$(PRODUCT_OUT)/:/)
@@ -4421,8 +4546,6 @@ $(INSTALLED_ODMIMAGE_TARGET): \
     $(odmimage_intermediates)/file_list.txt
 	$(build-odmimage-target)
 
-ODM_NOTICE_DEPS += $(INSTALLED_ODMIMAGE_TARGET)
-
 $(call declare-1p-container,$(INSTALLED_ODMIMAGE_TARGET),)
 $(call declare-container-license-deps,$(INSTALLED_ODMIMAGE_TARGET),$(INTERNAL_USERIMAGES_DEPS) $(INTERNAL_ODMIMAGE_FILES) $(INSTALLED_FILES_FILE_ODM),$(PRODUCT_OUT)/:/)
 
@@ -4490,8 +4613,6 @@ $(INSTALLED_VENDOR_DLKMIMAGE_TARGET): \
     $(vendor_dlkmimage_intermediates)/file_list.txt
 	$(build-vendor_dlkmimage-target)
 
-VENDOR_DLKM_NOTICE_DEPS += $(INSTALLED_VENDOR_DLKMIMAGE_TARGET)
-
 $(call declare-1p-container,$(INSTALLED_VENDOR_DLKMIMAGE_TARGET),)
 $(call declare-container-license-deps,$(INSTALLED_VENDOR_DLKMIMAGE_TARGET),$(INTERNAL_USERIMAGES_DEPS) $(INTERNAL_VENDOR_DLKMIMAGE_FILES) $(INSTALLED_FILES_FILE_VENDOR_DLKM),$(PRODUCT_OUT)/:/)
 
@@ -4558,8 +4679,6 @@ $(INSTALLED_ODM_DLKMIMAGE_TARGET): \
     $(INSTALLED_FILES_FILE_ODM_DLKM) \
     $(odm_dlkmimage_intermediates)/file_list.txt
 	$(build-odm_dlkmimage-target)
-
-ODM_DLKM_NOTICE_DEPS += $(INSTALLED_ODM_DLKMIMAGE_TARGET)
 
 $(call declare-1p-container,$(INSTALLED_ODM_DLKMIMAGE_TARGET),)
 $(call declare-container-license-deps,$(INSTALLED_ODM_DLKMIMAGE_TARGET),$(INTERNAL_USERIMAGES_DEPS) $(INTERNAL_ODM_DLKMIMAGE_FILES) $(INSTALLED_FILES_FILE_ODM_DLKM),$(PRODUCT_OUT)/:/)
@@ -4630,8 +4749,6 @@ $(INSTALLED_SYSTEM_DLKMIMAGE_TARGET): \
     $(system_dlkmimage_intermediates)/file_list.txt
 	$(build-system_dlkmimage-target)
 
-SYSTEM_DLKM_NOTICE_DEPS += $(INSTALLED_SYSTEM_DLKMIMAGE_TARGET)
-
 $(call declare-1p-container,$(INSTALLED_SYSTEM_DLKMIMAGE_TARGET),)
 $(call declare-container-license-deps,$(INSTALLED_SYSTEM_DLKMIMAGE_TARGET),$(INTERNAL_USERIMAGES_DEPS) $(INTERNAL_SYSTEM_DLKMIMAGE_FILES) $(INSTALLED_FILES_FILE_SYSTEM_DLKM),$(PRODUCT_OUT)/:/)
 
@@ -4653,31 +4770,11 @@ ifeq ($(BOARD_USES_PVMFWIMAGE),true)
 .PHONY: pvmfwimage
 pvmfwimage: $(INSTALLED_PVMFWIMAGE_TARGET)
 
-INSTALLED_PVMFWIMAGE_TARGET := $(PRODUCT_OUT)/pvmfw.img
 INSTALLED_PVMFW_EMBEDDED_AVBKEY_TARGET := $(PRODUCT_OUT)/pvmfw_embedded.avbpubkey
 INSTALLED_PVMFW_BINARY_TARGET := $(call module-target-built-files,pvmfw_bin)
 INTERNAL_PVMFWIMAGE_FILES := $(call module-target-built-files,pvmfw_img)
 INTERNAL_PVMFW_EMBEDDED_AVBKEY := $(call module-target-built-files,pvmfw_embedded_key_pub_bin)
 INTERNAL_PVMFW_SYMBOL := $(TARGET_OUT_EXECUTABLES_UNSTRIPPED)/pvmfw
-
-# If pvmfw target is not available and there is a prebuilt available use prebuilt
-# NOTE: This is only a temporary feature for x86_64 and is not meant to be supported for long.
-# TODO(b/391333413): Don't allow use of pvmfw prebuilts as soon as it is possible
-ifeq ($(INTERNAL_PVMFWIMAGE_FILES),)
-ifneq ($(PRODUCT_PVMFW_IMAGE_PREBUILT),)
-INTERNAL_PVMFWIMAGE_FILES := $(call module-target-built-files,$(PRODUCT_PVMFW_IMAGE_PREBUILT))
-INTERNAL_PVMFW_SYMBOL :=
-
-ifneq ($(PRODUCT_PVMFW_BIN_PREBUILT),)
-INSTALLED_PVMFW_BINARY_TARGET := $(call module-target-built-files,$(PRODUCT_PVMFW_BIN_PREBUILT))
-endif # PRODUCT_PVMFW_BIN_PREBUILT
-
-ifneq ($(PRODUCT_PVMFW_EMBEDDED_AVBKEY_PREBUILT),)
-INTERNAL_PVMFW_EMBEDDED_AVBKEY := $(call module-target-built-files,$(PRODUCT_PVMFW_EMBEDDED_AVBKEY_PREBUILT))
-endif # PRODUCT_PVMFW_EMBEDDED_AVBKEY_PREBUILT
-
-endif # PRODUCT_PVMFW_IMAGE_PREBUILT
-endif # INTERNAL_PVMFWIMAGE_FILES
 
 $(call declare-1p-container,$(INSTALLED_PVMFWIMAGE_TARGET),)
 $(call declare-container-license-deps,$(INSTALLED_PVMFWIMAGE_TARGET),$(INTERNAL_PVMFWIMAGE_FILES),$(PRODUCT_OUT)/:/)
@@ -4869,7 +4966,7 @@ BOARD_AVB_SYSTEM_DLKM_ADD_HASHTREE_FOOTER_ARGS += \
 
 # Appends fingerprint and security patch level as a AVB property descriptor.
 BOARD_AVB_SYSTEM_ADD_HASHTREE_FOOTER_ARGS += \
-    --prop com.android.build.system.fingerprint:$(BUILD_FINGERPRINT_FROM_FILE) \
+    --prop com.android.build.system.fingerprint:$(BUILD_SYSTEM_FINGERPRINT_FROM_FILE) \
     --prop com.android.build.system.security_patch:$(PLATFORM_SECURITY_PATCH)
 
 BOARD_AVB_PRODUCT_ADD_HASHTREE_FOOTER_ARGS += \
@@ -4887,10 +4984,10 @@ BOARD_AVB_INIT_BOOT_ADD_HASH_FOOTER_ARGS += \
     --prop com.android.build.init_boot.fingerprint:$(BUILD_FINGERPRINT_FROM_FILE)
 
 BOARD_AVB_VENDOR_BOOT_ADD_HASH_FOOTER_ARGS += \
-    --prop com.android.build.vendor_boot.fingerprint:$(BUILD_FINGERPRINT_FROM_FILE) \
+    --prop com.android.build.vendor_boot.fingerprint:$(BUILD_FINGERPRINT_FROM_FILE)
 
 BOARD_AVB_VENDOR_KERNEL_BOOT_ADD_HASH_FOOTER_ARGS += \
-    --prop com.android.build.vendor_kernel_boot.fingerprint:$(BUILD_FINGERPRINT_FROM_FILE) \
+    --prop com.android.build.vendor_kernel_boot.fingerprint:$(BUILD_FINGERPRINT_FROM_FILE)
 
 BOARD_AVB_RECOVERY_ADD_HASH_FOOTER_ARGS += \
     --prop com.android.build.recovery.fingerprint:$(BUILD_FINGERPRINT_FROM_FILE)
@@ -5678,10 +5775,8 @@ endif # ENABLE_UFFD_GC == "default"
 
 # -- Check VINTF compatibility of build.
 # Skip partial builds; only check full builds. Only check if:
-# - PRODUCT_ENFORCE_VINTF_MANIFEST is true
 # - system / vendor VINTF metadata exists
 # - Building product / system_ext / odm images if board has product / system_ext / odm images
-ifeq ($(PRODUCT_ENFORCE_VINTF_MANIFEST),true)
 ifeq ($(check_vintf_has_system),true)
 ifeq ($(check_vintf_has_vendor),true)
 ifeq ($(filter true,$(BUILDING_ODM_IMAGE)),$(filter true,$(BOARD_USES_ODMIMAGE)))
@@ -5753,7 +5848,6 @@ endif # BUILDING_PRODUCT_IMAGE equals BOARD_USES_PRODUCTIMAGE
 endif # BUILDING_ODM_IMAGE equals BOARD_USES_ODMIMAGE
 endif # check_vintf_has_vendor
 endif # check_vintf_has_system
-endif # PRODUCT_ENFORCE_VINTF_MANIFEST
 
 # Add all logs of VINTF checks to dist builds
 droid_targets: $(check_vintf_all_deps)
@@ -5929,7 +6023,6 @@ INTERNAL_OTATOOLS_MODULES := \
   mkfs.erofs \
   mkf2fsuserimg \
   mksquashfs \
-  mksquashfsimage \
   mkuserimg_mke2fs \
   ota_extractor \
   ota_from_target_files \
@@ -6270,9 +6363,7 @@ endif # BOARD_AVB_ENABLE
 endif # BOARD_USES_PVMFWIMAGE
 	$(call dump-dynamic-partitions-info,$@)
 	@# VINTF checks
-ifeq ($(PRODUCT_ENFORCE_VINTF_MANIFEST),true)
 	$(hide) echo "vintf_enforce=true" >> $@
-endif
 ifdef ODM_MANIFEST_SKUS
 	$(hide) echo "vintf_odm_manifest_skus=$(ODM_MANIFEST_SKUS)" >> $@
 endif
@@ -6507,6 +6598,13 @@ define copy-image-and-generate-map
   )
 endef
 
+HAS_ANY_EROFS_PARTITION :=
+$(foreach image_type,INIT_BOOT BOOT VENDOR_BOOT VENDOR_KERNEL_BOOT SYSTEM VENDOR CACHE USERDATA PRODUCT SYSTEM_EXT OEM ODM VENDOR_DLKM ODM_DLKM SYSTEM_DLKM VBMETA VBMETA_SYSTEM VBMETA_VENDOR VBMETA_SYSTEM_DLKM VBMETA_VENDOR_DLKM, \
+  $(if $(BUILDING_$(image_type)_IMAGE), \
+    $(if $(filter erofs,$(BOARD_$(image_type)IMAGE_FILE_SYSTEM_TYPE)), \
+      $(eval HAS_ANY_EROFS_PARTITION := true))))
+.KATI_READONLY := HAS_ANY_EROFS_PARTITION
+
 # By conditionally including the dependency of the target files package on the
 # full system image deps, we speed up builds that do not build the system
 # image.
@@ -6546,6 +6644,8 @@ endif
 
 ifdef BUILDING_VENDOR_KERNEL_BOOT_IMAGE
   $(BUILT_TARGET_FILES_DIR): $(INTERNAL_VENDOR_KERNEL_RAMDISK_FILES)
+else ifdef BOARD_PREBUILT_VENDOR_KERNEL_BOOT_IMAGE
+  $(BUILT_TARGET_FILES_DIR): $(INSTALLED_VENDOR_KERNEL_BOOTIMAGE_TARGET)
 endif
 
 ifdef BUILDING_RECOVERY_IMAGE
@@ -6646,6 +6746,14 @@ $(BUILT_TARGET_FILES_DIR): $(INSTALLED_BOOTLOADER_MODULE)
 droidcore-unbundled: $(INSTALLED_BOOTLOADER_MODULE)
 endif
 
+# Add a dependency for the signed desktop firmware. We need it included in the
+# target_files.zip so that the unsigned firmware can be swapped with the signed
+# firmware when the target files are signed.
+DESKTOP_SIGNED_FW_ZIP := $(call module-built-files,desktop-firmware-zip-signed)
+ifneq ($(DESKTOP_SIGNED_FW_ZIP),)
+  $(BUILT_TARGET_FILES_DIR): $(DESKTOP_SIGNED_FW_ZIP)
+endif
+
 # Depending on the various images guarantees that the underlying
 # directories are up-to-date.
 $(BUILT_TARGET_FILES_DIR): \
@@ -6663,6 +6771,7 @@ $(BUILT_TARGET_FILES_DIR): \
 	    $(INSTALLED_DTBIMAGE_TARGET) \
 	    $(INSTALLED_2NDBOOTLOADER_TARGET) \
 	    $(INSTALLED_VENDOR_KERNEL_RAMDISK_TARGET) \
+	    $(INSTALLED_INIT_BOOT_IMAGE_TARGET) \
 	    $(BUILT_RAMDISK_16K_TARGET) \
 	    $(BUILT_KERNEL_16K_TARGET) \
 	    $(BUILT_BOOTIMAGE_16K_TARGET) \
@@ -6883,6 +6992,7 @@ endif
 	@# Extra contents of the OTA package
 	$(hide) mkdir -p $(zip_root)/OTA
 	$(hide) cp $(INSTALLED_ANDROID_INFO_TXT_TARGET) $(zip_root)/OTA/
+	$(hide) $(foreach file,$(INSTALLED_UPDATE_PACKAGE_FILES),cp $(file) $(zip_root)/;)
 ifdef BUILDING_RAMDISK_IMAGE
 ifeq (true,$(BOARD_IMG_USE_RAMDISK))
 	@# Contents of the ramdisk image
@@ -6969,6 +7079,10 @@ ifdef BOARD_PREBUILT_VENDOR_BOOTIMAGE
 	$(hide) mkdir -p $(zip_root)/IMAGES
 	$(hide) cp $(INSTALLED_VENDOR_BOOTIMAGE_TARGET) $(zip_root)/IMAGES/
 endif
+ifdef BOARD_PREBUILT_VENDOR_KERNEL_BOOT_IMAGE
+	$(hide) mkdir -p $(zip_root)/IMAGES
+	$(hide) cp $(INSTALLED_VENDOR_KERNEL_BOOTIMAGE_TARGET) $(zip_root)/IMAGES/
+endif
 ifdef BOARD_PREBUILT_VENDORIMAGE
 	$(hide) mkdir -p $(zip_root)/IMAGES
 	$(hide) cp $(INSTALLED_VENDORIMAGE_TARGET) $(zip_root)/IMAGES/
@@ -7040,6 +7154,10 @@ ifeq ($(BOARD_USES_PVMFWIMAGE),true)
 	$(hide) mkdir -p $(zip_root)/PVMFW
 	$(hide) cp $(INSTALLED_PVMFW_BINARY_TARGET) $(zip_root)/PVMFW/
 endif
+ifneq ($(DESKTOP_SIGNED_FW_ZIP),)
+	$(hide) mkdir -p $(zip_root)/SIGNED_PREBUILTS
+	$(hide) cp $(DESKTOP_SIGNED_FW_ZIP) $(zip_root)/SIGNED_PREBUILTS/ap-ec-fw-signed.zip
+endif
 ifdef BOARD_PREBUILT_BOOTLOADER
 	$(hide) mkdir -p $(zip_root)/IMAGES
 	$(hide) cp $(INSTALLED_BOOTLOADER_MODULE) $(zip_root)/IMAGES/
@@ -7100,8 +7218,10 @@ ifdef BOARD_KERNEL_PAGESIZE
 	$(hide) echo "$(BOARD_KERNEL_PAGESIZE)" > $(zip_root)/INIT_BOOT/pagesize
 endif # BOARD_KERNEL_PAGESIZE
 endif # BUILDING_INIT_BOOT_IMAGE
+ifdef HAS_ANY_EROFS_PARTITION
 ifdef BOARD_EROFS_COMPRESS_HINTS
 	$(hide) cp $(BOARD_EROFS_COMPRESS_HINTS) $(zip_root)/META/erofs_default_compress_hints.txt
+endif
 endif
 ifdef BOARD_SYSTEMIMAGE_EROFS_COMPRESS_HINTS
 	$(hide) cp $(BOARD_SYSTEMIMAGE_EROFS_COMPRESS_HINTS) $(zip_root)/META/system_erofs_compress_hints.txt
@@ -7166,6 +7286,9 @@ $(BUILT_TARGET_FILES_PACKAGE): $(BUILT_TARGET_FILES_DIR)
 .PHONY: target-files-package
 target-files-package: $(BUILT_TARGET_FILES_PACKAGE)
 
+.PHONY: target-files-package-soong-diff-test
+target-files-package-soong-diff-test: target-files-package
+
 .PHONY: target-files-dir
 target-files-dir: $(BUILT_TARGET_FILES_DIR)
 
@@ -7218,7 +7341,7 @@ $(NDK_SYSROOT_TARGET): $(SOONG_OUT_DIR)/ndk.timestamp
 	$(hide) tar cjf $@ -C $(SOONG_OUT_DIR) ndk
 
 ifeq ($(HOST_OS),linux)
-$(call dist-for-goals,sdk ndk_sysroot,$(NDK_SYSROOT_TARGET))
+$(call dist-for-goals,ndk_sysroot,$(NDK_SYSROOT_TARGET))
 endif
 
 ifeq ($(build_ota_package),true)
@@ -7314,12 +7437,6 @@ dexpreopt_config_zip: $(DEXPREOPT_CONFIG_ZIP)
 $(call declare-1p-target,$(DEXPREOPT_CONFIG_ZIP),)
 
 # -----------------------------------------------------------------
-# Zips of the symbols directory per test suites
-#
-
-$(foreach suite,$(ALL_COMPATIBILITY_SUITES),$(eval $(call create-suite-symbols-map,$(suite))))
-
-# -----------------------------------------------------------------
 # A zip of the symbols directory.  Keep the full paths to make it
 # more obvious where these files came from.
 # Also produces a textproto containing mappings from elf IDs to symbols
@@ -7343,8 +7460,15 @@ SYMBOLS_MAPPING := $(PRODUCT_OUT)/$(name)-symbols-mapping.textproto
 
 _symbols_zip_modules := $(call product-installed-modules,$(INTERNAL_PRODUCT))
 
+ifeq ($(BOARD_USES_PVMFWIMAGE),true)
+_symbols_zip_modules += pvmfw_bin
+endif # BOARD_USES_PVMFWIMAGE
+
 _symbols_zip_modules_symbols_files := $(foreach m,$(_symbols_zip_modules),$(ALL_MODULES.$(m).SYMBOLIC_OUTPUT_PATH))
 _symbols_zip_modules_mapping_files := $(foreach m,$(_symbols_zip_modules),$(ALL_MODULES.$(m).ELF_SYMBOL_MAPPING_PATH))
+
+.PHONY: symbols-zip
+symbols-zip: $(SYMBOLS_ZIP) $(SYMBOLS_MAPPING)
 
 .PHONY: symbols-files
 symbols-files: $(_symbols_zip_modules_symbols_files)
@@ -7572,15 +7696,31 @@ ifneq ($(BOARD_SUPER_PARTITION_SIZE),)
 
 # For real devices and for dist builds, build super image from target files to an intermediate directory.
 INTERNAL_SUPERIMAGE_DIST_TARGET := $(call intermediates-dir-for,PACKAGING,super.img)/super.img
-$(INTERNAL_SUPERIMAGE_DIST_TARGET): extracted_input_target_files := $(patsubst %.zip,%,$(BUILT_TARGET_FILES_PACKAGE))
-$(INTERNAL_SUPERIMAGE_DIST_TARGET): $(LPMAKE) $(BUILT_TARGET_FILES_DIR) $(BUILD_SUPER_IMAGE)
-	$(call pretty,"Target super fs image from target files: $@")
-	PATH=$(dir $(LPMAKE)):$$PATH \
-	    $(BUILD_SUPER_IMAGE) -v $(extracted_input_target_files) $@
+EXTRA_SUPER_DIST_OUTPUTS := $(foreach dev,$(BOARD_SUPER_PARTITION_BLOCK_DEVICES), \
+  $(if $(filter-out super,$(dev)), \
+    $(call intermediates-dir-for,PACKAGING,super.img)/super_$(dev).img))
+
+$(INTERNAL_SUPERIMAGE_DIST_TARGET) $(EXTRA_SUPER_DIST_OUTPUTS): PACKAGING_SUPER_DIR := $(call intermediates-dir-for,PACKAGING,super.img)
+$(INTERNAL_SUPERIMAGE_DIST_TARGET) $(EXTRA_SUPER_DIST_OUTPUTS): extracted_input_target_files := $(patsubst %.zip,%,$(BUILT_TARGET_FILES_PACKAGE))
+$(INTERNAL_SUPERIMAGE_DIST_TARGET) $(EXTRA_SUPER_DIST_OUTPUTS): $(LPMAKE) $(BUILT_TARGET_FILES_DIR) $(BUILD_SUPER_IMAGE)
+	$(call pretty,"Target super fs image from target files: $(INTERNAL_SUPERIMAGE_DIST_TARGET)")
+	$(if $(filter-out 1,$(words $(BOARD_SUPER_PARTITION_BLOCK_DEVICES))), \
+	    rm -rf $(PACKAGING_SUPER_DIR)/super.img_dir && mkdir -p $(PACKAGING_SUPER_DIR)/super.img_dir && \
+	    PATH=$(dir $(LPMAKE)):$$PATH $(BUILD_SUPER_IMAGE) -v $(extracted_input_target_files) $(PACKAGING_SUPER_DIR)/super.img_dir && \
+	    mv $(PACKAGING_SUPER_DIR)/super.img_dir/super_super.img $(INTERNAL_SUPERIMAGE_DIST_TARGET) && \
+	    $(foreach dev,$(BOARD_SUPER_PARTITION_BLOCK_DEVICES), \
+	      $(if $(filter-out super,$(dev)), \
+	        cp $(PACKAGING_SUPER_DIR)/super.img_dir/super_$(dev).img $(PACKAGING_SUPER_DIR)/super_$(dev).img ;)) \
+	    rm -rf $(PACKAGING_SUPER_DIR)/super.img_dir, \
+	    PATH=$(dir $(LPMAKE)):$$PATH $(BUILD_SUPER_IMAGE) -v $(extracted_input_target_files) $(INTERNAL_SUPERIMAGE_DIST_TARGET))
 
 # Skip packing it in dist package because it is in update package.
 ifneq (true,$(BOARD_SUPER_IMAGE_IN_UPDATE_PACKAGE))
 $(call dist-for-goals,dist_files,$(INTERNAL_SUPERIMAGE_DIST_TARGET))
+$(foreach dev,$(BOARD_SUPER_PARTITION_BLOCK_DEVICES), \
+  $(if $(filter-out super,$(dev)), \
+    $(eval $(call dist-for-goals,dist_files,$(call intermediates-dir-for,PACKAGING,super.img)/super_$(dev).img))))
+$(call dist-for-goals,target-files-package-soong-diff-test,$(INTERNAL_SUPERIMAGE_DIST_TARGET))
 endif
 
 .PHONY: superimage_dist
@@ -7607,8 +7747,15 @@ define build-superimage-target
   $(if $(BUILDING_SYSTEM_OTHER_IMAGE), $(if $(filter system,$(BOARD_SUPER_PARTITION_PARTITION_LIST)), \
     echo "system_other_image=$(INSTALLED_SYSTEMOTHERIMAGE_TARGET)" >> $(2);))
   mkdir -p $(dir $(1))
-  PATH=$(dir $(LPMAKE)):$$PATH \
-    $(BUILD_SUPER_IMAGE) -v $(2) $(1)
+  $(if $(filter-out 1,$(words $(BOARD_SUPER_PARTITION_BLOCK_DEVICES))), \
+    rm -rf $(1)_dir && mkdir -p $(1)_dir && \
+    PATH=$(dir $(LPMAKE)):$$PATH $(BUILD_SUPER_IMAGE) -v $(2) $(1)_dir && \
+    mv $(1)_dir/super_super.img $(1) && \
+    $(foreach dev,$(BOARD_SUPER_PARTITION_BLOCK_DEVICES), \
+      $(if $(filter-out super,$(dev)), \
+        cp $(1)_dir/super_$(dev).img $(PRODUCT_OUT)/super_$(dev).img ;)) \
+    rm -rf $(1)_dir, \
+    PATH=$(dir $(LPMAKE)):$$PATH $(BUILD_SUPER_IMAGE) -v $(2) $(1))
 endef
 
 INSTALLED_SUPERIMAGE_TARGET := $(PRODUCT_OUT)/super.img
@@ -7690,6 +7837,7 @@ $(INTERNAL_UPDATE_PACKAGE_TARGET): $(BUILT_TARGET_FILES_PACKAGE) $(IMG_FROM_TARG
 	PATH=$(INTERNAL_USERIMAGES_BINARY_PATHS):$(dir $(ZIP2ZIP)):$$PATH \
 	    $(IMG_FROM_TARGET_FILES) \
 	        --additional IMAGES/VerifiedBootParams.textproto:VerifiedBootParams.textproto \
+	        $(foreach file,$(PRODUCT_ADDITIONAL_UPDATE_PACKAGE_FILES),--additional $(notdir $(file)):$(notdir $(file))) \
 			$(foreach partition,$(BOARD_CUSTOMIMAGES_PARTITION_LIST), \
 					$(if $(BOARD_$(call to-upper,$(partition))_IMAGE_NO_FLASHALL), \
 						--exclude IMAGES/$(partition).img \
@@ -7880,23 +8028,12 @@ ATREE_FILES := \
 	$(ALL_SDK_FILES)
 endif
 
-atree_dir := development/build
-
-
-sdk_atree_files := $(atree_dir)/sdk.exclude.atree
-
-# development/build/sdk-android-<abi>.atree is used to differentiate
-# between architecture models (e.g. ARMv5TE versus ARMv7) when copying
-# files like the kernel image. We use TARGET_CPU_ABI because we don't
-# have a better way to distinguish between CPU models.
-ifneq (,$(strip $(wildcard $(atree_dir)/sdk-android-$(TARGET_CPU_ABI).atree)))
-  sdk_atree_files += $(atree_dir)/sdk-android-$(TARGET_CPU_ABI).atree
-endif
+sdk_atree_files := development/build/sdk.exclude.atree
 
 ifneq ($(PRODUCT_SDK_ATREE_FILES),)
 sdk_atree_files += $(PRODUCT_SDK_ATREE_FILES)
 else
-sdk_atree_files += $(atree_dir)/sdk.atree
+sdk_atree_files += development/build/sdk.atree
 endif
 
 SDK_METADATA_DIR :=$= $(call intermediates-dir-for,PACKAGING,framework-doc-stubs-metadata,,COMMON)
@@ -7925,19 +8062,28 @@ deps := \
 	$(sdk_atree_files) \
 	$(HOST_OUT_EXECUTABLES)/atree
 
-# The name of the subdir within the platforms dir of the sdk. One of:
-# - android-<SDK_INT> (stable base dessert SDKs)
-# - android-<CODENAME> (stable extension SDKs)
-# - android-<SDK_INT>-ext<EXT_INT> (codename SDKs)
-sdk_platform_dir_name := $(strip \
-  $(if $(filter REL,$(PLATFORM_VERSION_CODENAME)), \
-    $(if $(filter $(PLATFORM_SDK_EXTENSION_VERSION),$(PLATFORM_BASE_SDK_EXTENSION_VERSION)), \
-      android-$(PLATFORM_SDK_VERSION_FULL), \
-      android-$(PLATFORM_SDK_VERSION_FULL)-ext$(PLATFORM_SDK_EXTENSION_VERSION) \
-    ), \
-    android-$(PLATFORM_VERSION_CODENAME) \
-  ) \
-)
+# The name of the subdir within the platforms dir of the sdk.
+#   if canary build          : android-canary-$PREVIEW_SDK_INT         (android-canary-20250617)
+#   if beta build            : android-$UPCOMING_SDK_INT_FULL-ext$BETA (android-36.1-beta2)
+#   if REL                   : android-$SDK_INT_FULL                   (android-36.1)
+#   if REL with newer SDK ext: android-$SDK_INT_FULL-ext$SDK_EXT       (android-36.1-ext22)
+#   else (internal DEV)      : android-$CODENAME                       (android-CinnamonBun)
+ifeq ($(PLATFORM_VERSION_CODENAME),CANARY)
+sdk_platform_dir_name := android-canary-$(PLATFORM_PREVIEW_SDK_VERSION)
+else ifeq (,$(filter $(PLATFORM_PREVIEW_SDK_VERSION),0 1))
+major := $(shell echo "$(PLATFORM_PREVIEW_SDK_VERSION)" | cut -c 1-2)
+minor := $(shell echo "$(PLATFORM_PREVIEW_SDK_VERSION)" | cut -c 3)
+beta := $(shell echo "$(PLATFORM_PREVIEW_SDK_VERSION)" | cut -c 4)
+sdk_platform_dir_name := android-$(major).$(minor)-beta$(beta)
+else ifeq ($(PLATFORM_VERSION_CODENAME),REL)
+  ifeq ($(PLATFORM_SDK_EXTENSION_VERSION),$(PLATFORM_BASE_SDK_EXTENSION_VERSION))
+    sdk_platform_dir_name := android-$(PLATFORM_SDK_VERSION_FULL)
+  else
+    sdk_platform_dir_name := android-$(PLATFORM_SDK_VERSION_FULL)-ext$(PLATFORM_SDK_EXTENSION_VERSION)
+  endif
+else
+sdk_platform_dir_name := android-$(PLATFORM_VERSION_CODENAME)
+endif
 
 INTERNAL_SDK_TARGET := $(sdk_dir)/$(sdk_name).zip
 $(INTERNAL_SDK_TARGET): PRIVATE_NAME := $(sdk_name)
@@ -7945,21 +8091,10 @@ $(INTERNAL_SDK_TARGET): PRIVATE_DIR := $(sdk_dir)/$(sdk_name)
 $(INTERNAL_SDK_TARGET): PRIVATE_DEP_FILE := $(sdk_dep_file)
 $(INTERNAL_SDK_TARGET): PRIVATE_INPUT_FILES := $(sdk_atree_files)
 $(INTERNAL_SDK_TARGET): PRIVATE_PLATFORM_NAME := $(sdk_platform_dir_name)
-# Set SDK_GNU_ERROR to non-empty to fail when a GNU target is built.
-#
-#SDK_GNU_ERROR := true
 
-$(INTERNAL_SDK_TARGET): $(deps)
+$(INTERNAL_SDK_TARGET): $(deps) | $(BUILD_NUMBER_FILE) $(BUILD_UUID_FILE)
 	@echo "Package SDK: $@"
 	$(hide) rm -rf $(PRIVATE_DIR) $@
-	$(hide) for f in $(strip $(target_gnu_MODULES)); do \
-	  if [ -f $$f ]; then \
-	    echo SDK: $(if $(SDK_GNU_ERROR),ERROR:,warning:) \
-	        including GNU target $$f >&2; \
-	    FAIL=$(SDK_GNU_ERROR); \
-	  fi; \
-	done; \
-	if [ $$FAIL ]; then exit 1; fi
 	$(hide) ( \
 	    ATREE_STRIP="$(HOST_STRIP) -x" \
 	    $(HOST_OUT_EXECUTABLES)/atree \
@@ -7979,6 +8114,10 @@ $(INTERNAL_SDK_TARGET): $(deps)
 	        -o $(PRIVATE_DIR) && \
 	    HOST_OUT_EXECUTABLES=$(HOST_OUT_EXECUTABLES) HOST_OS=$(HOST_OS) \
 	        development/build/tools/sdk_clean.sh $(PRIVATE_DIR) && \
+	    if [ "$(TARGET_BUILD_VARIANT)" != "user" ] && \
+	       { [ "$(PRODUCT_NAME)" = "sdk" ] || [ "$(PRODUCT_NAME)" = "sdk_with_runtime_apis" ]; }; then \
+	        sed -e "s/{BUILD_NUMBER}/`cat $(BUILD_NUMBER_FILE)`/" -e "s/{PRODUCT_EXPORT_RUNTIME_APIS}/$(PRODUCT_EXPORT_RUNTIME_APIS)/" -e "s/{BUILD_UUID}/`cat $(BUILD_UUID_FILE)`/" build/make/core/build_properties_template.xml > $(PRIVATE_DIR)/build_properties.xml; \
+	    fi && \
 	    chmod -R ug+rwX $(PRIVATE_DIR) && \
 	    cd $(dir $@) && zip -rqX $(notdir $@) $(PRIVATE_NAME) \
 	) || ( rm -rf $(PRIVATE_DIR) $@ && exit 44 )
@@ -8013,19 +8152,13 @@ $(info [$(include_makefiles_total)/$(include_makefiles_total)] finishing Make pa
 include $(BUILD_SYSTEM)/product-graph.mk
 
 # -----------------------------------------------------------------
-# Create SDK repository packages. Must be done after tasks/* since
-# we need the addon rules defined.
-ifneq ($(sdk_repo_goal),)
-include $(TOPDIR)development/build/tools/sdk_repo.mk
-endif
-
-# -----------------------------------------------------------------
 # Extract additional data files used in Layoutlib
 include $(BUILD_SYSTEM)/layoutlib_data.mk
 
 # -----------------------------------------------------------------
 # Desktop pack common variables.
 PACK_IMAGE_SCRIPT := $(HOST_OUT_EXECUTABLES)/pack_image
+PACK_IMAGE_ARGS :=
 PACK_IMAGE_DEPS := $(PACK_IMAGE_SCRIPT) \
 	$(SGDISK) \
 	$(INSTALLED_BOOTIMAGE_TARGET) \
@@ -8040,16 +8173,30 @@ ifneq (,$(strip $(PACK_DESKTOP_ESP_IMAGE)))
   PACK_IMAGE_DEPS += $(INSTALLED_ESPIMAGE_TARGET)
 endif # PACK_DESKTOP_ESP_IMAGE
 
+ifneq ($(filter dtbo, $(AB_OTA_PARTITIONS)),)
+  PACK_IMAGE_DEPS += $(INSTALLED_DTBOIMAGE_TARGET)
+  PACK_IMAGE_ARGS += --dtbo-image $(INSTALLED_DTBOIMAGE_TARGET)
+endif
+
 # -----------------------------------------------------------------
 # Desktop generated firmware filesystem.
 # This artifact is used in two places:
 # 1. Packed into the recovery image.
 # 2. Added into DIST_DIR so that lab provisioning can download the firmware.
-GENERATED_FW_IMAGE := $(call module-built-files,desktop-firmware-squashfs)
+DESKTOP_FIRMWARE_MODULE ?= desktop-firmware-squashfs
+GENERATED_FW_IMAGE := $(call module-built-files,$(DESKTOP_FIRMWARE_MODULE))
 
 # The lab provisioning script expects the format BOARD-firmware.img.
 ifneq (,$(GENERATED_FW_IMAGE))
 $(call dist-for-goals,dist_files,$(GENERATED_FW_IMAGE):${TARGET_PRODUCT}-firmware.img)
+endif
+
+# What is passed into recovery image creation.
+DESKTOP_FIRMWARE_MODULE_RECOVERY := $(GENERATED_FW_IMAGE)
+
+# Only set this after dist call.
+ifneq (,$(DESKTOP_FIRMWARE_MODULE_RECOVERY_INTERCEPT))
+DESKTOP_FIRMWARE_MODULE_RECOVERY := $(call module-built-files,$(DESKTOP_FIRMWARE_MODULE_RECOVERY_INTERCEPT))
 endif
 
 # -----------------------------------------------------------------
@@ -8062,94 +8209,101 @@ ifneq (,$(strip $(PACK_DESKTOP_FILESYSTEM_IMAGES)))
 PACK_IMAGE_TARGET := $(PRODUCT_OUT)/android-desktop_image.bin
 
 $(PACK_IMAGE_TARGET): $(PACK_IMAGE_DEPS)
-	$(PACK_IMAGE_SCRIPT) --out_dir $(PRODUCT_OUT) --noarchive
+	$(PACK_IMAGE_SCRIPT) --out_dir $(PRODUCT_OUT) --noarchive $(PACK_IMAGE_ARGS)
 
 PACKED_IMAGE_ARCHIVE_TARGET := $(PACK_IMAGE_TARGET).gz
 
+# We force stdout redirection (-c) rather than using the keep flag (-fk).
+# To prevent appending extraneous data/garbage to the file.
 $(PACKED_IMAGE_ARCHIVE_TARGET): $(PACK_IMAGE_TARGET) | $(GZIP)
-	$(GZIP) -fk $(PACK_IMAGE_TARGET)
+	$(GZIP) -c $(PACK_IMAGE_TARGET) > $@
 
 $(call dist-for-goals,dist_files,$(PACKED_IMAGE_ARCHIVE_TARGET))
 
-.PHONY: pack-image
+.PHONY: pack-image pack-image-archive
 pack-image: $(PACK_IMAGE_TARGET)
+pack-image-archive: $(PACKED_IMAGE_ARCHIVE_TARGET)
 
 endif # PACK_DESKTOP_FILESYSTEM_IMAGES
 
 # -----------------------------------------------------------------
 # Desktop pack recovery image hook.
 ifeq ($(BOARD_USES_DESKTOP_RECOVERY_IMAGE),true)
+ifeq ($(DESKTOP_FIRMWARE_MODULE_RECOVERY),)
+$(error The desktop recovery image requires AP and EC firmware. \
+	Please ensure RELEASE_FIRMWARE_$(call to-upper,$(TARGET_PRODUCT))_VERSION is set, \
+	or disable the recovery image by specifying \
+	PRODUCT_BUILD_DESKTOP_RECOVERY_IMAGE := false)
+endif # ($(DESKTOP_FIRMWARE_MODULE_RECOVERY),)
 PACK_RECOVERY_IMAGE_TARGET := $(PRODUCT_OUT)/android-desktop_recovery_image.bin
-PACK_RECOVERY_IMAGE_ARGS := --noarchive --recovery --firmware $(GENERATED_FW_IMAGE) --partition-image $(GENERATED_PARTITION_IMAGE)
+PACK_RECOVERY_IMAGE_ARGS := --noarchive --recovery --firmware $(DESKTOP_FIRMWARE_MODULE_RECOVERY) --partition-image $(GENERATED_PARTITION_IMAGE)
 
 ifneq (,$(strip $(PACK_RECOVERY_IMAGE_EXPERIMENTAL)))
 PACK_RECOVERY_IMAGE_ARGS += --experimental
 endif # PACK_RECOVERY_IMAGE_EXPERIMENTAL
 
-$(PACK_RECOVERY_IMAGE_TARGET): $(PACK_IMAGE_DEPS) $(PRODUCT_OUT)/recovery-kernel $(GENERATED_FW_IMAGE) $(GENERATED_PARTITION_IMAGE)
-	$(PACK_IMAGE_SCRIPT) --out_dir $(PRODUCT_OUT) $(PACK_RECOVERY_IMAGE_ARGS)
+$(PACK_RECOVERY_IMAGE_TARGET): $(PACK_IMAGE_DEPS) $(PRODUCT_OUT)/recovery-kernel $(DESKTOP_FIRMWARE_MODULE_RECOVERY) $(GENERATED_PARTITION_IMAGE)
+	$(PACK_IMAGE_SCRIPT) --out_dir $(PRODUCT_OUT) $(PACK_RECOVERY_IMAGE_ARGS) $(PACK_IMAGE_ARGS)
 
 PACKED_RECOVERY_IMAGE_ARCHIVE_TARGET := $(PACK_RECOVERY_IMAGE_TARGET).zst
 
-$(PACKED_RECOVERY_IMAGE_ARCHIVE_TARGET): $(PACK_RECOVERY_IMAGE_TARGET) | $(ZSTD)
+$(PACKED_RECOVERY_IMAGE_ARCHIVE_TARGET): $(PACK_RECOVERY_IMAGE_TARGET) $(ZSTD)
 	$(ZSTD) -T0 -19 -fk $(PACK_RECOVERY_IMAGE_TARGET)
 
 $(call dist-for-goals,dist_files,$(PACKED_RECOVERY_IMAGE_ARCHIVE_TARGET))
 
-.PHONY: pack-recovery-image
+PACKED_RECOVERY_IMAGE_ARCHIVE_TARGET_ZIP := $(PACK_RECOVERY_IMAGE_TARGET).zip
+
+$(PACKED_RECOVERY_IMAGE_ARCHIVE_TARGET_ZIP): $(PACK_RECOVERY_IMAGE_TARGET) $(SOONG_ZIP)
+	$(SOONG_ZIP) -o $(PACKED_RECOVERY_IMAGE_ARCHIVE_TARGET_ZIP) -f $(PACK_RECOVERY_IMAGE_TARGET)
+
+$(call dist-for-goals,dist_files,$(PACKED_RECOVERY_IMAGE_ARCHIVE_TARGET_ZIP):recovery_util/recovery.zip)
+
+.PHONY: pack-recovery-image pack-recovery-image-archive
 pack-recovery-image: $(PACK_RECOVERY_IMAGE_TARGET)
+pack-recovery-image-archive: $(PACKED_RECOVERY_IMAGE_ARCHIVE_TARGET)
 
 RECOVERY_SWAP_KERNEL_TARGET := $(PRODUCT_OUT)/recovery-kernel-swap
 
-# Has swap kernel for insecure recovery image.
-ifeq ($(BOARD_USES_DESKTOP_RECOVERY_SWAP_KERNEL),true)
+# -----------------------------------------------------------------
+# Desktop pack insecure recovery image hook.
+ifdef BOARD_AVB_DEBUG_KEY_PATH
+PACK_INSECURE_VENDOR_BOOT_TARGET := $(PRODUCT_OUT)/vendor_boot-insecure.img
+$(PACK_INSECURE_VENDOR_BOOT_TARGET): $(INSTALLED_VENDOR_BOOTIMAGE_TARGET) $(UNPACK_BOOTIMG) $(MKBOOTIMG) $(AVBTOOL)
+	$(hide) rm -rf $(dir $@)vendor_boot_insecure_unpack
+	$(hide) mkdir -p $(dir $@)vendor_boot_insecure_unpack
+	$(hide) $(UNPACK_BOOTIMG) --boot_img $< --out $(dir $@)vendor_boot_insecure_unpack --format=mkbootimg -0 > $(dir $@)vendor_boot_insecure_unpack/mkbootimg_args
+	$(hide) sed -i -z '/^--vendor_cmdline$$/ { n; s/^/androidboot.insecure=1 / }' $(dir $@)vendor_boot_insecure_unpack/mkbootimg_args
+	$(hide) xargs -0 $(MKBOOTIMG) --vendor_boot $@ < $(dir $@)vendor_boot_insecure_unpack/mkbootimg_args
+	$(hide) $(AVBTOOL) add_hash_footer --image $@ --partition_name vendor_boot --partition_size $(BOARD_VENDOR_BOOTIMAGE_PARTITION_SIZE)
 
-$(call dist-for-goals,dist_files,$(RECOVERY_SWAP_KERNEL_TARGET))
+PACK_INSECURE_VBMETA_TARGET := $(PRODUCT_OUT)/vbmeta-insecure.img
+$(PACK_INSECURE_VBMETA_TARGET): $(INSTALLED_VBMETAIMAGE_TARGET) $(PACK_INSECURE_VENDOR_BOOT_TARGET) $(AVBTOOL) $(BOARD_AVB_DEBUG_KEY_PATH)
+	$(hide) $(AVBTOOL) update_partition_descriptor --image $< \
+		--partition_image $(PACK_INSECURE_VENDOR_BOOT_TARGET) \
+		--output $@ \
+		--key $(BOARD_AVB_DEBUG_KEY_PATH) \
+		--algorithm $(BOARD_AVB_ALGORITHM)
 
 PACK_INSECURE_RECOVERY_IMAGE_TARGET := $(PRODUCT_OUT)/android-desktop_insecure_recovery_image.bin
-
-$(PACK_INSECURE_RECOVERY_IMAGE_TARGET): $(PACK_RECOVERY_IMAGE_TARGET) $(UPDATE_PARTITION_SCRIPT) $(RECOVERY_SWAP_KERNEL_TARGET) $(SGDISK)
-	@cp -f $< $@
-	(export SGDISK=$(SGDISK); $(UPDATE_PARTITION_SCRIPT) KERN-A $@ $(RECOVERY_SWAP_KERNEL_TARGET))
+$(PACK_INSECURE_RECOVERY_IMAGE_TARGET): $(PACK_RECOVERY_IMAGE_TARGET) $(PACK_INSECURE_VENDOR_BOOT_TARGET) $(PACK_INSECURE_VBMETA_TARGET) $(UPDATE_PARTITION_SCRIPT) $(SGDISK)
+	$(hide) cp $< $@
+	$(hide) SGDISK=$(SGDISK) $(UPDATE_PARTITION_SCRIPT) vendor_boot_a $@ $(PACK_INSECURE_VENDOR_BOOT_TARGET)
+	$(hide) SGDISK=$(SGDISK) $(UPDATE_PARTITION_SCRIPT) vbmeta_a $@ $(PACK_INSECURE_VBMETA_TARGET)
 
 PACKED_INSECURE_RECOVERY_IMAGE_ARCHIVE_TARGET := $(PACK_INSECURE_RECOVERY_IMAGE_TARGET).zst
 
-$(PACKED_INSECURE_RECOVERY_IMAGE_ARCHIVE_TARGET): $(PACK_INSECURE_RECOVERY_IMAGE_TARGET) | $(ZSTD)
-	$(ZSTD) -T0 -19 -fk $(PACK_INSECURE_RECOVERY_IMAGE_TARGET)
+$(PACKED_INSECURE_RECOVERY_IMAGE_ARCHIVE_TARGET): $(PACK_INSECURE_RECOVERY_IMAGE_TARGET) $(ZSTD)
+	$(ZSTD) -T0 -fk $(PACK_INSECURE_RECOVERY_IMAGE_TARGET)
 
 $(call dist-for-goals,dist_files,$(PACKED_INSECURE_RECOVERY_IMAGE_ARCHIVE_TARGET))
 
 .PHONY: pack-insecure-recovery-image
 pack-insecure-recovery-image: $(PACK_INSECURE_RECOVERY_IMAGE_TARGET)
+endif # BOARD_AVB_DEBUG_KEY_PATH
 
-endif # BOARD_USES_DESKTOP_RECOVERY_SWAP_KERNEL
 
 endif # BOARD_USES_DESKTOP_RECOVERY_IMAGE
-
-# -----------------------------------------------------------------
-# Desktop pack update image hook.
-ifeq ($(BOARD_USES_DESKTOP_UPDATE_IMAGE),true)
-PACK_UPDATE_IMAGE_TARGET := $(PRODUCT_OUT)/android-desktop_update_image.bin
-PACK_UPDATE_IMAGE_ARGS := --noarchive --update --firmware $(GENERATED_FW_IMAGE) --partition-image $(GENERATED_PARTITION_IMAGE)
-
-ifneq (,$(strip $(PACK_UPDATE_IMAGE_EXPERIMENTAL)))
-PACK_UPDATE_IMAGE_ARGS += --experimental
-endif # PACK_UPDATE_IMAGE_EXPERIMENTAL
-
-$(PACK_UPDATE_IMAGE_TARGET): $(PACK_IMAGE_DEPS) $(PRODUCT_OUT)/update-kernel $(GENERATED_FW_IMAGE) $(GENERATED_PARTITION_IMAGE)
-	$(PACK_IMAGE_SCRIPT) --out_dir $(PRODUCT_OUT) $(PACK_UPDATE_IMAGE_ARGS)
-
-PACKED_UPDATE_IMAGE_ARCHIVE_TARGET := $(PACK_UPDATE_IMAGE_TARGET).zst
-
-$(PACKED_UPDATE_IMAGE_ARCHIVE_TARGET): $(PACK_UPDATE_IMAGE_TARGET) | $(ZSTD)
-	$(ZSTD) -T0 -19 -fk $(PACK_UPDATE_IMAGE_TARGET)
-
-$(call dist-for-goals,dist_files,$(PACKED_UPDATE_IMAGE_ARCHIVE_TARGET))
-
-.PHONY: pack-update-image
-pack-update-image: $(PACK_UPDATE_IMAGE_TARGET)
-
-endif # BOARD_USES_DESKTOP_UPDATE_IMAGE
 
 PACK_MIGRATION_IMAGE_SCRIPT := $(HOST_OUT_EXECUTABLES)/pack_migration_image
 
@@ -8159,7 +8313,7 @@ ifeq ($(ANDROID_DESKTOP_MIGRATION_IMAGE),true)
 PACK_MIGRATION_IMAGE_TARGET := $(PRODUCT_OUT)/android-desktop_migration_image.bin
 
 $(PACK_MIGRATION_IMAGE_TARGET): $(PACK_IMAGE_DEPS) $(PACK_MIGRATION_IMAGE_SCRIPT)
-	$(PACK_MIGRATION_IMAGE_SCRIPT) --out_dir $(PRODUCT_OUT) --noarchive
+	$(PACK_MIGRATION_IMAGE_SCRIPT) --out_dir $(PRODUCT_OUT) --noarchive $(PACK_IMAGE_ARGS)
 
 PACKED_MIGRATION_IMAGE_ARCHIVE_TARGET := $(PACK_MIGRATION_IMAGE_TARGET).zst
 

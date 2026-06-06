@@ -1,5 +1,5 @@
 //! codegenerated rust flag lib
-use aconfig_storage_read_api::\{Mmap, AconfigStorageError, StorageFileType, PackageReadContext, get_mapped_storage_file, get_boolean_flag_value, get_package_read_context};
+use aconfig_storage_read_api::\{Mmap, AconfigStorageError, StorageFileType, PackageReadContext, get_mapped_storage_file, get_boolean_flag_value, get_int64_flag_value, get_package_read_context};
 use std::collections::BTreeMap;
 use std::path::Path;
 use std::io::Write;
@@ -8,7 +8,9 @@ use log::\{log, LevelFilter, Level};
 
 /// flag provider
 pub struct FlagProvider \{
-    overrides: BTreeMap<&'static str, bool>,
+    {#- the variables names of overrides need to match the names defined in FlagTypeInfo #}
+    bool_overrides: BTreeMap<&'static str, bool>,
+    i64_overrides: BTreeMap<&'static str, i64>,
 }
 
 {{ if has_readwrite- }}
@@ -24,13 +26,7 @@ static FLAG_VAL_MAP: LazyLock<Result<Mmap, AconfigStorageError>> = LazyLock::new
 {{ -for flag in template_flags }}
 {{ -if flag.readwrite }}
 /// flag value cache for {flag.name}
-static CACHED_{flag.name}: LazyLock<bool> = LazyLock::new(|| \{
-
-    // This will be called multiple times. Subsequent calls after the first are noops.
-    logger::init(
-        logger::Config::default()
-            .with_tag_on_device("aconfig_rust_codegen")
-            .with_max_level(LevelFilter::Info));
+static CACHED_{flag.name}: LazyLock<{flag.type_info.rust_type}> = LazyLock::new(|| \{
 
     {{ -if use_package_fingerprint }}
     let fingerprint_check_failed: bool = PACKAGE_CONTEXT
@@ -63,7 +59,7 @@ static CACHED_{flag.name}: LazyLock<bool> = LazyLock::new(|| \{
                 .and_then(|package_context| \{
                     match package_context \{
                         Some(context) => \{
-                            get_boolean_flag_value(&flag_val_map, context.boolean_start_index + {flag.flag_offset})
+                            {flag.type_info.get_value_fn}(&flag_val_map, context.{flag.type_info.start_index_field} + {flag.flag_offset})
                                 .map_err(|err| format!("failed to get flag: \{err}"))
                         },
                         None => \{
@@ -92,8 +88,8 @@ static CACHED_{flag.name}: LazyLock<bool> = LazyLock::new(|| \{
 impl FlagProvider \{
 {{ for flag in template_flags }}
     /// query flag {flag.name}
-    pub fn {flag.name}(&self) -> bool \{
-        self.overrides.get("{flag.name}").copied().unwrap_or(
+    pub fn {flag.name}(&self) -> {flag.type_info.rust_type} \{
+        self.{flag.type_info.override_map}.get("{flag.name}").copied().unwrap_or(
         {{ if flag.readwrite -}}
            *CACHED_{flag.name}
         {{ -else- }}
@@ -103,32 +99,36 @@ impl FlagProvider \{
     }
 
     /// set flag {flag.name}
-    pub fn set_{flag.name}(&mut self, val: bool) \{
-        self.overrides.insert("{flag.name}", val);
+    pub fn set_{flag.name}(&mut self, val: {flag.type_info.rust_type}) \{
+        self.{flag.type_info.override_map}.insert("{flag.name}", val);
     }
 {{ endfor }}
 
     /// clear all flag overrides
     pub fn reset_flags(&mut self) \{
-        self.overrides.clear();
+        self.bool_overrides.clear();
+        self.i64_overrides.clear();
     }
 }
 
 /// flag provider
 pub static PROVIDER: Mutex<FlagProvider> = Mutex::new(
-    FlagProvider \{overrides: BTreeMap::new()}
+    FlagProvider \{
+        bool_overrides: BTreeMap::new(),
+        i64_overrides: BTreeMap::new(),
+    }
 );
 
 {{ for flag in template_flags }}
 /// query flag {flag.name}
 #[inline(always)]
-pub fn {flag.name}() -> bool \{
+pub fn {flag.name}() -> {flag.type_info.rust_type} \{
     PROVIDER.lock().unwrap().{flag.name}()
 }
 
 /// set flag {flag.name}
 #[inline(always)]
-pub fn set_{flag.name}(val: bool) \{
+pub fn set_{flag.name}(val: {flag.type_info.rust_type}) \{
     PROVIDER.lock().unwrap().set_{flag.name}(val);
 }
 {{ endfor }}

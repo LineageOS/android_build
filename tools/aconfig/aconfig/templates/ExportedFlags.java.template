@@ -6,20 +6,25 @@ import android.util.Log;
 public final class ExportedFlags \{
 {{ -for item in flag_elements}}
     public static final String FLAG_{item.flag_name_constant_suffix} = "{item.device_config_flag}";
-{{- endfor }}
+{{ -endfor }}
     private static final String TAG = "ExportedFlags";
     private static volatile boolean isCached = false;
 {{ for flag in flag_elements }}
-    private static boolean {flag.method_name} = false;
+    private static {flag.type_info.type_name} {flag.method_name} = {flag.default_value};
 {{ -endfor }} {#- end flag_elements #}
+
     private ExportedFlags() \{}
 
     private void init() \{
+        if (Build.VERSION.SDK_INT <= 35) \{
+            // Skip init, since flag infrastructure is introduced in 36
+            return;
+        }
         try \{
             AconfigPackage reader = AconfigPackage.load("{package_name}");
             {{ -for namespace_with_flags in namespace_flags }}
             {{ -for flag in namespace_with_flags.flags }}
-            {flag.method_name} = reader.getBooleanFlagValue("{flag.flag_name}", {flag.default_value});
+            {flag.method_name} = reader.{flag.type_info.get_value_method}("{flag.flag_name}", {flag.default_value});
 
             {{ -endfor }} {#- end namespace_with_flags.flags #}
             {{ -endfor }} {#- end namespace_flags #}
@@ -33,19 +38,26 @@ public final class ExportedFlags \{
         }
         isCached = true;
     }
-
-{{ -for flag in flag_elements }}
-    public static boolean {flag.method_name}() \{
+{{ for flag in flag_elements }}
+    {{ -if generate_checks_sdk_annotation }}
+    {{ -if flag.finalized_sdk_present }}
+    @androidx.annotation.ChecksSdkIntAtLeast(api={flag.finalized_in_sdk})
+    {{ -endif}}  {#- end finalized_sdk_present #}
+    {{ -endif}}  {#- end generate_checks_sdk_annotation #}
+    public static {flag.type_info.type_name} {flag.method_name}() \{
         {{ -if flag.finalized_sdk_present }}
+        {{ -if flag.type_info.is_boolean }}
         if ({flag.finalized_sdk_check|unescaped}) \{
           return true;
         }
+        {{ -endif }} {#- end is_boolean #}
         {{ -endif}}  {#- end finalized_sdk_present#}
+        {#- TODO(b/481848731): Handle finalization for non-boolean exported flags #}
         if (!featureFlags.isCached) \{
             featureFlags.init();
         }
         return featureFlags.{flag.method_name};
     }
-{{ -endfor }}
+{{ endfor }}
     private static ExportedFlags featureFlags = new ExportedFlags();
 }

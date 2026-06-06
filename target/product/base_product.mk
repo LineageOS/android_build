@@ -15,6 +15,12 @@
 #
 
 # Base modules and settings for the product partition.
+#
+# When adding a module to this block, you must also add it to the deps of the
+# `product_image_defaults` module in target/product/generic/Android.bp.
+# See tools/filelistdiff/README.md for more details.
+#
+# LINT.IfChange
 PRODUCT_PACKAGES += \
     build_flag_product \
     fs_config_dirs_product \
@@ -26,7 +32,11 @@ PRODUCT_PACKAGES += \
     product_manifest.xml \
     selinux_policy_product \
     product-build.prop \
+    com.android.hardware.biometrics.fingerprint.virtual \
+    preinstalled-packages-base-product.xml \
 
 # Packages included only for eng or userdebug builds, previously debug tagged
 PRODUCT_PACKAGES_DEBUG += \
     adb_keys \
+
+# LINT.ThenChange(/target/product/generic/Android.bp)

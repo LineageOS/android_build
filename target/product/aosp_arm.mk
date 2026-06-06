@@ -63,7 +63,6 @@ $(call inherit-product, $(SRC_TARGET_DIR)/product/gsi_release.mk)
 
 PRODUCT_SOONG_DEFINED_SYSTEM_IMAGE := aosp_system_image
 USE_SOONG_DEFINED_SYSTEM_IMAGE := true
-PRODUCT_USE_SOONG_NOTICE_XML := true
 
 endif
 
@@ -71,3 +70,5 @@ PRODUCT_NAME := aosp_arm
 PRODUCT_DEVICE := generic
 PRODUCT_BRAND := Android
 PRODUCT_MODEL := AOSP on ARM32
+
+PRODUCT_ENABLE_UFFD_GC := false

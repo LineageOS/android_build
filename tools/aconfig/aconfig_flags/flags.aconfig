@@ -33,11 +33,18 @@ flag {
 }
 
 flag {
-  name: "invoke_updatable_aflags"
+  name: "aflags_list_mainline_beta"
   namespace: "core_experiments_team_internal"
-  bug: "385383899"
-  description: "When enabled, the system aflags binary invokes the updatable aflags."
+  bug: "424467628"
+  description: "When enabled, aconfig list will list Mainline Beta flags from device_config storage."
   metadata {
     purpose: PURPOSE_BUGFIX
   }
+}
+
+flag {
+  name: "aconfig_telemetry_platform"
+  namespace: "core_experiments_team_internal"
+  description: "Collect some stability and performance metrics in platform flagging code."
+  bug: "487681040"
 }

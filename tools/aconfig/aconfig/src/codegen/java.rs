@@ -14,29 +14,34 @@
 * limitations under the License.
 */
 
-use anyhow::{ensure, Result};
+use anyhow::{Result, ensure};
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 use tinytemplate::TinyTemplate;
 
-use crate::codegen::{self, get_flag_offset_in_storage_file, CodegenMode};
+use crate::codegen::{self, CodegenMode, get_flag_offset_in_storage_file};
 use crate::commands::OutputFile;
 use aconfig_protos::{
-    ProtoFlagPermission, ProtoFlagState, ProtoFlagStorageBackend, ProtoParsedFlag,
+    ProtoFlagPermission, ProtoFlagState, ProtoFlagStorageBackend, ProtoFlagType, ProtoParsedFlag,
 };
 use convert_finalized_flags::{ApiLevel, FinalizedFlag, FinalizedFlagMap};
 use std::collections::HashMap;
 
 // Arguments to configure codegen for generate_java_code.
+#[derive(Default)]
 pub struct JavaCodegenConfig {
     pub codegen_mode: CodegenMode,
     pub flag_ids: HashMap<String, u16>,
     pub package_fingerprint: u64,
     pub single_exported_file: bool,
     pub finalized_flags: FinalizedFlagMap,
-    // Whether to add the "@UnsupportedAppUsage" (UAU) annotation in the generated code.
-    pub support_uau_annotation: bool,
+    // Whether to optimize read-only flag reads by short-circuiting test override support.
+    pub optimize_read_only_getter: bool,
+    // Whether to allow streamlining and/or omission of the internal impl interface for
+    // supported read-only scenarios.
+    pub allow_impl_interface_removal: bool,
+    pub generate_checks_sdk_annotation: bool,
 }
 
 pub fn generate_java_code<I>(
@@ -59,7 +64,13 @@ where
                 package
             );
 
-            create_flag_element(package, &pf, config.flag_ids.clone(), &config.finalized_flags)
+            create_flag_element(
+                package,
+                &pf,
+                config.flag_ids.clone(),
+                &config.finalized_flags,
+                config.codegen_mode,
+            )
         })
         .collect::<Result<Vec<FlagElement>>>()?;
     let namespace_flags = gen_flags_by_namespace(&flag_elements);
@@ -72,8 +83,26 @@ where
     let container = (flag_elements.first().expect("zero template flags").container).to_string();
     let is_platform_container =
         matches!(container.as_str(), "system" | "system_ext" | "product" | "vendor");
+    let preserve_impl_interface = !config.allow_impl_interface_removal;
+    // Flags that are overridable and should be preserved in the FeatureFlags API.
+    // In practice, we only omit flags when:
+    //      1) the flag is read-only,
+    //      2) read-only getter optimization is enabled, and
+    //      3) the impl interface is not explicitly preserved for the current target.
+    let overridable_flag_elements: Vec<FlagElement> = flag_elements
+        .iter()
+        .filter(|fe| {
+            fe.is_read_write || !config.optimize_read_only_getter || preserve_impl_interface
+        })
+        .cloned()
+        .collect();
+    let is_read_only_optimized = overridable_flag_elements.is_empty()
+        && !is_test_mode
+        && !preserve_impl_interface
+        && !runtime_lookup_required;
     let context = Context {
         flag_elements,
+        overridable_flag_elements,
         namespace_flags,
         is_test_mode,
         runtime_lookup_required,
@@ -84,39 +113,52 @@ where
         is_platform_container,
         package_fingerprint: format!("0x{:X}L", config.package_fingerprint),
         single_exported_file: config.single_exported_file,
+        preserve_impl_interface,
         use_device_config,
-        support_uau_annotation: config.support_uau_annotation,
+        optimize_read_only_getter: config.optimize_read_only_getter,
+        generate_checks_sdk_annotation: config.generate_checks_sdk_annotation,
+        is_read_only_optimized,
     };
     let mut template = TinyTemplate::new();
-    if library_exported && config.single_exported_file {
+    if !is_read_only_optimized {
+        if library_exported && config.single_exported_file {
+            template.add_template(
+                "ExportedFlags.java",
+                include_str!("../../templates/ExportedFlags.java.template"),
+            )?;
+        } else {
+            template.add_template(
+                "CustomFeatureFlags.java",
+                include_str!("../../templates/CustomFeatureFlags.java.template"),
+            )?;
+            template.add_template(
+                "FakeFeatureFlagsImpl.java",
+                include_str!("../../templates/FakeFeatureFlagsImpl.java.template"),
+            )?;
+        }
+        add_feature_flags_impl_template(&context, &mut template)?;
         template.add_template(
-            "ExportedFlags.java",
-            include_str!("../../templates/ExportedFlags.java.template"),
-        )?;
-    } else {
-        template.add_template(
-            "CustomFeatureFlags.java",
-            include_str!("../../templates/CustomFeatureFlags.java.template"),
-        )?;
-        template.add_template(
-            "FakeFeatureFlagsImpl.java",
-            include_str!("../../templates/FakeFeatureFlagsImpl.java.template"),
+            "FeatureFlags.java",
+            include_str!("../../templates/FeatureFlags.java.template"),
         )?;
     }
     template.add_template("Flags.java", include_str!("../../templates/Flags.java.template"))?;
-    add_feature_flags_impl_template(&context, &mut template)?;
-    template.add_template(
-        "FeatureFlags.java",
-        include_str!("../../templates/FeatureFlags.java.template"),
-    )?;
 
     let path: PathBuf = package.split('.').collect();
-    let mut files = vec!["Flags.java", "FeatureFlags.java", "FeatureFlagsImpl.java"];
-    if library_exported && config.single_exported_file {
-        files.push("ExportedFlags.java");
-    } else {
-        files.push("CustomFeatureFlags.java");
-        files.push("FakeFeatureFlagsImpl.java");
+    let mut files = vec![];
+    // Do not generate Flags.java if the library is exported. Google3 imports only expect
+    // ExportedFlags.java in this mode, and including Flags.java causes compilation errors.
+    if !(library_exported && config.single_exported_file) {
+        files.push("Flags.java");
+    }
+    if !is_read_only_optimized {
+        files.extend(vec!["FeatureFlags.java", "FeatureFlagsImpl.java"]);
+        if library_exported && config.single_exported_file {
+            files.push("ExportedFlags.java");
+        } else {
+            files.push("CustomFeatureFlags.java");
+            files.push("FakeFeatureFlagsImpl.java");
+        }
     }
     files
         .iter()
@@ -153,6 +195,7 @@ fn gen_flags_by_namespace(flags: &[FlagElement]) -> Vec<NamespaceFlags> {
 #[derive(Serialize)]
 struct Context {
     pub flag_elements: Vec<FlagElement>,
+    pub overridable_flag_elements: Vec<FlagElement>,
     pub namespace_flags: Vec<NamespaceFlags>,
     pub is_test_mode: bool,
     pub runtime_lookup_required: bool,
@@ -163,9 +206,46 @@ struct Context {
     pub is_platform_container: bool,
     pub package_fingerprint: String,
     pub single_exported_file: bool,
+    pub preserve_impl_interface: bool,
     pub use_device_config: bool,
-    pub support_uau_annotation: bool,
+    pub optimize_read_only_getter: bool,
+    pub generate_checks_sdk_annotation: bool,
+    pub is_read_only_optimized: bool,
 }
+
+// Encapsulates type-specific information required for java code generation.
+// This allows the template to uniformly handle different flag types (e.g., boolean vs. integer)
+// by providing the specific Java types, API functions, and struct field names needed for each type.
+// Note that the string values in this struct are not arbitrary. They are injected into the java
+// templates and must correspond to identifiers (java type names, function names, etc.) that are
+// expected by the template logic.
+// {@code get_value_method} is defined in android.os.flagging.AconfigPackage.
+// {@code device_config_get_method} is defined in android.provider.DeviceConfig.
+// When modifying the method name, corresponding string literal also needs to be updated.
+#[derive(Serialize, Clone, Debug, PartialEq, Eq)]
+pub struct JavaFlagTypeInfo {
+    pub type_name: &'static str,
+    pub boxed_type_name: &'static str,
+    pub get_value_method: &'static str,
+    pub device_config_get_method: &'static str,
+    pub is_boolean: bool,
+}
+
+pub static BOOL_TYPE_INFO: JavaFlagTypeInfo = JavaFlagTypeInfo {
+    type_name: "boolean",
+    boxed_type_name: "Boolean",
+    get_value_method: "getBooleanFlagValue",
+    device_config_get_method: "getBoolean",
+    is_boolean: true,
+};
+
+pub static INT_TYPE_INFO: JavaFlagTypeInfo = JavaFlagTypeInfo {
+    type_name: "long",
+    boxed_type_name: "Long",
+    get_value_method: "getInt64FlagValue",
+    device_config_get_method: "getLong",
+    is_boolean: false,
+};
 
 #[derive(Serialize, Debug)]
 struct NamespaceFlags {
@@ -176,7 +256,7 @@ struct NamespaceFlags {
 #[derive(Serialize, Clone, Debug)]
 struct FlagElement {
     pub container: String,
-    pub default_value: bool,
+    pub default_value: serde_json::Value,
     pub device_config_namespace: String,
     pub device_config_flag: String,
     pub flag_name: String,
@@ -187,6 +267,8 @@ struct FlagElement {
     pub properties: String,
     pub finalized_sdk_present: bool,
     pub finalized_sdk_check: String,
+    pub finalized_in_sdk: u32,
+    pub type_info: &'static JavaFlagTypeInfo,
 }
 
 fn create_flag_element(
@@ -194,6 +276,7 @@ fn create_flag_element(
     pf: &ProtoParsedFlag,
     flag_ids: HashMap<String, u16>,
     finalized_flags: &FinalizedFlagMap,
+    codegen_mode: CodegenMode,
 ) -> Result<FlagElement> {
     let device_config_flag = codegen::create_device_config_ident(package, pf.name())
         .expect("values checked at flag parse time");
@@ -209,20 +292,66 @@ fn create_flag_element(
         (false, ApiLevel(0))
     };
     let finalized_sdk_check = finalized_sdk_value.conditional();
+    let ApiLevel(finalized_in_sdk) = finalized_sdk_value;
+
+    let (type_info, default_value) = match pf.type_() {
+        ProtoFlagType::FLAG_TYPE_INTEGER => {
+            (&INT_TYPE_INFO, serde_json::Value::String(format!("{}L", pf.value_int())))
+        }
+        ProtoFlagType::FLAG_TYPE_BOOLEAN | ProtoFlagType::FLAG_TYPE_UNSPECIFIED => {
+            (&BOOL_TYPE_INFO, serde_json::Value::Bool(pf.state() == ProtoFlagState::ENABLED))
+        }
+    };
+
+    ensure!(
+        !finalized_sdk_present || type_info.is_boolean,
+        "flag {} has both non-boolean type and finalized SDK, which currently is not supported.",
+        pf.name()
+    );
+
+    // Force all finalized flags to enabled and READ_ONLY for internal
+    // ("production") codegen mode.
+    let (default_value, is_read_write) = if cfg!(finalize_internal_mode)
+        && finalized_sdk_present
+        && type_info.is_boolean
+        && codegen_mode == CodegenMode::Production
+    {
+        // Log a warning if a finalized flag is disabled.
+        // TODO: b/507870455 - Either set up an automated alert for this
+        // failure, or make it a build failure with a workaround for
+        // refinalization.
+        if pf.state() != ProtoFlagState::ENABLED {
+            println!(
+                "VERIFY-FINALIZED: Flag {}.{} disabled but finalized in {:?}!",
+                package,
+                pf.name(),
+                finalized_sdk_value
+            );
+        };
+
+        // Force the value to true and permission to read-only (i.e.,
+        // read_write = false)
+        (serde_json::Value::Bool(true), false)
+    } else {
+        // Otherwise, use the release config settings as normal.
+        (default_value, pf.permission() == ProtoFlagPermission::READ_WRITE)
+    };
 
     Ok(FlagElement {
         container: pf.container().to_string(),
-        default_value: pf.state() == ProtoFlagState::ENABLED,
+        default_value,
         device_config_namespace: pf.namespace().to_string(),
         device_config_flag,
         flag_name: pf.name().to_string(),
         flag_name_constant_suffix: pf.name().to_ascii_uppercase(),
         flag_offset: get_flag_offset_in_storage_file(&flag_ids, pf)?,
-        is_read_write: pf.permission() == ProtoFlagPermission::READ_WRITE,
+        is_read_write,
         method_name: format_java_method_name(pf.name()),
         properties: format_property_name(pf.namespace()),
         finalized_sdk_present,
         finalized_sdk_check,
+        finalized_in_sdk,
+        type_info,
     })
 }
 
@@ -297,469 +426,136 @@ fn add_feature_flags_impl_template(context: &Context, template: &mut TinyTemplat
 
 #[cfg(test)]
 mod tests {
-    use convert_finalized_flags::ApiLevel;
-
     use super::*;
     use crate::commands::assign_flag_ids;
-    use std::collections::HashMap;
+    use crate::test::first_significant_code_diff;
+    use convert_finalized_flags::ApiLevel;
+    use std::collections::{HashMap, HashSet};
+    use std::fs;
+    use std::path::{Path, PathBuf};
+    use walkdir::WalkDir;
 
-    const EXPECTED_FEATUREFLAGS_COMMON_CONTENT: &str = r#"
-    package com.android.aconfig.test;
-    /** @hide */
-    public interface FeatureFlags {
-        @com.android.aconfig.annotations.AssumeFalseForR8
-        @com.android.aconfig.annotations.AconfigFlagAccessor
-        boolean disabledRo();
-        @com.android.aconfig.annotations.AconfigFlagAccessor
-        boolean disabledRw();
-        @com.android.aconfig.annotations.AconfigFlagAccessor
-        boolean disabledRwExported();
-        @com.android.aconfig.annotations.AconfigFlagAccessor
-        boolean disabledRwInOtherNamespace();
-        @com.android.aconfig.annotations.AssumeTrueForR8
-        @com.android.aconfig.annotations.AconfigFlagAccessor
-        boolean enabledFixedRo();
-        @com.android.aconfig.annotations.AssumeTrueForR8
-        @com.android.aconfig.annotations.AconfigFlagAccessor
-        boolean enabledFixedRoExported();
-        @com.android.aconfig.annotations.AssumeTrueForR8
-        @com.android.aconfig.annotations.AconfigFlagAccessor
-        boolean enabledRo();
-        @com.android.aconfig.annotations.AssumeTrueForR8
-        @com.android.aconfig.annotations.AconfigFlagAccessor
-        boolean enabledRoExported();
-        @com.android.aconfig.annotations.AconfigFlagAccessor
-        boolean enabledRw();
-    }
-    "#;
+    const GOLDEN_SUFFIX: &str = ".golden";
 
-    const EXPECTED_FLAG_COMMON_CONTENT: &str = r#"
-    package com.android.aconfig.test;
-    /** @hide */
-    public final class Flags {
-        /** @hide */
-        public static final String FLAG_DISABLED_RO = "com.android.aconfig.test.disabled_ro";
-        /** @hide */
-        public static final String FLAG_DISABLED_RW = "com.android.aconfig.test.disabled_rw";
-        /** @hide */
-        public static final String FLAG_DISABLED_RW_EXPORTED = "com.android.aconfig.test.disabled_rw_exported";
-        /** @hide */
-        public static final String FLAG_DISABLED_RW_IN_OTHER_NAMESPACE = "com.android.aconfig.test.disabled_rw_in_other_namespace";
-        /** @hide */
-        public static final String FLAG_ENABLED_FIXED_RO = "com.android.aconfig.test.enabled_fixed_ro";
-        /** @hide */
-        public static final String FLAG_ENABLED_FIXED_RO_EXPORTED = "com.android.aconfig.test.enabled_fixed_ro_exported";
-        /** @hide */
-        public static final String FLAG_ENABLED_RO = "com.android.aconfig.test.enabled_ro";
-        /** @hide */
-        public static final String FLAG_ENABLED_RO_EXPORTED = "com.android.aconfig.test.enabled_ro_exported";
-        /** @hide */
-        public static final String FLAG_ENABLED_RW = "com.android.aconfig.test.enabled_rw";
-
-        @com.android.aconfig.annotations.AssumeFalseForR8
-        @com.android.aconfig.annotations.AconfigFlagAccessor
-        public static boolean disabledRo() {
-            return FEATURE_FLAGS.disabledRo();
-        }
-        @com.android.aconfig.annotations.AconfigFlagAccessor
-        public static boolean disabledRw() {
-            return FEATURE_FLAGS.disabledRw();
-        }
-        @com.android.aconfig.annotations.AconfigFlagAccessor
-        public static boolean disabledRwExported() {
-            return FEATURE_FLAGS.disabledRwExported();
-        }
-        @com.android.aconfig.annotations.AconfigFlagAccessor
-        public static boolean disabledRwInOtherNamespace() {
-            return FEATURE_FLAGS.disabledRwInOtherNamespace();
-        }
-        @com.android.aconfig.annotations.AssumeTrueForR8
-        @com.android.aconfig.annotations.AconfigFlagAccessor
-        public static boolean enabledFixedRo() {
-            return FEATURE_FLAGS.enabledFixedRo();
-        }
-        @com.android.aconfig.annotations.AssumeTrueForR8
-        @com.android.aconfig.annotations.AconfigFlagAccessor
-        public static boolean enabledFixedRoExported() {
-            return FEATURE_FLAGS.enabledFixedRoExported();
-        }
-        @com.android.aconfig.annotations.AssumeTrueForR8
-        @com.android.aconfig.annotations.AconfigFlagAccessor
-        public static boolean enabledRo() {
-            return FEATURE_FLAGS.enabledRo();
-        }
-        @com.android.aconfig.annotations.AssumeTrueForR8
-        @com.android.aconfig.annotations.AconfigFlagAccessor
-        public static boolean enabledRoExported() {
-            return FEATURE_FLAGS.enabledRoExported();
-        }
-        @com.android.aconfig.annotations.AconfigFlagAccessor
-        public static boolean enabledRw() {
-            return FEATURE_FLAGS.enabledRw();
-        }
-    "#;
-
-    const EXPECTED_CUSTOMFEATUREFLAGS_CONTENT: &str = r#"
-    package com.android.aconfig.test;
-    import java.util.Arrays;
-    import java.util.HashSet;
-    import java.util.List;
-    import java.util.Set;
-    import java.util.function.BiPredicate;
-    import java.util.function.Predicate;
-
-    /** @hide */
-    public class CustomFeatureFlags implements FeatureFlags {
-
-        private BiPredicate<String, Predicate<FeatureFlags>> mGetValueImpl;
-
-        public CustomFeatureFlags(BiPredicate<String, Predicate<FeatureFlags>> getValueImpl) {
-            mGetValueImpl = getValueImpl;
-        }
-
-        @Override
-        public boolean disabledRo() {
-            return getValue(Flags.FLAG_DISABLED_RO,
-                    FeatureFlags::disabledRo);
-        }
-        @Override
-        public boolean disabledRw() {
-            return getValue(Flags.FLAG_DISABLED_RW,
-                FeatureFlags::disabledRw);
-        }
-        @Override
-        public boolean disabledRwExported() {
-            return getValue(Flags.FLAG_DISABLED_RW_EXPORTED,
-                FeatureFlags::disabledRwExported);
-        }
-        @Override
-        public boolean disabledRwInOtherNamespace() {
-            return getValue(Flags.FLAG_DISABLED_RW_IN_OTHER_NAMESPACE,
-                FeatureFlags::disabledRwInOtherNamespace);
-        }
-        @Override
-        public boolean enabledFixedRo() {
-            return getValue(Flags.FLAG_ENABLED_FIXED_RO,
-                FeatureFlags::enabledFixedRo);
-        }
-        @Override
-        public boolean enabledFixedRoExported() {
-            return getValue(Flags.FLAG_ENABLED_FIXED_RO_EXPORTED,
-                FeatureFlags::enabledFixedRoExported);
-        }
-        @Override
-        public boolean enabledRo() {
-            return getValue(Flags.FLAG_ENABLED_RO,
-                FeatureFlags::enabledRo);
-        }
-        @Override
-        public boolean enabledRoExported() {
-            return getValue(Flags.FLAG_ENABLED_RO_EXPORTED,
-                FeatureFlags::enabledRoExported);
-        }
-        @Override
-        public boolean enabledRw() {
-            return getValue(Flags.FLAG_ENABLED_RW,
-                FeatureFlags::enabledRw);
-        }
-
-        public boolean isFlagReadOnlyOptimized(String flagName) {
-            if (mReadOnlyFlagsSet.contains(flagName) &&
-                isOptimizationEnabled()) {
-                    return true;
+    // Finds all `.golden` files in a dir, returning their relative paths stripped of the `.golden` suffix.
+    fn find_golden_files(base_dir: &Path) -> Result<HashSet<PathBuf>, std::io::Error> {
+        let mut files = HashSet::new();
+        for entry in WalkDir::new(base_dir).into_iter().filter_map(Result::ok) {
+            let path = entry.path();
+            if !path.is_file() {
+                continue;
             }
-            return false;
-        }
 
-        @com.android.aconfig.annotations.AssumeTrueForR8
-        private boolean isOptimizationEnabled() {
-            return false;
-        }
+            let relative_path = match path.strip_prefix(base_dir) {
+                Ok(p) => p.to_path_buf(),
+                Err(_) => continue,
+            };
 
-        protected boolean getValue(String flagName, Predicate<FeatureFlags> getter) {
-            return mGetValueImpl.test(flagName, getter);
-        }
+            if let Some(relative_str) = relative_path.to_str() {
+                if relative_str.starts_with('.') || !relative_str.ends_with(GOLDEN_SUFFIX) {
+                    continue;
+                }
 
-        public List<String> getFlagNames() {
-            return Arrays.asList(
-                Flags.FLAG_DISABLED_RO,
-                Flags.FLAG_DISABLED_RW,
-                Flags.FLAG_DISABLED_RW_EXPORTED,
-                Flags.FLAG_DISABLED_RW_IN_OTHER_NAMESPACE,
-                Flags.FLAG_ENABLED_FIXED_RO,
-                Flags.FLAG_ENABLED_FIXED_RO_EXPORTED,
-                Flags.FLAG_ENABLED_RO,
-                Flags.FLAG_ENABLED_RO_EXPORTED,
-                Flags.FLAG_ENABLED_RW
-            );
+                if let Some(stripped) = relative_str.strip_suffix(GOLDEN_SUFFIX) {
+                    files.insert(PathBuf::from(stripped));
+                }
+            }
         }
+        Ok(files)
+    }
 
-        private Set<String> mReadOnlyFlagsSet = new HashSet<>(
-            Arrays.asList(
-                Flags.FLAG_DISABLED_RO,
-                Flags.FLAG_ENABLED_FIXED_RO,
-                Flags.FLAG_ENABLED_FIXED_RO_EXPORTED,
-                Flags.FLAG_ENABLED_RO,
-                Flags.FLAG_ENABLED_RO_EXPORTED,
-                ""
-            )
+    fn compare_with_goldens(test_name: &str, generated_files: Vec<OutputFile>) {
+        let golden_root = PathBuf::from("tests/golden/java");
+        let golden_dir = golden_root.join(test_name);
+        let update_guidance = format!(
+            "Run atest with ACONFIG_UPDATE_JAVA_GOLDENS_PATH=${{ANDROID_BUILD_TOP}}/build/tools/aconfig/aconfig/{} to update goldens.",
+            golden_root.display()
         );
+
+        if let Ok(update_path) = std::env::var("ACONFIG_UPDATE_JAVA_GOLDENS_PATH") {
+            let update_dir = PathBuf::from(update_path).join(test_name);
+            if update_dir.exists() {
+                fs::remove_dir_all(&update_dir).unwrap();
+            }
+            fs::create_dir_all(&update_dir).unwrap();
+            for file in &generated_files {
+                let output_path = update_dir.join(&file.path);
+                let golden_path = output_path.with_extension(format!(
+                    "{}.{}",
+                    output_path.extension().unwrap_or_default().to_str().unwrap_or(""),
+                    GOLDEN_SUFFIX.trim_start_matches('.')
+                ));
+                fs::create_dir_all(golden_path.parent().unwrap()).unwrap();
+                fs::write(golden_path, &file.contents).unwrap();
+            }
+            println!("Golden files for {} written to {:?}.", test_name, update_dir);
+            return;
+        }
+
+        assert!(
+            golden_dir.exists(),
+            "Golden directory not found: {:?}\n{}",
+            golden_dir,
+            update_guidance
+        );
+
+        let golden_files = find_golden_files(&golden_dir).unwrap_or_else(|e| {
+            panic!("Failed to read golden directory {:?}: {}\n{}", golden_dir, e, update_guidance);
+        });
+
+        let generated_file_map: HashMap<PathBuf, String> = generated_files
+            .into_iter()
+            .map(|f| (f.path, String::from_utf8(f.contents).unwrap()))
+            .collect();
+
+        let golden_keys: HashSet<_> = golden_files.iter().cloned().collect();
+        let generated_keys: HashSet<_> = generated_file_map.keys().cloned().collect();
+
+        let missing_in_generated: Vec<_> = golden_keys.difference(&generated_keys).collect();
+        assert!(
+            missing_in_generated.is_empty(),
+            "Golden files found that were not generated: {:?}\n{}",
+            missing_in_generated,
+            update_guidance
+        );
+
+        let extra_in_generated: Vec<_> = generated_keys.difference(&golden_keys).collect();
+        assert!(
+            extra_in_generated.is_empty(),
+            "Generated files found that have no corresponding golden file: {:?}\n{}",
+            extra_in_generated,
+            update_guidance
+        );
+
+        for golden_file_rel_path in &golden_files {
+            let golden_file_abs_path = golden_dir.join(golden_file_rel_path);
+            let expected_golden_path = golden_file_abs_path.with_extension(format!(
+                "{}.{}",
+                golden_file_abs_path.extension().unwrap_or_default().to_str().unwrap_or(""),
+                GOLDEN_SUFFIX.trim_start_matches('.')
+            ));
+            let expected_content = fs::read_to_string(&expected_golden_path).unwrap_or_else(|e| {
+                panic!(
+                    "Failed to read golden file {:?}: {}\n{}",
+                    expected_golden_path, e, update_guidance
+                );
+            });
+
+            let generated_content = generated_file_map.get(golden_file_rel_path).unwrap();
+            if let Some(diff) = first_significant_code_diff(&expected_content, generated_content) {
+                panic!(
+                    "Golden file content mismatch for {:?}\nDiff: {}\n{}",
+                    golden_file_rel_path, diff, update_guidance
+                );
+            }
+        }
     }
-    "#;
 
-    const EXPECTED_FAKEFEATUREFLAGSIMPL_CONTENT: &str = r#"
-    package com.android.aconfig.test;
-
-    import java.util.HashMap;
-    import java.util.Map;
-    import java.util.function.Predicate;
-
-    /** @hide */
-    public class FakeFeatureFlagsImpl extends CustomFeatureFlags {
-        private final Map<String, Boolean> mFlagMap = new HashMap<>();
-        private final FeatureFlags mDefaults;
-        private final boolean IS_EXPORTED = {};
-
-        public FakeFeatureFlagsImpl() {
-            this(null);
-        }
-
-        public FakeFeatureFlagsImpl(FeatureFlags defaults) {
-            super(null);
-            mDefaults = defaults;
-            // Initialize the map with null values
-            for (String flagName : getFlagNames()) {
-                mFlagMap.put(flagName, null);
-            }
-        }
-
-        @Override
-        protected boolean getValue(String flagName, Predicate<FeatureFlags> getter) {
-            Boolean value = this.mFlagMap.get(flagName);
-            if (value != null) {
-                return value;
-            }
-            if (mDefaults != null) {
-                return getter.test(mDefaults);
-            }
-            throw new IllegalArgumentException(flagName + " is not set");
-        }
-
-        public void setFlag(String flagName, boolean value) {
-            if (!this.mFlagMap.containsKey(flagName) && !IS_EXPORTED) {
-                throw new IllegalArgumentException("no such flag " + flagName);
-            }
-            this.mFlagMap.put(flagName, value);
-        }
-
-        public void resetAll() {
-            for (Map.Entry entry : mFlagMap.entrySet()) {
-                entry.setValue(null);
-            }
-        }
-    }
-    "#;
-
-    const EXPECTED_NEW_STORAGE_FEATUREFLAGSIMPL_CONTENT: &str = r#"
-        package com.android.aconfig.test;
-        import android.os.flagging.PlatformAconfigPackageInternal;
-        import android.util.Log;
-        /** @hide */
-        public final class FeatureFlagsImpl implements FeatureFlags {
-            private static final String TAG = "FeatureFlagsImpl";
-            private static volatile boolean isCached = false;
-            private static boolean disabledRw = false;
-            private static boolean disabledRwExported = false;
-            private static boolean disabledRwInOtherNamespace = false;
-            private static boolean enabledRw = true;
-            private void init() {
-                try {
-                    PlatformAconfigPackageInternal reader = PlatformAconfigPackageInternal.load("com.android.aconfig.test", 0x5081CE7221C77064L);
-                    disabledRw = reader.getBooleanFlagValue(0);
-                    disabledRwExported = reader.getBooleanFlagValue(1);
-                    enabledRw = reader.getBooleanFlagValue(7);
-                    disabledRwInOtherNamespace = reader.getBooleanFlagValue(2);
-                } catch (Exception e) {
-                    Log.e(TAG, e.toString());
-                } catch (LinkageError e) {
-                    // for mainline module running on older devices.
-                    // This should be replaces to version check, after the version bump.
-                    Log.e(TAG, e.toString());
-                }
-                isCached = true;
-            }
-
-            @Override
-            @com.android.aconfig.annotations.AconfigFlagAccessor
-                public boolean disabledRo() {
-                return false;
-            }
-            @Override
-            @com.android.aconfig.annotations.AconfigFlagAccessor
-                public boolean disabledRw() {
-                if (!isCached) {
-                    init();
-                }
-                return disabledRw;
-            }
-            @Override
-            @com.android.aconfig.annotations.AconfigFlagAccessor
-                public boolean disabledRwExported() {
-                if (!isCached) {
-                    init();
-                }
-                return disabledRwExported;
-            }
-            @Override
-            @com.android.aconfig.annotations.AconfigFlagAccessor
-                public boolean disabledRwInOtherNamespace() {
-                if (!isCached) {
-                    init();
-                }
-                return disabledRwInOtherNamespace;
-            }
-            @Override
-            @com.android.aconfig.annotations.AconfigFlagAccessor
-                public boolean enabledFixedRo() {
-                return true;
-            }
-            @Override
-            @com.android.aconfig.annotations.AconfigFlagAccessor
-                public boolean enabledFixedRoExported() {
-                return true;
-            }
-            @Override
-            @com.android.aconfig.annotations.AconfigFlagAccessor
-                public boolean enabledRo() {
-                return true;
-            }
-            @Override
-            @com.android.aconfig.annotations.AconfigFlagAccessor
-                public boolean enabledRoExported() {
-                return true;
-            }
-            @Override
-            @com.android.aconfig.annotations.AconfigFlagAccessor
-                public boolean enabledRw() {
-                if (!isCached) {
-                    init();
-                }
-                return enabledRw;
-            }
-        }
-    "#;
-
-    const EXPECTED_MAINLINE_BETA_FEATUREFLAGSIMPL_CONTENT: &str = r#"
-        package com.android.aconfig.test;
-        import android.provider.DeviceConfig;
-        /** @hide */
-        public final class FeatureFlagsImpl implements FeatureFlags {
-            @Override
-            @com.android.aconfig.annotations.AconfigFlagAccessor
-            public boolean disabledRo() {
-                return false;
-            }
-            @Override
-            @com.android.aconfig.annotations.AconfigFlagAccessor
-            public boolean disabledRw() {
-                try {
-                    return DeviceConfig.getBoolean(
-                    "aconfig_test",
-                    Flags.FLAG_DISABLED_RW,
-                    false);
-                } catch (NullPointerException e) {
-                    throw new RuntimeException(
-                        "Cannot read value from namespace aconfig_test "
-                        + "from DeviceConfig. It could be that the code using flag "
-                        + "executed before SettingsProvider initialization. Please use "
-                        + "fixed read-only flag by adding is_fixed_read_only: true in "
-                        + "flag declaration.",
-                        e
-                    );
-                }
-            }
-            @Override
-            @com.android.aconfig.annotations.AconfigFlagAccessor
-            public boolean disabledRwExported() {
-                try {
-                    return DeviceConfig.getBoolean(
-                    "aconfig_test",
-                    Flags.FLAG_DISABLED_RW_EXPORTED,
-                    false);
-                } catch (NullPointerException e) {
-                    throw new RuntimeException(
-                        "Cannot read value from namespace aconfig_test "
-                        + "from DeviceConfig. It could be that the code using flag "
-                        + "executed before SettingsProvider initialization. Please use "
-                        + "fixed read-only flag by adding is_fixed_read_only: true in "
-                        + "flag declaration.",
-                        e
-                    );
-                }
-            }
-            @Override
-            @com.android.aconfig.annotations.AconfigFlagAccessor
-            public boolean disabledRwInOtherNamespace() {
-                try {
-                    return DeviceConfig.getBoolean(
-                    "other_namespace",
-                    Flags.FLAG_DISABLED_RW_IN_OTHER_NAMESPACE,
-                    false);
-                } catch (NullPointerException e) {
-                    throw new RuntimeException(
-                        "Cannot read value from namespace other_namespace "
-                        + "from DeviceConfig. It could be that the code using flag "
-                        + "executed before SettingsProvider initialization. Please use "
-                        + "fixed read-only flag by adding is_fixed_read_only: true in "
-                        + "flag declaration.",
-                        e
-                    );
-                }
-            }
-            @Override
-            @com.android.aconfig.annotations.AconfigFlagAccessor
-            public boolean enabledFixedRo() {
-                return true;
-            }
-            @Override
-            @com.android.aconfig.annotations.AconfigFlagAccessor
-            public boolean enabledFixedRoExported() {
-                return true;
-            }
-            @Override
-            @com.android.aconfig.annotations.AconfigFlagAccessor
-            public boolean enabledRo() {
-                return true;
-            }
-            @Override
-            @com.android.aconfig.annotations.AconfigFlagAccessor
-            public boolean enabledRoExported() {
-                return true;
-            }
-            @Override
-            @com.android.aconfig.annotations.AconfigFlagAccessor
-            public boolean enabledRw() {
-                try {
-                    return DeviceConfig.getBoolean(
-                    "aconfig_test",
-                    Flags.FLAG_ENABLED_RW,
-                    true);
-                } catch (NullPointerException e) {
-                    throw new RuntimeException(
-                        "Cannot read value from namespace aconfig_test "
-                        + "from DeviceConfig. It could be that the code using flag "
-                        + "executed before SettingsProvider initialization. Please use "
-                        + "fixed read-only flag by adding is_fixed_read_only: true in "
-                        + "flag declaration.",
-                        e
-                    );
-                }
-            }
-        }
-    "#;
-
-    #[test]
-    fn test_generate_java_code_production() {
+    fn run_generate_java_code_production_test(
+        test_name: &str,
+        optimize_read_only_getter: bool,
+        allow_impl_interface_removal: bool,
+    ) {
         let parsed_flags = crate::test::parse_test_flags();
         let mode = CodegenMode::Production;
         let modified_parsed_flags =
@@ -770,9 +566,9 @@ mod tests {
             codegen_mode: mode,
             flag_ids,
             package_fingerprint: 5801144784618221668,
-            single_exported_file: false,
-            finalized_flags: FinalizedFlagMap::new(),
-            support_uau_annotation: false,
+            optimize_read_only_getter,
+            allow_impl_interface_removal,
+            ..Default::default()
         };
         let generated_files = generate_java_code(
             crate::test::TEST_PACKAGE,
@@ -780,41 +576,51 @@ mod tests {
             config,
         )
         .unwrap();
-        let expect_flags_content = EXPECTED_FLAG_COMMON_CONTENT.to_string()
-            + r#"
-            private static FeatureFlags FEATURE_FLAGS = new FeatureFlagsImpl();
-        }"#;
-        let expect_fake_feature_impl = EXPECTED_FAKEFEATUREFLAGSIMPL_CONTENT.replace("{}", "false");
+        compare_with_goldens(test_name, generated_files);
+    }
 
-        let mut file_set = HashMap::from([
-            ("com/android/aconfig/test/Flags.java", expect_flags_content.as_str()),
-            (
-                "com/android/aconfig/test/FeatureFlagsImpl.java",
-                EXPECTED_NEW_STORAGE_FEATUREFLAGSIMPL_CONTENT,
-            ),
-            ("com/android/aconfig/test/FeatureFlags.java", EXPECTED_FEATUREFLAGS_COMMON_CONTENT),
-            (
-                "com/android/aconfig/test/CustomFeatureFlags.java",
-                EXPECTED_CUSTOMFEATUREFLAGS_CONTENT,
-            ),
-            ("com/android/aconfig/test/FakeFeatureFlagsImpl.java", &expect_fake_feature_impl),
-        ]);
+    #[test]
+    fn test_generate_java_code_production() {
+        let optimize_read_only_getter = false;
+        let allow_impl_interface_removal = false;
+        run_generate_java_code_production_test(
+            "test_generate_java_code_production",
+            optimize_read_only_getter,
+            allow_impl_interface_removal,
+        );
+    }
 
-        for file in generated_files {
-            let file_path = file.path.to_str().unwrap();
-            assert!(file_set.contains_key(file_path), "Cannot find {file_path}");
-            assert_eq!(
-                None,
-                crate::test::first_significant_code_diff(
-                    file_set.get(file_path).unwrap(),
-                    &String::from_utf8(file.contents).unwrap()
-                ),
-                "File {file_path} content is not correct"
-            );
-            file_set.remove(file_path);
-        }
+    #[test]
+    fn test_generate_java_code_production_allow_impl_removal() {
+        let optimize_read_only_getter = false;
+        let allow_impl_interface_removal = true;
+        run_generate_java_code_production_test(
+            "test_generate_java_code_production_allow_impl_removal",
+            optimize_read_only_getter,
+            allow_impl_interface_removal,
+        );
+    }
 
-        assert!(file_set.is_empty());
+    #[test]
+    fn test_generate_java_code_production_optimize_ro() {
+        let optimize_read_only_getter = true;
+        let allow_impl_interface_removal = false;
+        run_generate_java_code_production_test(
+            "test_generate_java_code_production_optimize_ro",
+            optimize_read_only_getter,
+            allow_impl_interface_removal,
+        );
+    }
+
+    #[test]
+    fn test_generate_java_code_production_optimize_ro_allow_impl_removal() {
+        let optimize_read_only_getter = true;
+        let allow_impl_interface_removal = true;
+        run_generate_java_code_production_test(
+            "test_generate_java_code_production_optimize_ro_allow_impl_removal",
+            optimize_read_only_getter,
+            allow_impl_interface_removal,
+        );
     }
 
     #[test]
@@ -839,9 +645,7 @@ mod tests {
             codegen_mode: mode,
             flag_ids,
             package_fingerprint: 5801144784618221668,
-            single_exported_file: false,
-            finalized_flags: FinalizedFlagMap::new(),
-            support_uau_annotation: false,
+            ..Default::default()
         };
         let generated_files = generate_java_code(
             crate::test::TEST_PACKAGE,
@@ -849,37 +653,7 @@ mod tests {
             config,
         )
         .unwrap();
-        let expect_flags_content = EXPECTED_FLAG_COMMON_CONTENT.to_string()
-            + r#"
-            private static FeatureFlags FEATURE_FLAGS = new FeatureFlagsImpl();
-        }"#;
-
-        let expect_fake_feature_impl = EXPECTED_FAKEFEATUREFLAGSIMPL_CONTENT.replace("{}", "false");
-        let mut file_set = HashMap::from([
-            ("com/android/aconfig/test/Flags.java", expect_flags_content.as_str()),
-            (
-                "com/android/aconfig/test/FeatureFlagsImpl.java",
-                EXPECTED_MAINLINE_BETA_FEATUREFLAGSIMPL_CONTENT,
-            ),
-            ("com/android/aconfig/test/FeatureFlags.java", EXPECTED_FEATUREFLAGS_COMMON_CONTENT),
-            (
-                "com/android/aconfig/test/CustomFeatureFlags.java",
-                EXPECTED_CUSTOMFEATUREFLAGS_CONTENT,
-            ),
-            ("com/android/aconfig/test/FakeFeatureFlagsImpl.java", &expect_fake_feature_impl),
-        ]);
-
-        for file in generated_files {
-            let file_path = file.path.to_str().unwrap();
-            assert!(file_set.contains_key(file_path), "Cannot find {file_path}");
-            crate::test::assert_no_significant_code_diff(
-                file_set.get(file_path).unwrap(),
-                &String::from_utf8(file.contents).unwrap(),
-            );
-            file_set.remove(file_path);
-        }
-
-        assert!(file_set.is_empty());
+        compare_with_goldens("test_generate_java_code_mainline_beta_production", generated_files);
     }
 
     #[test]
@@ -894,9 +668,7 @@ mod tests {
             codegen_mode: mode,
             flag_ids,
             package_fingerprint: 5801144784618221668,
-            single_exported_file: false,
-            finalized_flags: FinalizedFlagMap::new(),
-            support_uau_annotation: false,
+            ..Default::default()
         };
         let generated_files = generate_java_code(
             crate::test::TEST_PACKAGE,
@@ -905,189 +677,7 @@ mod tests {
         )
         .unwrap();
 
-        let expect_flags_content = r#"
-        package com.android.aconfig.test;
-        import android.os.Build;
-        /** @hide */
-        public final class Flags {
-            /** @hide */
-            public static final String FLAG_DISABLED_RW_EXPORTED = "com.android.aconfig.test.disabled_rw_exported";
-            /** @hide */
-            public static final String FLAG_ENABLED_FIXED_RO_EXPORTED = "com.android.aconfig.test.enabled_fixed_ro_exported";
-            /** @hide */
-            public static final String FLAG_ENABLED_RO_EXPORTED = "com.android.aconfig.test.enabled_ro_exported";
-            public static boolean disabledRwExported() {
-                return FEATURE_FLAGS.disabledRwExported();
-            }
-            public static boolean enabledFixedRoExported() {
-                return FEATURE_FLAGS.enabledFixedRoExported();
-            }
-            public static boolean enabledRoExported() {
-                return FEATURE_FLAGS.enabledRoExported();
-            }
-            private static FeatureFlags FEATURE_FLAGS = new FeatureFlagsImpl();
-        }
-        "#;
-
-        let expect_feature_flags_content = r#"
-        package com.android.aconfig.test;
-        /** @hide */
-        public interface FeatureFlags {
-            boolean disabledRwExported();
-            boolean enabledFixedRoExported();
-            boolean enabledRoExported();
-        }
-        "#;
-
-        let expect_feature_flags_impl_content = r#"
-        package com.android.aconfig.test;
-        import android.os.Build;
-        import android.os.flagging.AconfigPackage;
-        import android.util.Log;
-        /** @hide */
-        public final class FeatureFlagsImpl implements FeatureFlags {
-            private static final String TAG = "FeatureFlagsImplExport";
-            private static volatile boolean isCached = false;
-            private static boolean disabledRwExported = false;
-            private static boolean enabledFixedRoExported = false;
-            private static boolean enabledRoExported = false;
-            private void init() {
-                try {
-                    AconfigPackage reader = AconfigPackage.load("com.android.aconfig.test");
-                    disabledRwExported = reader.getBooleanFlagValue("disabled_rw_exported", false);
-                    enabledFixedRoExported = reader.getBooleanFlagValue("enabled_fixed_ro_exported", false);
-                    enabledRoExported = reader.getBooleanFlagValue("enabled_ro_exported", false);
-                } catch (Exception e) {
-                    // pass
-                    Log.e(TAG, e.toString());
-                } catch (LinkageError e) {
-                    // for mainline module running on older devices.
-                    // This should be replaces to version check, after the version bump.
-                    Log.w(TAG, e.toString());
-                }
-                isCached = true;
-            }
-            @Override
-            public boolean disabledRwExported() {
-                if (!isCached) {
-                    init();
-                }
-                return disabledRwExported;
-            }
-            @Override
-            public boolean enabledFixedRoExported() {
-                if (!isCached) {
-                    init();
-                }
-                return enabledFixedRoExported;
-            }
-            @Override
-            public boolean enabledRoExported() {
-                if (!isCached) {
-                    init();
-                }
-                return enabledRoExported;
-            }
-        }"#;
-
-        let expect_custom_feature_flags_content = r#"
-        package com.android.aconfig.test;
-
-        import java.util.Arrays;
-        import java.util.HashMap;
-        import java.util.Map;
-        import java.util.HashSet;
-        import java.util.List;
-        import java.util.Set;
-        import java.util.function.BiPredicate;
-        import java.util.function.Predicate;
-        import android.os.Build;
-
-        /** @hide */
-        public class CustomFeatureFlags implements FeatureFlags {
-
-            private BiPredicate<String, Predicate<FeatureFlags>> mGetValueImpl;
-
-            public CustomFeatureFlags(BiPredicate<String, Predicate<FeatureFlags>> getValueImpl) {
-                mGetValueImpl = getValueImpl;
-            }
-
-            @Override
-            public boolean disabledRwExported() {
-                return getValue(Flags.FLAG_DISABLED_RW_EXPORTED,
-                    FeatureFlags::disabledRwExported);
-            }
-            @Override
-            public boolean enabledFixedRoExported() {
-                return getValue(Flags.FLAG_ENABLED_FIXED_RO_EXPORTED,
-                    FeatureFlags::enabledFixedRoExported);
-            }
-            @Override
-            public boolean enabledRoExported() {
-                return getValue(Flags.FLAG_ENABLED_RO_EXPORTED,
-                    FeatureFlags::enabledRoExported);
-            }
-
-            protected boolean getValue(String flagName, Predicate<FeatureFlags> getter) {
-                return mGetValueImpl.test(flagName, getter);
-            }
-
-            public List<String> getFlagNames() {
-                return Arrays.asList(
-                    Flags.FLAG_DISABLED_RW_EXPORTED,
-                    Flags.FLAG_ENABLED_FIXED_RO_EXPORTED,
-                    Flags.FLAG_ENABLED_RO_EXPORTED
-                );
-            }
-
-            private Set<String> mReadOnlyFlagsSet = new HashSet<>(
-                Arrays.asList(
-                    ""
-                )
-            );
-
-            private Map<String, Boolean> mFinalizedFlags = new HashMap<>(
-                Map.ofEntries(
-                    Map.entry("", false)
-                )
-            );
-
-            public boolean isFlagFinalized(String flagName) {
-                if (!mFinalizedFlags.containsKey(flagName)) {
-                    return false;
-                }
-                return mFinalizedFlags.get(flagName);
-            }
-        }
-    "#;
-        let expect_fake_feature_impl = EXPECTED_FAKEFEATUREFLAGSIMPL_CONTENT.replace("{}", "true");
-
-        let mut file_set = HashMap::from([
-            ("com/android/aconfig/test/Flags.java", expect_flags_content),
-            ("com/android/aconfig/test/FeatureFlags.java", expect_feature_flags_content),
-            ("com/android/aconfig/test/FeatureFlagsImpl.java", expect_feature_flags_impl_content),
-            (
-                "com/android/aconfig/test/CustomFeatureFlags.java",
-                expect_custom_feature_flags_content,
-            ),
-            ("com/android/aconfig/test/FakeFeatureFlagsImpl.java", &expect_fake_feature_impl),
-        ]);
-
-        for file in generated_files {
-            let file_path = file.path.to_str().unwrap();
-            assert!(file_set.contains_key(file_path), "Cannot find {file_path}");
-            assert_eq!(
-                None,
-                crate::test::first_significant_code_diff(
-                    file_set.get(file_path).unwrap(),
-                    &String::from_utf8(file.contents).unwrap()
-                ),
-                "File {file_path} content is not correct"
-            );
-            file_set.remove(file_path);
-        }
-
-        assert!(file_set.is_empty());
+        compare_with_goldens("test_generate_java_code_new_exported", generated_files);
     }
 
     #[test]
@@ -1110,9 +700,8 @@ mod tests {
             codegen_mode: mode,
             flag_ids,
             package_fingerprint: 5801144784618221668,
-            single_exported_file: false,
             finalized_flags,
-            support_uau_annotation: false,
+            ..Default::default()
         };
         let generated_files = generate_java_code(
             crate::test::TEST_PACKAGE,
@@ -1121,196 +710,16 @@ mod tests {
         )
         .unwrap();
 
-        let expect_flags_content = r#"
-        package com.android.aconfig.test;
-        import android.os.Build;
-        /** @hide */
-        public final class Flags {
-            /** @hide */
-            public static final String FLAG_DISABLED_RW_EXPORTED = "com.android.aconfig.test.disabled_rw_exported";
-            /** @hide */
-            public static final String FLAG_ENABLED_FIXED_RO_EXPORTED = "com.android.aconfig.test.enabled_fixed_ro_exported";
-            /** @hide */
-            public static final String FLAG_ENABLED_RO_EXPORTED = "com.android.aconfig.test.enabled_ro_exported";
-            public static boolean disabledRwExported() {
-                if (Build.VERSION.SDK_INT >= 36) {
-                  return true;
-                }
-                return FEATURE_FLAGS.disabledRwExported();
-            }
-            public static boolean enabledFixedRoExported() {
-                return FEATURE_FLAGS.enabledFixedRoExported();
-            }
-            public static boolean enabledRoExported() {
-                return FEATURE_FLAGS.enabledRoExported();
-            }
-            private static FeatureFlags FEATURE_FLAGS = new FeatureFlagsImpl();
-        }
-        "#;
-
-        let expect_feature_flags_content = r#"
-        package com.android.aconfig.test;
-        /** @hide */
-        public interface FeatureFlags {
-            boolean disabledRwExported();
-            boolean enabledFixedRoExported();
-            boolean enabledRoExported();
-        }
-        "#;
-
-        let expect_feature_flags_impl_content = r#"
-        package com.android.aconfig.test;
-        import android.os.Build;
-        import android.os.flagging.AconfigPackage;
-        import android.util.Log;
-        /** @hide */
-        public final class FeatureFlagsImpl implements FeatureFlags {
-            private static final String TAG = "FeatureFlagsImplExport";
-            private static volatile boolean isCached = false;
-            private static boolean disabledRwExported = false;
-            private static boolean enabledFixedRoExported = false;
-            private static boolean enabledRoExported = false;
-            private void init() {
-                try {
-                    AconfigPackage reader = AconfigPackage.load("com.android.aconfig.test");
-                    disabledRwExported = Build.VERSION.SDK_INT >= 36 ? true : reader.getBooleanFlagValue("disabled_rw_exported", false);
-                    enabledFixedRoExported = reader.getBooleanFlagValue("enabled_fixed_ro_exported", false);
-                    enabledRoExported = reader.getBooleanFlagValue("enabled_ro_exported", false);
-                } catch (Exception e) {
-                    // pass
-                    Log.e(TAG, e.toString());
-                } catch (LinkageError e) {
-                    // for mainline module running on older devices.
-                    // This should be replaces to version check, after the version bump.
-                    Log.w(TAG, e.toString());
-                }
-                isCached = true;
-            }
-            @Override
-            public boolean disabledRwExported() {
-                if (!isCached) {
-                    init();
-                }
-                return disabledRwExported;
-            }
-            @Override
-            public boolean enabledFixedRoExported() {
-                if (!isCached) {
-                    init();
-                }
-                return enabledFixedRoExported;
-            }
-            @Override
-            public boolean enabledRoExported() {
-                if (!isCached) {
-                    init();
-                }
-                return enabledRoExported;
-            }
-        }"#;
-
-        let expect_custom_feature_flags_content = r#"
-        package com.android.aconfig.test;
-
-        import java.util.Arrays;
-        import java.util.HashMap;
-        import java.util.Map;
-        import java.util.HashSet;
-        import java.util.List;
-        import java.util.Set;
-        import java.util.function.BiPredicate;
-        import java.util.function.Predicate;
-        import android.os.Build;
-
-        /** @hide */
-        public class CustomFeatureFlags implements FeatureFlags {
-
-            private BiPredicate<String, Predicate<FeatureFlags>> mGetValueImpl;
-
-            public CustomFeatureFlags(BiPredicate<String, Predicate<FeatureFlags>> getValueImpl) {
-                mGetValueImpl = getValueImpl;
-            }
-
-            @Override
-            public boolean disabledRwExported() {
-                return getValue(Flags.FLAG_DISABLED_RW_EXPORTED,
-                    FeatureFlags::disabledRwExported);
-            }
-            @Override
-            public boolean enabledFixedRoExported() {
-                return getValue(Flags.FLAG_ENABLED_FIXED_RO_EXPORTED,
-                    FeatureFlags::enabledFixedRoExported);
-            }
-            @Override
-            public boolean enabledRoExported() {
-                return getValue(Flags.FLAG_ENABLED_RO_EXPORTED,
-                    FeatureFlags::enabledRoExported);
-            }
-
-            protected boolean getValue(String flagName, Predicate<FeatureFlags> getter) {
-                return mGetValueImpl.test(flagName, getter);
-            }
-
-            public List<String> getFlagNames() {
-                return Arrays.asList(
-                    Flags.FLAG_DISABLED_RW_EXPORTED,
-                    Flags.FLAG_ENABLED_FIXED_RO_EXPORTED,
-                    Flags.FLAG_ENABLED_RO_EXPORTED
-                );
-            }
-
-            private Set<String> mReadOnlyFlagsSet = new HashSet<>(
-                Arrays.asList(
-                    ""
-                )
-            );
-
-            private Map<String, Boolean> mFinalizedFlags = new HashMap<>(
-                Map.ofEntries(
-                    Map.entry(Flags.FLAG_DISABLED_RW_EXPORTED, Build.VERSION.SDK_INT >= 36 ? true : false),
-                    Map.entry("", false)
-                )
-            );
-
-            public boolean isFlagFinalized(String flagName) {
-                if (!mFinalizedFlags.containsKey(flagName)) {
-                    return false;
-                }
-                return mFinalizedFlags.get(flagName);
-            }
-        }
-    "#;
-        let expect_fake_feature_impl = EXPECTED_FAKEFEATUREFLAGSIMPL_CONTENT.replace("{}", "true");
-        let mut file_set = HashMap::from([
-            ("com/android/aconfig/test/Flags.java", expect_flags_content),
-            ("com/android/aconfig/test/FeatureFlags.java", expect_feature_flags_content),
-            ("com/android/aconfig/test/FeatureFlagsImpl.java", expect_feature_flags_impl_content),
-            (
-                "com/android/aconfig/test/CustomFeatureFlags.java",
-                expect_custom_feature_flags_content,
-            ),
-            ("com/android/aconfig/test/FakeFeatureFlagsImpl.java", &expect_fake_feature_impl),
-        ]);
-
-        for file in generated_files {
-            let file_path = file.path.to_str().unwrap();
-            assert!(file_set.contains_key(file_path), "Cannot find {file_path}");
-            assert_eq!(
-                None,
-                crate::test::first_significant_code_diff(
-                    file_set.get(file_path).unwrap(),
-                    &String::from_utf8(file.contents).unwrap()
-                ),
-                "File {file_path} content is not correct"
-            );
-            file_set.remove(file_path);
-        }
-
-        assert!(file_set.is_empty());
+        compare_with_goldens(
+            "test_generate_java_code_new_exported_with_sdk_check",
+            generated_files,
+        );
     }
 
     // Test that the SDK check isn't added unless the library is exported (even
     // if the flag is present in finalized_flags).
+    #[cfg(finalize_internal_mode)] // Since we updated the golden, only run the
+    // test when the flag is enabled.
     #[test]
     fn test_generate_java_code_flags_with_sdk_check() {
         let parsed_flags = crate::test::parse_test_flags();
@@ -1331,9 +740,8 @@ mod tests {
             codegen_mode: mode,
             flag_ids,
             package_fingerprint: 5801144784618221668,
-            single_exported_file: false,
             finalized_flags,
-            support_uau_annotation: false,
+            ..Default::default()
         };
         let generated_files = generate_java_code(
             crate::test::TEST_PACKAGE,
@@ -1342,20 +750,9 @@ mod tests {
         )
         .unwrap();
 
-        let expect_flags_content = EXPECTED_FLAG_COMMON_CONTENT.to_string()
-            + r#"
-        private static FeatureFlags FEATURE_FLAGS = new FeatureFlagsImpl();
-        }"#;
-
+        let test_name = "test_generate_java_code_flags_with_sdk_check";
         let file = generated_files.iter().find(|f| f.path.ends_with("Flags.java")).unwrap();
-        assert_eq!(
-            None,
-            crate::test::first_significant_code_diff(
-                &expect_flags_content,
-                &String::from_utf8(file.contents.clone()).unwrap()
-            ),
-            "Flags content is not correct"
-        );
+        compare_with_goldens(test_name, vec![(*file).clone()]);
     }
 
     #[test]
@@ -1370,9 +767,7 @@ mod tests {
             codegen_mode: mode,
             flag_ids,
             package_fingerprint: 5801144784618221668,
-            single_exported_file: false,
-            finalized_flags: FinalizedFlagMap::new(),
-            support_uau_annotation: false,
+            ..Default::default()
         };
         let generated_files = generate_java_code(
             crate::test::TEST_PACKAGE,
@@ -1381,104 +776,7 @@ mod tests {
         )
         .unwrap();
 
-        let expect_flags_content = EXPECTED_FLAG_COMMON_CONTENT.to_string()
-            + r#"
-            public static void setFeatureFlags(FeatureFlags featureFlags) {
-                Flags.FEATURE_FLAGS = featureFlags;
-            }
-            public static void unsetFeatureFlags() {
-                Flags.FEATURE_FLAGS = null;
-            }
-            private static FeatureFlags FEATURE_FLAGS;
-        }
-        "#;
-        let expect_featureflagsimpl_content = r#"
-        package com.android.aconfig.test;
-        /** @hide */
-        public final class FeatureFlagsImpl implements FeatureFlags {
-            @Override
-            @com.android.aconfig.annotations.AconfigFlagAccessor
-            public boolean disabledRo() {
-                throw new UnsupportedOperationException(
-                    "Method is not implemented.");
-            }
-            @Override
-            @com.android.aconfig.annotations.AconfigFlagAccessor
-            public boolean disabledRw() {
-                throw new UnsupportedOperationException(
-                    "Method is not implemented.");
-            }
-            @Override
-            @com.android.aconfig.annotations.AconfigFlagAccessor
-            public boolean disabledRwExported() {
-                throw new UnsupportedOperationException(
-                    "Method is not implemented.");
-            }
-            @Override
-            @com.android.aconfig.annotations.AconfigFlagAccessor
-            public boolean disabledRwInOtherNamespace() {
-                throw new UnsupportedOperationException(
-                    "Method is not implemented.");
-            }
-            @Override
-            @com.android.aconfig.annotations.AconfigFlagAccessor
-            public boolean enabledFixedRo() {
-                throw new UnsupportedOperationException(
-                    "Method is not implemented.");
-            }
-            @Override
-            @com.android.aconfig.annotations.AconfigFlagAccessor
-            public boolean enabledFixedRoExported() {
-                throw new UnsupportedOperationException(
-                    "Method is not implemented.");
-            }
-            @Override
-            @com.android.aconfig.annotations.AconfigFlagAccessor
-            public boolean enabledRo() {
-                throw new UnsupportedOperationException(
-                    "Method is not implemented.");
-            }
-            @Override
-            @com.android.aconfig.annotations.AconfigFlagAccessor
-            public boolean enabledRoExported() {
-                throw new UnsupportedOperationException(
-                    "Method is not implemented.");
-            }
-            @Override
-            @com.android.aconfig.annotations.AconfigFlagAccessor
-            public boolean enabledRw() {
-                throw new UnsupportedOperationException(
-                    "Method is not implemented.");
-            }
-        }
-        "#;
-        let expect_fake_feature_impl = EXPECTED_FAKEFEATUREFLAGSIMPL_CONTENT.replace("{}", "false");
-        let mut file_set = HashMap::from([
-            ("com/android/aconfig/test/Flags.java", expect_flags_content.as_str()),
-            ("com/android/aconfig/test/FeatureFlags.java", EXPECTED_FEATUREFLAGS_COMMON_CONTENT),
-            ("com/android/aconfig/test/FeatureFlagsImpl.java", expect_featureflagsimpl_content),
-            (
-                "com/android/aconfig/test/CustomFeatureFlags.java",
-                EXPECTED_CUSTOMFEATUREFLAGS_CONTENT,
-            ),
-            ("com/android/aconfig/test/FakeFeatureFlagsImpl.java", &expect_fake_feature_impl),
-        ]);
-
-        for file in generated_files {
-            let file_path = file.path.to_str().unwrap();
-            assert!(file_set.contains_key(file_path), "Cannot find {file_path}");
-            assert_eq!(
-                None,
-                crate::test::first_significant_code_diff(
-                    file_set.get(file_path).unwrap(),
-                    &String::from_utf8(file.contents).unwrap()
-                ),
-                "File {file_path} content is not correct"
-            );
-            file_set.remove(file_path);
-        }
-
-        assert!(file_set.is_empty());
+        compare_with_goldens("test_generate_java_code_test", generated_files);
     }
 
     #[test]
@@ -1493,9 +791,7 @@ mod tests {
             codegen_mode: mode,
             flag_ids,
             package_fingerprint: 5801144784618221668,
-            single_exported_file: false,
-            finalized_flags: FinalizedFlagMap::new(),
-            support_uau_annotation: false,
+            ..Default::default()
         };
         let generated_files = generate_java_code(
             crate::test::TEST_PACKAGE,
@@ -1503,236 +799,16 @@ mod tests {
             config,
         )
         .unwrap();
-        let expect_featureflags_content = r#"
-        package com.android.aconfig.test;
-        /** @hide */
-        public interface FeatureFlags {
-            @com.android.aconfig.annotations.AssumeFalseForR8
-            @com.android.aconfig.annotations.AconfigFlagAccessor
-                boolean disabledRo();
-            @com.android.aconfig.annotations.AssumeFalseForR8
-            @com.android.aconfig.annotations.AconfigFlagAccessor
-                boolean disabledRw();
-            @com.android.aconfig.annotations.AssumeFalseForR8
-            @com.android.aconfig.annotations.AconfigFlagAccessor
-                boolean disabledRwInOtherNamespace();
-            @com.android.aconfig.annotations.AssumeTrueForR8
-            @com.android.aconfig.annotations.AconfigFlagAccessor
-                boolean enabledFixedRo();
-            @com.android.aconfig.annotations.AssumeTrueForR8
-            @com.android.aconfig.annotations.AconfigFlagAccessor
-                boolean enabledRo();
-            @com.android.aconfig.annotations.AssumeTrueForR8
-            @com.android.aconfig.annotations.AconfigFlagAccessor
-                boolean enabledRw();
-        }"#;
-
-        let expect_featureflagsimpl_content = r#"
-        package com.android.aconfig.test;
-        /** @hide */
-        public final class FeatureFlagsImpl implements FeatureFlags {
-            @Override
-            @com.android.aconfig.annotations.AconfigFlagAccessor
-                public boolean disabledRo() {
-                return false;
-            }
-            @Override
-            @com.android.aconfig.annotations.AconfigFlagAccessor
-                public boolean disabledRw() {
-                return false;
-            }
-            @Override
-            @com.android.aconfig.annotations.AconfigFlagAccessor
-                public boolean disabledRwInOtherNamespace() {
-                return false;
-            }
-            @Override
-            @com.android.aconfig.annotations.AconfigFlagAccessor
-                public boolean enabledFixedRo() {
-                return true;
-            }
-            @Override
-            @com.android.aconfig.annotations.AconfigFlagAccessor
-                public boolean enabledRo() {
-                return true;
-            }
-            @Override
-            @com.android.aconfig.annotations.AconfigFlagAccessor
-                public boolean enabledRw() {
-                return true;
-            }
-        }
-        "#;
-
-        let expect_flags_content = r#"
-        package com.android.aconfig.test;
-        /** @hide */
-        public final class Flags {
-            /** @hide */
-            public static final String FLAG_DISABLED_RO = "com.android.aconfig.test.disabled_ro";
-            /** @hide */
-            public static final String FLAG_DISABLED_RW = "com.android.aconfig.test.disabled_rw";
-            /** @hide */
-            public static final String FLAG_DISABLED_RW_IN_OTHER_NAMESPACE = "com.android.aconfig.test.disabled_rw_in_other_namespace";
-            /** @hide */
-            public static final String FLAG_ENABLED_FIXED_RO = "com.android.aconfig.test.enabled_fixed_ro";
-            /** @hide */
-            public static final String FLAG_ENABLED_RO = "com.android.aconfig.test.enabled_ro";
-            /** @hide */
-            public static final String FLAG_ENABLED_RW = "com.android.aconfig.test.enabled_rw";
-            @com.android.aconfig.annotations.AssumeFalseForR8
-            @com.android.aconfig.annotations.AconfigFlagAccessor
-                public static boolean disabledRo() {
-                return FEATURE_FLAGS.disabledRo();
-            }
-            @com.android.aconfig.annotations.AssumeFalseForR8
-            @com.android.aconfig.annotations.AconfigFlagAccessor
-                public static boolean disabledRw() {
-                return FEATURE_FLAGS.disabledRw();
-            }
-            @com.android.aconfig.annotations.AssumeFalseForR8
-            @com.android.aconfig.annotations.AconfigFlagAccessor
-                public static boolean disabledRwInOtherNamespace() {
-                return FEATURE_FLAGS.disabledRwInOtherNamespace();
-            }
-            @com.android.aconfig.annotations.AssumeTrueForR8
-            @com.android.aconfig.annotations.AconfigFlagAccessor
-                public static boolean enabledFixedRo() {
-                return FEATURE_FLAGS.enabledFixedRo();
-            }
-            @com.android.aconfig.annotations.AssumeTrueForR8
-            @com.android.aconfig.annotations.AconfigFlagAccessor
-                public static boolean enabledRo() {
-                return FEATURE_FLAGS.enabledRo();
-            }
-            @com.android.aconfig.annotations.AssumeTrueForR8
-            @com.android.aconfig.annotations.AconfigFlagAccessor
-                public static boolean enabledRw() {
-                return FEATURE_FLAGS.enabledRw();
-            }
-            private static FeatureFlags FEATURE_FLAGS = new FeatureFlagsImpl();
-        }"#;
-
-        let expect_customfeatureflags_content = r#"
-        package com.android.aconfig.test;
-
-        import java.util.Arrays;
-        import java.util.HashSet;
-        import java.util.List;
-        import java.util.Set;
-        import java.util.function.BiPredicate;
-        import java.util.function.Predicate;
-
-        /** @hide */
-        public class CustomFeatureFlags implements FeatureFlags {
-
-            private BiPredicate<String, Predicate<FeatureFlags>> mGetValueImpl;
-
-            public CustomFeatureFlags(BiPredicate<String, Predicate<FeatureFlags>> getValueImpl) {
-                mGetValueImpl = getValueImpl;
-            }
-
-            @Override
-                public boolean disabledRo() {
-                return getValue(Flags.FLAG_DISABLED_RO,
-                        FeatureFlags::disabledRo);
-            }
-            @Override
-                public boolean disabledRw() {
-                return getValue(Flags.FLAG_DISABLED_RW,
-                    FeatureFlags::disabledRw);
-            }
-            @Override
-                public boolean disabledRwInOtherNamespace() {
-                return getValue(Flags.FLAG_DISABLED_RW_IN_OTHER_NAMESPACE,
-                    FeatureFlags::disabledRwInOtherNamespace);
-            }
-            @Override
-                public boolean enabledFixedRo() {
-                return getValue(Flags.FLAG_ENABLED_FIXED_RO,
-                    FeatureFlags::enabledFixedRo);
-            }
-            @Override
-                public boolean enabledRo() {
-                return getValue(Flags.FLAG_ENABLED_RO,
-                    FeatureFlags::enabledRo);
-            }
-            @Override
-                public boolean enabledRw() {
-                return getValue(Flags.FLAG_ENABLED_RW,
-                    FeatureFlags::enabledRw);
-            }
-
-            public boolean isFlagReadOnlyOptimized(String flagName) {
-                if (mReadOnlyFlagsSet.contains(flagName) &&
-                    isOptimizationEnabled()) {
-                        return true;
-                }
-                return false;
-            }
-
-            @com.android.aconfig.annotations.AssumeTrueForR8
-            private boolean isOptimizationEnabled() {
-                return false;
-            }
-
-            protected boolean getValue(String flagName, Predicate<FeatureFlags> getter) {
-                return mGetValueImpl.test(flagName, getter);
-            }
-
-            public List<String> getFlagNames() {
-                return Arrays.asList(
-                    Flags.FLAG_DISABLED_RO,
-                    Flags.FLAG_DISABLED_RW,
-                    Flags.FLAG_DISABLED_RW_IN_OTHER_NAMESPACE,
-                    Flags.FLAG_ENABLED_FIXED_RO,
-                    Flags.FLAG_ENABLED_RO,
-                    Flags.FLAG_ENABLED_RW
-                );
-            }
-
-            private Set<String> mReadOnlyFlagsSet = new HashSet<>(
-                Arrays.asList(
-                    Flags.FLAG_DISABLED_RO,
-                    Flags.FLAG_DISABLED_RW,
-                    Flags.FLAG_DISABLED_RW_IN_OTHER_NAMESPACE,
-                    Flags.FLAG_ENABLED_FIXED_RO,
-                    Flags.FLAG_ENABLED_RO,
-                    Flags.FLAG_ENABLED_RW,
-                    ""
-                )
-            );
-        }
-        "#;
-
-        let expect_fake_feature_impl = EXPECTED_FAKEFEATUREFLAGSIMPL_CONTENT.replace("{}", "false");
-        let mut file_set = HashMap::from([
-            ("com/android/aconfig/test/Flags.java", expect_flags_content),
-            ("com/android/aconfig/test/FeatureFlagsImpl.java", expect_featureflagsimpl_content),
-            ("com/android/aconfig/test/FeatureFlags.java", expect_featureflags_content),
-            ("com/android/aconfig/test/CustomFeatureFlags.java", expect_customfeatureflags_content),
-            ("com/android/aconfig/test/FakeFeatureFlagsImpl.java", &expect_fake_feature_impl),
-        ]);
-
-        for file in generated_files {
-            let file_path = file.path.to_str().unwrap();
-            assert!(file_set.contains_key(file_path), "Cannot find {file_path}");
-            assert_eq!(
-                None,
-                crate::test::first_significant_code_diff(
-                    file_set.get(file_path).unwrap(),
-                    &String::from_utf8(file.contents).unwrap()
-                ),
-                "File {file_path} content is not correct"
-            );
-            file_set.remove(file_path);
-        }
-
-        assert!(file_set.is_empty());
+        compare_with_goldens("test_generate_java_code_force_read_only", generated_files);
     }
 
     #[test]
     fn test_generate_java_code_exported_flags() {
+        // TODO(b/324592443): Clean this up once generate_checks_sdk_annotation is enabled by default.
+        let mut golden_test_name: String = String::from("test_generate_java_code_exported_flags");
+        if cfg!(feature = "generate_checks_sdk_annotation") {
+            golden_test_name += "-annotated";
+        }
         let parsed_flags = crate::test::parse_test_flags();
         let mode = CodegenMode::Exported;
         let modified_parsed_flags =
@@ -1747,13 +823,16 @@ mod tests {
                 package_name: "com.android.aconfig.test".to_string(),
             },
         );
+        let generate_checks_sdk_annotation = cfg!(feature = "generate_checks_sdk_annotation");
+
         let config = JavaCodegenConfig {
             codegen_mode: mode,
             flag_ids,
             package_fingerprint: 5801144784618221668,
             single_exported_file: true,
             finalized_flags,
-            support_uau_annotation: false,
+            generate_checks_sdk_annotation,
+            ..Default::default()
         };
         let generated_files = generate_java_code(
             crate::test::TEST_PACKAGE,
@@ -1762,76 +841,7 @@ mod tests {
         )
         .unwrap();
 
-        let expect_exported_flags_content = r#"
-        package com.android.aconfig.test;
-
-        import android.os.Build;
-        import android.os.flagging.AconfigPackage;
-        import android.util.Log;
-        public final class ExportedFlags {
-
-            public static final String FLAG_DISABLED_RW_EXPORTED = "com.android.aconfig.test.disabled_rw_exported";
-            public static final String FLAG_ENABLED_FIXED_RO_EXPORTED = "com.android.aconfig.test.enabled_fixed_ro_exported";
-            public static final String FLAG_ENABLED_RO_EXPORTED = "com.android.aconfig.test.enabled_ro_exported";
-            private static final String TAG = "ExportedFlags";
-            private static volatile boolean isCached = false;
-
-            private static boolean disabledRwExported = false;
-            private static boolean enabledFixedRoExported = false;
-            private static boolean enabledRoExported = false;
-            private ExportedFlags() {}
-
-            private void init() {
-                try {
-                    AconfigPackage reader = AconfigPackage.load("com.android.aconfig.test");
-                    disabledRwExported = reader.getBooleanFlagValue("disabled_rw_exported", false);
-                    enabledFixedRoExported = reader.getBooleanFlagValue("enabled_fixed_ro_exported", false);
-                    enabledRoExported = reader.getBooleanFlagValue("enabled_ro_exported", false);
-                } catch (Exception e) {
-                    // pass
-                    Log.e(TAG, e.toString());
-                } catch (LinkageError e) {
-                    // for mainline module running on older devices.
-                    // This should be replaces to version check, after the version bump.
-                    Log.w(TAG, e.toString());
-                }
-                isCached = true;
-            }
-            public static boolean disabledRwExported() {
-                if (Build.VERSION.SDK_INT >= 36) {
-                  return true;
-                }
-
-                if (!featureFlags.isCached) {
-                    featureFlags.init();
-                }
-                return featureFlags.disabledRwExported;
-            }
-            public static boolean enabledFixedRoExported() {
-                if (!featureFlags.isCached) {
-                    featureFlags.init();
-                }
-                return featureFlags.enabledFixedRoExported;
-            }
-            public static boolean enabledRoExported() {
-                if (!featureFlags.isCached) {
-                    featureFlags.init();
-                }
-                return featureFlags.enabledRoExported;
-            }
-            private static ExportedFlags featureFlags = new ExportedFlags();
-        }"#;
-
-        let file = generated_files.iter().find(|f| f.path.ends_with("ExportedFlags.java")).unwrap();
-        assert_eq!(4, generated_files.len());
-        assert_eq!(
-            None,
-            crate::test::first_significant_code_diff(
-                expect_exported_flags_content,
-                &String::from_utf8(file.contents.clone()).unwrap()
-            ),
-            "ExportedFlags content is not correct"
-        );
+        compare_with_goldens(&golden_test_name, generated_files);
     }
 
     #[test]
@@ -1851,9 +861,7 @@ mod tests {
             codegen_mode: CodegenMode::Production,
             flag_ids,
             package_fingerprint: 5801144784618221668,
-            single_exported_file: false,
-            finalized_flags: FinalizedFlagMap::new(),
-            support_uau_annotation: false,
+            ..Default::default()
         };
         let error = generate_java_code(
             crate::test::TEST_PACKAGE,
@@ -1862,8 +870,88 @@ mod tests {
         )
         .unwrap_err();
         assert_eq!(
-            format!("{error:?}"),
+            error.to_string(),
             "Package com.android.aconfig.test cannot contain both device_config and new storage stored flags",
+        );
+    }
+
+    #[test]
+    fn test_generate_java_code_force_read_only_optimized() {
+        let parsed_flags = crate::test::parse_test_flags();
+        let mode = CodegenMode::ForceReadOnly;
+        let modified_parsed_flags =
+            crate::commands::modify_parsed_flags_based_on_mode(parsed_flags, mode).unwrap();
+        let flag_ids =
+            assign_flag_ids(crate::test::TEST_PACKAGE, modified_parsed_flags.iter()).unwrap();
+        let config = JavaCodegenConfig {
+            codegen_mode: mode,
+            flag_ids,
+            package_fingerprint: 5801144784618221668,
+            optimize_read_only_getter: true,
+            allow_impl_interface_removal: true,
+            ..Default::default()
+        };
+        let generated_files = generate_java_code(
+            crate::test::TEST_PACKAGE,
+            modified_parsed_flags.into_iter(),
+            config,
+        )
+        .unwrap();
+
+        assert_eq!(generated_files.len(), 1);
+        assert_eq!(
+            generated_files[0].path.to_str().unwrap(),
+            "com/android/aconfig/test/Flags.java"
+        );
+
+        compare_with_goldens("test_generate_java_code_force_read_only_optimized", generated_files);
+    }
+
+    // TODO(b/481848731): Add test to verify that java code can be generated for int flags correctly.
+
+    #[test]
+    fn test_finalized_non_boolean_flag_fails() {
+        let mut parsed_flags = aconfig_protos::ProtoParsedFlags::new();
+        let mut flag = aconfig_protos::ProtoParsedFlag::new();
+        flag.set_package("com.android.aconfig.test".to_string());
+        flag.set_name("int_flag".to_string());
+        flag.set_namespace("aconfig_test".to_string());
+        flag.set_description("This is an int flag".to_string());
+        flag.set_state(aconfig_protos::ProtoFlagState::DISABLED);
+        flag.set_permission(aconfig_protos::ProtoFlagPermission::READ_WRITE);
+        flag.set_type(aconfig_protos::ProtoFlagType::FLAG_TYPE_INTEGER);
+        flag.set_value_int(42);
+        flag.set_container("system".to_string());
+        parsed_flags.parsed_flag.push(flag);
+
+        let flag_ids =
+            assign_flag_ids("com.android.aconfig.test", parsed_flags.parsed_flag.iter()).unwrap();
+
+        let mut finalized_flags = FinalizedFlagMap::new();
+        finalized_flags.insert_if_new(
+            ApiLevel::from_sdk_int(36),
+            FinalizedFlag {
+                flag_name: "int_flag".to_string(),
+                package_name: "com.android.aconfig.test".to_string(),
+            },
+        );
+
+        let config = JavaCodegenConfig {
+            codegen_mode: CodegenMode::Production,
+            flag_ids,
+            package_fingerprint: 5801144784618221668,
+            finalized_flags,
+            ..Default::default()
+        };
+        let error = generate_java_code(
+            "com.android.aconfig.test",
+            parsed_flags.parsed_flag.into_iter(),
+            config,
+        )
+        .unwrap_err();
+        assert_eq!(
+            error.to_string(),
+            "flag int_flag has both non-boolean type and finalized SDK, which currently is not supported."
         );
     }
 

@@ -251,18 +251,26 @@ class OutputFile(object):
     name: The name of the output file, regardless of the final destination.
   """
 
-  def __init__(self, output_zip, input_dir, *args):
+  def __init__(self, output, input_dir, *args):
     # We write the intermediate output file under the given input_dir, even if
     # the final destination is a zip archive.
     self.name = os.path.join(input_dir, *args)
-    self._output_zip = output_zip
-    if self._output_zip:
-      self._zip_name = os.path.join(*args)
+    self._output_zip = None
+    self._output_dir = None
+    if isinstance(output, zipfile.ZipFile):
+      self._output_zip = output
+    else:
+      self._output_dir = output
+    self._zip_name = os.path.join(*args)
 
   def Write(self, compress_type=None):
     if self._output_zip:
       common.ZipWrite(self._output_zip, self.name,
                       self._zip_name, compress_type=compress_type)
+    if self._output_dir:
+      dst = os.path.join(self._output_dir, self._zip_name)
+      os.makedirs(os.path.dirname(dst), exist_ok=True)
+      shutil.copy(self.name, dst)
 
 
 def AddSystem(output_zip, recovery_img=None, boot_img=None):
@@ -297,6 +305,8 @@ def AddSystem(output_zip, recovery_img=None, boot_img=None):
 
   block_list = OutputFile(output_zip, OPTIONS.input_tmp,
                           "IMAGES", "system.map")
+  if not os.path.exists(block_list.name):
+    block_list = None
   CreateImage(OPTIONS.input_tmp, OPTIONS.info_dict, "system", img,
               block_list=block_list)
   return img.name
@@ -346,6 +356,8 @@ def AddVendor(output_zip, recovery_img=None, boot_img=None):
 
   block_list = OutputFile(output_zip, OPTIONS.input_tmp,
                           "IMAGES", "vendor.map")
+  if not os.path.exists(block_list.name):
+    block_list = None
   CreateImage(OPTIONS.input_tmp, OPTIONS.info_dict, "vendor", img,
               block_list=block_list)
   return img.name
@@ -362,6 +374,8 @@ def AddProduct(output_zip):
 
   block_list = OutputFile(
       output_zip, OPTIONS.input_tmp, "IMAGES", "product.map")
+  if not os.path.exists(block_list.name):
+    block_list = None
   CreateImage(
       OPTIONS.input_tmp, OPTIONS.info_dict, "product", img,
       block_list=block_list)
@@ -380,6 +394,8 @@ def AddSystemExt(output_zip):
 
   block_list = OutputFile(
       output_zip, OPTIONS.input_tmp, "IMAGES", "system_ext.map")
+  if not os.path.exists(block_list.name):
+    block_list = None
   CreateImage(
       OPTIONS.input_tmp, OPTIONS.info_dict, "system_ext", img,
       block_list=block_list)
@@ -396,6 +412,8 @@ def AddOdm(output_zip):
 
   block_list = OutputFile(
       output_zip, OPTIONS.input_tmp, "IMAGES", "odm.map")
+  if not os.path.exists(block_list.name):
+    block_list = None
   CreateImage(
       OPTIONS.input_tmp, OPTIONS.info_dict, "odm", img,
       block_list=block_list)
@@ -412,6 +430,8 @@ def AddVendorDlkm(output_zip):
 
   block_list = OutputFile(
       output_zip, OPTIONS.input_tmp, "IMAGES", "vendor_dlkm.map")
+  if not os.path.exists(block_list.name):
+    block_list = None
   CreateImage(
       OPTIONS.input_tmp, OPTIONS.info_dict, "vendor_dlkm", img,
       block_list=block_list)
@@ -428,6 +448,8 @@ def AddOdmDlkm(output_zip):
 
   block_list = OutputFile(
       output_zip, OPTIONS.input_tmp, "IMAGES", "odm_dlkm.map")
+  if not os.path.exists(block_list.name):
+    block_list = None
   CreateImage(
       OPTIONS.input_tmp, OPTIONS.info_dict, "odm_dlkm", img,
       block_list=block_list)
@@ -444,6 +466,8 @@ def AddSystemDlkm(output_zip):
 
   block_list = OutputFile(
       output_zip, OPTIONS.input_tmp, "IMAGES", "system_dlkm.map")
+  if not os.path.exists(block_list.name):
+    block_list = None
   CreateImage(
       OPTIONS.input_tmp, OPTIONS.info_dict, "system_dlkm", img,
       block_list=block_list)
@@ -601,9 +625,10 @@ def CreateImage(input_dir, info_dict, what, output_file, block_list=None):
   build_image.BuildImage(
       os.path.join(input_dir, what.upper()), image_props, output_file.name)
 
-  output_file.Write()
-  if block_list:
+  if block_list and os.path.exists(block_list.name):
     block_list.Write()
+  is_erofs = image_props.get("fs_type", "").startswith("erofs")
+  output_file.Write(zipfile.ZIP_STORED if is_erofs else None)
 
   # Set the '_image_size' for given image size.
   is_verity_partition = "verity_block_device" in image_props
@@ -650,7 +675,7 @@ def AddUserdata(output_zip):
   else:
     user_dir = common.MakeTempDir()
 
-  build_image.BuildImage(user_dir, image_props, img.name)
+  build_image.BuildImage(user_dir, image_props, img.name, None, getattr(OPTIONS, "vendor_otatools", None))
 
   common.CheckSize(img.name, "userdata.img", OPTIONS.info_dict)
   # Always use compression for useradata image.
@@ -1247,7 +1272,7 @@ def main(argv):
 
   AddImagesToTargetFiles(args[0])
   OptimizeCompressedEntries(args[0])
-  logger.info("done.")
+  logger.info("done. added image to target files %s", args[0])
 
 
 if __name__ == '__main__':

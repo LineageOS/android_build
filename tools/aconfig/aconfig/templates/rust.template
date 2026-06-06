@@ -1,5 +1,5 @@
 //! codegenerated rust flag lib
-use aconfig_storage_read_api::\{Mmap, AconfigStorageError, StorageFileType, PackageReadContext, get_mapped_storage_file, get_boolean_flag_value, get_package_read_context};
+use aconfig_storage_read_api::\{Mmap, AconfigStorageError, StorageFileType, PackageReadContext, get_mapped_storage_file, get_boolean_flag_value, get_int64_flag_value, get_package_read_context};
 use std::path::Path;
 use std::io::Write;
 use std::sync::LazyLock;
@@ -21,13 +21,7 @@ static FLAG_VAL_MAP: LazyLock<Result<Mmap, AconfigStorageError>> = LazyLock::new
 
 {{ -if flag.readwrite }}
 /// flag value cache for {flag.name}
-static CACHED_{flag.name}: LazyLock<bool> = LazyLock::new(|| \{
-
-    // This will be called multiple times. Subsequent calls after the first are noops.
-    logger::init(
-        logger::Config::default()
-            .with_tag_on_device("aconfig_rust_codegen")
-            .with_max_level(LevelFilter::Info));
+static CACHED_{flag.name}: LazyLock<{flag.type_info.rust_type}> = LazyLock::new(|| \{
 
     {{ -if use_package_fingerprint }}
     let fingerprint_check_failed: bool = PACKAGE_CONTEXT
@@ -60,7 +54,7 @@ static CACHED_{flag.name}: LazyLock<bool> = LazyLock::new(|| \{
                 .and_then(|package_context| \{
                     match package_context \{
                         Some(context) => \{
-                            get_boolean_flag_value(&flag_val_map, context.boolean_start_index + {flag.flag_offset})
+                            {flag.type_info.get_value_fn}(&flag_val_map, context.{flag.type_info.start_index_field} + {flag.flag_offset})
                                 .map_err(|err| format!("failed to get flag: \{err}"))
                         },
                         None => \{
@@ -90,7 +84,7 @@ impl FlagProvider \{
 
 {{ for flag in template_flags }}
     /// query flag {flag.name}
-    pub fn {flag.name}(&self) -> bool \{
+    pub fn {flag.name}(&self) -> {flag.type_info.rust_type} \{
         {{ -if flag.readwrite }}
         *CACHED_{flag.name}
         {{ -else }}
@@ -107,7 +101,7 @@ pub static PROVIDER: FlagProvider = FlagProvider;
 {{ for flag in template_flags }}
 /// query flag {flag.name}
 #[inline(always)]
-pub fn {flag.name}() -> bool \{
+pub fn {flag.name}() -> {flag.type_info.rust_type} \{
 {{ -if flag.readwrite }}
     PROVIDER.{flag.name}()
 {{ -else }}

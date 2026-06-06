@@ -17,8 +17,8 @@
 //! flag info update module defines the flag info file write to mapped bytes
 
 use aconfig_storage_file::{
-    read_u8_from_bytes, AconfigStorageError, FlagInfoBit, FlagInfoHeader, FlagValueType,
-    MAX_SUPPORTED_FILE_VERSION,
+    AconfigStorageError, FlagInfoBit, FlagInfoHeader, FlagValueType, MAX_SUPPORTED_FILE_VERSION,
+    read_u8_from_bytes,
 };
 use anyhow::anyhow;
 
@@ -38,14 +38,9 @@ fn get_flag_info_offset(
 
     // get byte offset to the flag info
     let head = match flag_type {
-        FlagValueType::Boolean => (interpreted_header.boolean_flag_offset + flag_index) as usize,
+        FlagValueType::Boolean => interpreted_header.get_offset_for_boolean_flag(flag_index)?,
+        FlagValueType::Int64 => interpreted_header.get_offset_for_int_flag(flag_index)?,
     };
-
-    if head >= interpreted_header.file_size as usize {
-        return Err(AconfigStorageError::InvalidStorageFileOffset(anyhow!(
-            "Flag value offset goes beyond the end of the file."
-        )));
-    }
 
     Ok(head)
 }
@@ -94,7 +89,10 @@ pub fn update_flag_has_local_override(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use aconfig_storage_file::{test_utils::create_test_flag_info_list, DEFAULT_FILE_VERSION};
+    use aconfig_storage_file::{
+        DEFAULT_FILE_VERSION, INT_FLAG_MIN_VERSION, MAX_SUPPORTED_FILE_VERSION,
+        test_utils::create_test_flag_info_list,
+    };
     use aconfig_storage_read_api::flag_info_query::find_flag_attribute;
 
     #[test]
@@ -102,13 +100,27 @@ mod tests {
     fn test_update_flag_has_server_override() {
         let flag_info_list = create_test_flag_info_list(DEFAULT_FILE_VERSION);
         let mut buf = flag_info_list.into_bytes();
-        for i in 0..flag_info_list.header.num_flags {
+        for i in 0..flag_info_list.header.num_boolean_flags {
             update_flag_has_server_override(&mut buf, FlagValueType::Boolean, i, true).unwrap();
             let attribute = find_flag_attribute(&buf, FlagValueType::Boolean, i).unwrap();
             assert!((attribute & (FlagInfoBit::HasServerOverride as u8)) != 0);
             update_flag_has_server_override(&mut buf, FlagValueType::Boolean, i, false).unwrap();
             let attribute = find_flag_attribute(&buf, FlagValueType::Boolean, i).unwrap();
             assert!((attribute & (FlagInfoBit::HasServerOverride as u8)) == 0);
+        }
+
+        #[cfg(enable_parse_v4)]
+        {
+            let flag_info_list = create_test_flag_info_list(INT_FLAG_MIN_VERSION);
+            let mut buf = flag_info_list.into_bytes();
+            for i in 0..flag_info_list.header.num_int_flags {
+                update_flag_has_server_override(&mut buf, FlagValueType::Int64, i, true).unwrap();
+                let attribute = find_flag_attribute(&buf, FlagValueType::Int64, i).unwrap();
+                assert!((attribute & (FlagInfoBit::HasServerOverride as u8)) != 0);
+                update_flag_has_server_override(&mut buf, FlagValueType::Int64, i, false).unwrap();
+                let attribute = find_flag_attribute(&buf, FlagValueType::Int64, i).unwrap();
+                assert!((attribute & (FlagInfoBit::HasServerOverride as u8)) == 0);
+            }
         }
     }
 
@@ -117,7 +129,7 @@ mod tests {
     fn test_update_flag_has_local_override() {
         let flag_info_list = create_test_flag_info_list(DEFAULT_FILE_VERSION);
         let mut buf = flag_info_list.into_bytes();
-        for i in 0..flag_info_list.header.num_flags {
+        for i in 0..flag_info_list.header.num_boolean_flags {
             update_flag_has_local_override(&mut buf, FlagValueType::Boolean, i, true).unwrap();
             let attribute = find_flag_attribute(&buf, FlagValueType::Boolean, i).unwrap();
             assert!((attribute & (FlagInfoBit::HasLocalOverride as u8)) != 0);
@@ -125,5 +137,65 @@ mod tests {
             let attribute = find_flag_attribute(&buf, FlagValueType::Boolean, i).unwrap();
             assert!((attribute & (FlagInfoBit::HasLocalOverride as u8)) == 0);
         }
+
+        #[cfg(enable_parse_v4)]
+        {
+            let flag_info_list = create_test_flag_info_list(INT_FLAG_MIN_VERSION);
+            let mut buf = flag_info_list.into_bytes();
+            for i in 0..flag_info_list.header.num_int_flags {
+                update_flag_has_local_override(&mut buf, FlagValueType::Int64, i, true).unwrap();
+                let attribute = find_flag_attribute(&buf, FlagValueType::Int64, i).unwrap();
+                assert!((attribute & (FlagInfoBit::HasLocalOverride as u8)) != 0);
+                update_flag_has_local_override(&mut buf, FlagValueType::Int64, i, false).unwrap();
+                let attribute = find_flag_attribute(&buf, FlagValueType::Int64, i).unwrap();
+                assert!((attribute & (FlagInfoBit::HasLocalOverride as u8)) == 0);
+            }
+        }
+    }
+
+    #[test]
+    fn test_boolean_out_of_range() {
+        for version in 1..=MAX_SUPPORTED_FILE_VERSION {
+            let flag_info_list = create_test_flag_info_list(version);
+            let mut buf = flag_info_list.into_bytes();
+            let error = update_flag_has_server_override(&mut buf, FlagValueType::Boolean, 8, true)
+                .unwrap_err();
+            let expected_error = if version < 4 {
+                "InvalidStorageFileOffset(Flag info offset goes beyond the end of the file."
+            } else {
+                "InvalidStorageFileOffset(Flag info offset goes beyond the end of the boolean section."
+            };
+            assert!(format!("{:?}", error).starts_with(expected_error));
+        }
+    }
+
+    #[test]
+    #[cfg(not(enable_parse_v4))]
+    fn test_int64_disabled() {
+        let flag_info_list = create_test_flag_info_list(1);
+        let mut buf = flag_info_list.into_bytes();
+        let error =
+            update_flag_has_server_override(&mut buf, FlagValueType::Int64, 3, true).unwrap_err();
+        assert!(format!("{:?}", error).starts_with(
+            "HigherStorageFileVersion(enable_parse_v4 flag is not enabled in this build"
+        ));
+
+        let error =
+            update_flag_has_local_override(&mut buf, FlagValueType::Int64, 3, true).unwrap_err();
+        assert!(format!("{:?}", error).starts_with(
+            "HigherStorageFileVersion(enable_parse_v4 flag is not enabled in this build"
+        ));
+    }
+
+    #[test]
+    #[cfg(enable_parse_v4)]
+    fn test_int_out_of_range() {
+        let flag_info_list = create_test_flag_info_list(INT_FLAG_MIN_VERSION);
+        let mut buf = flag_info_list.into_bytes();
+        let error =
+            update_flag_has_server_override(&mut buf, FlagValueType::Int64, 8, true).unwrap_err();
+        assert!(format!("{:?}", error).starts_with(
+            "InvalidStorageFileOffset(Flag info offset goes beyond the end of the file."
+        ));
     }
 }

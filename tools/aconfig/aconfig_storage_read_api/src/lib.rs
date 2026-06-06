@@ -28,6 +28,7 @@
 //! 3, function to get the actual flag value given the global index (combined package and
 //! flag index).
 //! pub fn get_boolean_flag_value(container: &str, offset: u32) -> `Result<bool>`
+//! pub fn get_int64_flag_value(file: &[u8], index: u32) -> Result<i64, AconfigStorageError>
 //!
 //! 4, function to get storage file version without mmapping the file.
 //! pub fn get_storage_file_version(file_path: &str) -> Result<u32, AconfigStorageError>
@@ -50,7 +51,7 @@ pub use package_table_query::PackageReadContext;
 use aconfig_storage_file::read_u32_from_bytes;
 use flag_info_query::find_flag_attribute;
 use flag_table_query::find_flag_read_context;
-use flag_value_query::find_boolean_flag_value;
+use flag_value_query::{find_boolean_flag_value, find_int64_flag_value};
 use package_table_query::find_package_read_context;
 
 use anyhow::anyhow;
@@ -125,6 +126,18 @@ pub fn get_boolean_flag_value(file: &[u8], index: u32) -> Result<bool, AconfigSt
     find_boolean_flag_value(file, index)
 }
 
+/// Get the integer flag value.
+///
+/// \input file: a byte slice, can be either &Mmap or &MapMut
+/// \input index: int flag offset (from start of int flag section)
+///
+/// \return
+/// If the provided offset is valid, it returns the int flag value, otherwise it
+/// returns the error message.
+pub fn get_int64_flag_value(file: &[u8], index: u32) -> Result<i64, AconfigStorageError> {
+    find_int64_flag_value(file, index)
+}
+
 /// Get storage file version number
 ///
 /// This function would read the first four bytes of the file and interpret it as the
@@ -185,6 +198,7 @@ mod ffi {
         pub package_exists: bool,
         pub package_id: u32,
         pub boolean_start_index: u32,
+        pub int_start_index: u32,
         pub fingerprint: u64,
     }
 
@@ -202,6 +216,13 @@ mod ffi {
         pub query_success: bool,
         pub error_message: String,
         pub flag_value: bool,
+    }
+
+    // Flag value query return for cc interlop
+    pub struct Int64FlagValueQueryCXX {
+        pub query_success: bool,
+        pub error_message: String,
+        pub flag_value: i64,
     }
 
     // Flag info query return for cc interlop
@@ -228,6 +249,8 @@ mod ffi {
 
         pub fn get_boolean_flag_value_cxx(file: &[u8], offset: u32) -> BooleanFlagValueQueryCXX;
 
+        pub fn get_int64_flag_value_cxx(file: &[u8], offset: u32) -> Int64FlagValueQueryCXX;
+
         pub fn get_flag_attribute_cxx(
             file: &[u8],
             flag_type: u16,
@@ -249,6 +272,7 @@ impl ffi::PackageReadContextQueryCXX {
                     package_exists: true,
                     package_id: offset.package_id,
                     boolean_start_index: offset.boolean_start_index,
+                    int_start_index: offset.int_start_index,
                     fingerprint: offset.fingerprint,
                 },
                 None => Self {
@@ -257,15 +281,17 @@ impl ffi::PackageReadContextQueryCXX {
                     package_exists: false,
                     package_id: 0,
                     boolean_start_index: 0,
+                    int_start_index: 0,
                     fingerprint: 0,
                 },
             },
             Err(errmsg) => Self {
                 query_success: false,
-                error_message: format!("{:?}", errmsg),
+                error_message: format!("{errmsg:?}"),
                 package_exists: false,
                 package_id: 0,
                 boolean_start_index: 0,
+                int_start_index: 0,
                 fingerprint: 0,
             },
         }
@@ -294,7 +320,7 @@ impl ffi::FlagReadContextQueryCXX {
             },
             Err(errmsg) => Self {
                 query_success: false,
-                error_message: format!("{:?}", errmsg),
+                error_message: format!("{errmsg:?}"),
                 flag_exists: false,
                 flag_type: 0u16,
                 flag_index: 0u16,
@@ -312,9 +338,23 @@ impl ffi::BooleanFlagValueQueryCXX {
             }
             Err(errmsg) => Self {
                 query_success: false,
-                error_message: format!("{:?}", errmsg),
+                error_message: format!("{errmsg:?}"),
                 flag_value: false,
             },
+        }
+    }
+}
+
+/// Implement the flag value interlop return type, create from actual flag value api return type
+impl ffi::Int64FlagValueQueryCXX {
+    pub(crate) fn new(value_result: Result<i64, AconfigStorageError>) -> Self {
+        match value_result {
+            Ok(value) => {
+                Self { query_success: true, error_message: String::from(""), flag_value: value }
+            }
+            Err(errmsg) => {
+                Self { query_success: false, error_message: format!("{errmsg:?}"), flag_value: 0 }
+            }
         }
     }
 }
@@ -328,7 +368,7 @@ impl ffi::FlagAttributeQueryCXX {
             }
             Err(errmsg) => Self {
                 query_success: false,
-                error_message: format!("{:?}", errmsg),
+                error_message: format!("{errmsg:?}"),
                 flag_attribute: 0u8,
             },
         }
@@ -347,7 +387,7 @@ impl ffi::VersionNumberQueryCXX {
             },
             Err(errmsg) => Self {
                 query_success: false,
-                error_message: format!("{:?}", errmsg),
+                error_message: format!("{errmsg:?}"),
                 version_number: 0,
             },
         }
@@ -373,6 +413,11 @@ pub fn get_boolean_flag_value_cxx(file: &[u8], offset: u32) -> ffi::BooleanFlagV
     ffi::BooleanFlagValueQueryCXX::new(find_boolean_flag_value(file, offset))
 }
 
+/// Get int64 flag value cc interlop
+pub fn get_int64_flag_value_cxx(file: &[u8], offset: u32) -> ffi::Int64FlagValueQueryCXX {
+    ffi::Int64FlagValueQueryCXX::new(find_int64_flag_value(file, offset))
+}
+
 /// Get flag attribute cc interlop
 pub fn get_flag_attribute_cxx(
     file: &[u8],
@@ -396,6 +441,7 @@ pub fn get_storage_file_version_cxx(file_path: &str) -> ffi::VersionNumberQueryC
 mod tests {
     use super::*;
     use crate::mapped_file::get_mapped_file;
+    use aconfig_storage_file::test_utils::get_test_data_path;
     use aconfig_storage_file::{FlagInfoBit, StoredFlagType};
     use rand::Rng;
     use std::fs;
@@ -417,12 +463,12 @@ mod tests {
         let flag_map = storage_dir.clone() + "/maps/mockup.flag.map";
         let flag_val = storage_dir.clone() + "/boot/mockup.val";
         let flag_info = storage_dir.clone() + "/boot/mockup.info";
-        fs::copy("./data/v1/package_v1.map", &package_map).unwrap();
-        fs::copy("./data/v1/flag_v1.map", &flag_map).unwrap();
-        fs::copy("./data/v1/flag_v1.val", &flag_val).unwrap();
-        fs::copy("./data/v1/flag_v1.info", &flag_info).unwrap();
+        fs::copy(get_test_data_path(StorageFileType::PackageMap, 1), &package_map).unwrap();
+        fs::copy(get_test_data_path(StorageFileType::FlagMap, 1), &flag_map).unwrap();
+        fs::copy(get_test_data_path(StorageFileType::FlagVal, 1), &flag_val).unwrap();
+        fs::copy(get_test_data_path(StorageFileType::FlagInfo, 1), &flag_info).unwrap();
 
-        return storage_dir;
+        storage_dir
     }
 
     #[test]
@@ -437,24 +483,36 @@ mod tests {
             get_package_read_context(&package_mapped_file, "com.android.aconfig.storage.test_1")
                 .unwrap()
                 .unwrap();
-        let expected_package_context =
-            PackageReadContext { package_id: 0, boolean_start_index: 0, fingerprint: 0 };
+        let expected_package_context = PackageReadContext {
+            package_id: 0,
+            boolean_start_index: 0,
+            int_start_index: 0,
+            fingerprint: 0,
+        };
         assert_eq!(package_context, expected_package_context);
 
         let package_context =
             get_package_read_context(&package_mapped_file, "com.android.aconfig.storage.test_2")
                 .unwrap()
                 .unwrap();
-        let expected_package_context =
-            PackageReadContext { package_id: 1, boolean_start_index: 3, fingerprint: 0 };
+        let expected_package_context = PackageReadContext {
+            package_id: 1,
+            boolean_start_index: 3,
+            int_start_index: 0,
+            fingerprint: 0,
+        };
         assert_eq!(package_context, expected_package_context);
 
         let package_context =
             get_package_read_context(&package_mapped_file, "com.android.aconfig.storage.test_4")
                 .unwrap()
                 .unwrap();
-        let expected_package_context =
-            PackageReadContext { package_id: 2, boolean_start_index: 6, fingerprint: 0 };
+        let expected_package_context = PackageReadContext {
+            package_id: 2,
+            boolean_start_index: 6,
+            int_start_index: 0,
+            fingerprint: 0,
+        };
         assert_eq!(package_context, expected_package_context);
     }
 
@@ -515,9 +573,33 @@ mod tests {
     #[test]
     // this test point locks down flag storage file version number query api
     fn test_storage_version_query() {
-        assert_eq!(get_storage_file_version("./data/v1/package_v1.map").unwrap(), 1);
-        assert_eq!(get_storage_file_version("./data/v1/flag_v1.map").unwrap(), 1);
-        assert_eq!(get_storage_file_version("./data/v1/flag_v1.val").unwrap(), 1);
-        assert_eq!(get_storage_file_version("./data/v1/flag_v1.info").unwrap(), 1);
+        assert_eq!(
+            get_storage_file_version(
+                &get_test_data_path(StorageFileType::PackageMap, 1).to_string_lossy()
+            )
+            .unwrap(),
+            1
+        );
+        assert_eq!(
+            get_storage_file_version(
+                &get_test_data_path(StorageFileType::FlagMap, 1).to_string_lossy()
+            )
+            .unwrap(),
+            1
+        );
+        assert_eq!(
+            get_storage_file_version(
+                &get_test_data_path(StorageFileType::FlagVal, 1).to_string_lossy()
+            )
+            .unwrap(),
+            1
+        );
+        assert_eq!(
+            get_storage_file_version(
+                &get_test_data_path(StorageFileType::FlagInfo, 1).to_string_lossy()
+            )
+            .unwrap(),
+            1
+        );
     }
 }

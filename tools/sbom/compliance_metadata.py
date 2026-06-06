@@ -160,7 +160,7 @@ class MetadataDb:
 
   def get_soong_modules(self):
     # Get all records from table modules, which contains metadata of all soong modules
-    cursor = self.conn.execute('select name, package, package as module_path, module_type as soong_module_type, built_files, installed_files, static_dep_files, whole_static_dep_files from modules')
+    cursor = self.conn.execute('select name, package, package as module_path, module_type as soong_module_type, base_module_type as soong_base_module_type, built_files, installed_files, static_dep_files, whole_static_dep_files from modules')
     rows = cursor.fetchall()
     cursor.close()
     soong_modules = []
@@ -204,7 +204,7 @@ class MetadataDb:
     return licenses
 
   def get_soong_module_of_installed_file(self, installed_file):
-    cursor = self.conn.execute('select name, m.package, m.package as module_path, module_type as soong_module_type, built_files, installed_files, static_dep_files, whole_static_dep_files '
+    cursor = self.conn.execute('select name, m.package, m.package as module_path, module_type as soong_module_type, base_module_type as soong_base_module_type, built_files, installed_files, static_dep_files, whole_static_dep_files, cipd_src, prebuilt_src_file '
                                'from modules m join module_installed_file mif on m.id = mif.module_id '
                                'where mif.installed_file = ?',
                                (installed_file,))
@@ -217,7 +217,7 @@ class MetadataDb:
     return None
 
   def get_soong_module_of_built_file(self, built_file):
-    cursor = self.conn.execute('select name, m.package, m.package as module_path, module_type as soong_module_type, built_files, installed_files, static_dep_files, whole_static_dep_files '
+    cursor = self.conn.execute('select name, m.package, m.package as module_path, module_type as soong_module_type, base_module_type as soong_base_module_type, built_files, installed_files, static_dep_files, whole_static_dep_files, cipd_src, prebuilt_src_file '
                                'from modules m join module_built_file mbf on m.id = mbf.module_id '
                                'where mbf.built_file = ?',
                                (built_file,))
@@ -228,3 +228,96 @@ class MetadataDb:
       return soong_module
 
     return None
+
+  def get_cipd_package_version(self, cipd_src):
+    cursor = self.conn.execute("select m.cipd_version from modules m join module_built_file mbf on m.module_type = 'cipd_package' and m.id=mbf.module_id and mbf.built_file = ?",
+                               (cipd_src,))
+    rows = cursor.fetchall()
+    cursor.close()
+    if rows:
+      return rows[0]['cipd_version']
+
+    return None
+
+class SoongApiMetadata:
+  def __init__(self, db_path=None):
+    from soong_api_client import SoongApiClient
+    self.client = SoongApiClient(db_path=db_path, rebuild=False)
+
+  def _get_license_texts(self, license_names):
+    resolved_licenses = {}
+    lic_modules = self.client.GetModules(names=license_names)
+    for lic_module in lic_modules:
+      if lic_module.license_info.license_text:
+        resolved_licenses[lic_module.name] = ' '.join(lic_module.license_info.license_text)
+
+    return resolved_licenses
+
+  def dump_debug_db(self, *args, **kwargs):
+    pass
+
+  def get_cipd_package_version(self, cipd_src):
+    """Queries the CIPD package version contributing the specified built file.
+
+    Args:
+      cipd_src: The path of the built file to query.
+
+    Returns:
+      The CIPD package version string if found, otherwise None.
+    """
+    modules = self.client.GetModulesByBuiltFiles(built_files=[cipd_src])
+    cipd_modules = [m for m in modules if m.cipd_package_info]
+
+    if cipd_modules:
+      # TODO(jimtang): Use namespace to identify deterministic module name.
+      return cipd_modules[0].cipd_package_info.version
+
+    return None
+
+  def get_package_licenses(self, package_name):
+    """Queries default_applicable_licenses of a package and resolves their license_text paths.
+
+    Args:
+      package_name: The package name to query.
+
+    Returns:
+      A dictionary mapping each resolved license name/FQNM to its space-separated
+      license_text file paths. e.g.
+      {
+        'Android-Apache-2.0': 'build/soong/licenses/LICENSE',
+        'darwinn2_janeiro_license': 'vendor/google_devices/gs201/prebuilts/gchips/tpu/LICENSE'
+      }
+    """
+    if not package_name.startswith('//'):
+      package_name = '//' + package_name
+
+    package_module = self.client.GetModules(names=[package_name])[0]
+    if package_module.package_info.default_applicable_licenses:
+      return self._get_license_texts(package_module.package_info.default_applicable_licenses)
+
+    return {}
+
+  def get_module_licenses(self, module_name, package_name):
+    """Fetches module-level licenses, falling back to package-level if undefined.
+
+    Args:
+      module_name: The name of the target Soong module.
+      package_name: The package directory path containing the module.
+
+    Returns:
+      A dictionary mapping each resolved license name/FQN to its space-separated
+      license_text file paths. e.g.
+      {
+        'Android-Apache-2.0': 'build/soong/licenses/LICENSE',
+        'darwinn2_janeiro_license': 'vendor/google_devices/gs201/prebuilts/gchips/tpu/LICENSE'
+      }
+    """
+    pruned_pkg = package_name.removeprefix('//')
+    fqpn = f"{pruned_pkg}:{module_name}"
+    modules = self.client.GetModules(names=[fqpn])
+
+    if modules[0].licenses:
+      return self._get_license_texts(modules[0].licenses)
+
+    # Use default package license if module doesn't have license
+    return self.get_package_licenses(package_name)

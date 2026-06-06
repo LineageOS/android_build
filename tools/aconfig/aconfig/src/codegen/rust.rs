@@ -19,7 +19,8 @@ use serde::Serialize;
 use tinytemplate::TinyTemplate;
 
 use aconfig_protos::{
-    ParsedFlagExt, ProtoFlagPermission, ProtoFlagState, ProtoFlagStorageBackend, ProtoParsedFlag,
+    ParsedFlagExt, ProtoFlagPermission, ProtoFlagState, ProtoFlagStorageBackend, ProtoFlagType,
+    ProtoParsedFlag,
 };
 
 use std::collections::HashMap;
@@ -78,6 +79,36 @@ struct TemplateContext {
     pub package_fingerprint: u64,
 }
 
+// Encapsulates type-specific information required for rust code generation.
+// This allows the template to uniformly handle different flag types (e.g., boolean vs. integer)
+// by providing the specific Rust types, API functions, and struct field names needed for each type.
+// Note that the string values in this struct are not arbitrary. They are injected into the rust
+// templates and must correspond to identifiers (variable names, function names, etc.) that are
+// expected by the template logic.
+// When modifying an identifier in a rust template that is sourced from this struct, corresponding
+// string literal also needs to be updated.
+#[derive(Serialize)]
+struct FlagTypeInfo {
+    pub rust_type: &'static str,
+    pub get_value_fn: &'static str,
+    pub override_map: &'static str,
+    pub start_index_field: &'static str,
+}
+
+static BOOL_TYPE_INFO: FlagTypeInfo = FlagTypeInfo {
+    rust_type: "bool",
+    get_value_fn: "get_boolean_flag_value",
+    override_map: "bool_overrides",
+    start_index_field: "boolean_start_index",
+};
+
+static INT_TYPE_INFO: FlagTypeInfo = FlagTypeInfo {
+    rust_type: "i64",
+    get_value_fn: "get_int64_flag_value",
+    override_map: "i64_overrides",
+    start_index_field: "int_start_index",
+};
+
 #[derive(Serialize)]
 struct TemplateParsedFlag {
     pub readwrite: bool,
@@ -87,6 +118,7 @@ struct TemplateParsedFlag {
     pub flag_offset: u16,
     pub device_config_namespace: String,
     pub device_config_flag: String,
+    pub type_info: &'static FlagTypeInfo,
 }
 
 impl TemplateParsedFlag {
@@ -97,11 +129,22 @@ impl TemplateParsedFlag {
             "device config storage backend cannot be used in native codegen for flag {}",
             pf.fully_qualified_name()
         );
+        let type_info = match pf.type_() {
+            ProtoFlagType::FLAG_TYPE_BOOLEAN | ProtoFlagType::FLAG_TYPE_UNSPECIFIED => {
+                &BOOL_TYPE_INFO
+            }
+            ProtoFlagType::FLAG_TYPE_INTEGER => &INT_TYPE_INFO,
+        };
         Ok(Self {
             readwrite: pf.permission() == ProtoFlagPermission::READ_WRITE,
-            default_value: match pf.state() {
-                ProtoFlagState::ENABLED => "true".to_string(),
-                ProtoFlagState::DISABLED => "false".to_string(),
+            default_value: match pf.type_() {
+                ProtoFlagType::FLAG_TYPE_BOOLEAN | ProtoFlagType::FLAG_TYPE_UNSPECIFIED => {
+                    match pf.state() {
+                        ProtoFlagState::ENABLED => "true".to_string(),
+                        ProtoFlagState::DISABLED => "false".to_string(),
+                    }
+                }
+                ProtoFlagType::FLAG_TYPE_INTEGER => pf.value_int().to_string(),
             },
             name: pf.name().to_string(),
             container: pf.container().to_string(),
@@ -109,17 +152,19 @@ impl TemplateParsedFlag {
             device_config_namespace: pf.namespace().to_string(),
             device_config_flag: codegen::create_device_config_ident(package, pf.name())
                 .expect("values checked at flag parse time"),
+            type_info,
         })
     }
 }
 
+// TODO(b/481847788): Add integer type test flag
 #[cfg(test)]
 mod tests {
     use super::*;
 
     const PROD_EXPECTED: &str = r#"
 //! codegenerated rust flag lib
-use aconfig_storage_read_api::{Mmap, AconfigStorageError, StorageFileType, PackageReadContext, get_mapped_storage_file, get_boolean_flag_value, get_package_read_context};
+use aconfig_storage_read_api::{Mmap, AconfigStorageError, StorageFileType, PackageReadContext, get_mapped_storage_file, get_boolean_flag_value, get_int64_flag_value, get_package_read_context};
 use std::path::Path;
 use std::io::Write;
 use std::sync::LazyLock;
@@ -139,11 +184,6 @@ static FLAG_VAL_MAP: LazyLock<Result<Mmap, AconfigStorageError>> = LazyLock::new
 
 /// flag value cache for disabled_rw
 static CACHED_disabled_rw: LazyLock<bool> = LazyLock::new(|| {
-    // This will be called multiple times. Subsequent calls after the first are noops.
-    logger::init(
-        logger::Config::default()
-            .with_tag_on_device("aconfig_rust_codegen")
-            .with_max_level(LevelFilter::Info));
 
     let flag_value_result = FLAG_VAL_MAP
         .as_ref()
@@ -179,11 +219,6 @@ static CACHED_disabled_rw: LazyLock<bool> = LazyLock::new(|| {
 
 /// flag value cache for disabled_rw_exported
 static CACHED_disabled_rw_exported: LazyLock<bool> = LazyLock::new(|| {
-        // This will be called multiple times. Subsequent calls after the first are noops.
-        logger::init(
-            logger::Config::default()
-                .with_tag_on_device("aconfig_rust_codegen")
-                .with_max_level(LevelFilter::Info));
 
         let flag_value_result = FLAG_VAL_MAP
             .as_ref()
@@ -219,11 +254,6 @@ static CACHED_disabled_rw_exported: LazyLock<bool> = LazyLock::new(|| {
 
 /// flag value cache for disabled_rw_in_other_namespace
 static CACHED_disabled_rw_in_other_namespace: LazyLock<bool> = LazyLock::new(|| {
-        // This will be called multiple times. Subsequent calls after the first are noops.
-        logger::init(
-            logger::Config::default()
-                .with_tag_on_device("aconfig_rust_codegen")
-                .with_max_level(LevelFilter::Info));
 
         let flag_value_result = FLAG_VAL_MAP
             .as_ref()
@@ -260,11 +290,6 @@ static CACHED_disabled_rw_in_other_namespace: LazyLock<bool> = LazyLock::new(|| 
 
 /// flag value cache for enabled_rw
 static CACHED_enabled_rw: LazyLock<bool> = LazyLock::new(|| {
-        // This will be called multiple times. Subsequent calls after the first are noops.
-        logger::init(
-            logger::Config::default()
-                .with_tag_on_device("aconfig_rust_codegen")
-                .with_max_level(LevelFilter::Info));
 
         let flag_value_result = FLAG_VAL_MAP
             .as_ref()
@@ -410,7 +435,7 @@ pub fn enabled_rw() -> bool {
 
     const TEST_EXPECTED: &str = r#"
 //! codegenerated rust flag lib
-use aconfig_storage_read_api::{Mmap, AconfigStorageError, StorageFileType, PackageReadContext, get_mapped_storage_file, get_boolean_flag_value, get_package_read_context};
+use aconfig_storage_read_api::{Mmap, AconfigStorageError, StorageFileType, PackageReadContext, get_mapped_storage_file, get_boolean_flag_value, get_int64_flag_value, get_package_read_context};
 use std::collections::BTreeMap;
 use std::path::Path;
 use std::io::Write;
@@ -419,7 +444,8 @@ use log::{log, LevelFilter, Level};
 
 /// flag provider
 pub struct FlagProvider {
-    overrides: BTreeMap<&'static str, bool>,
+    bool_overrides: BTreeMap<&'static str, bool>,
+    i64_overrides: BTreeMap<&'static str, i64>,
 }
 
 static PACKAGE_CONTEXT: LazyLock<Result<Option<PackageReadContext>, AconfigStorageError>> = LazyLock::new(|| unsafe {
@@ -433,11 +459,6 @@ static FLAG_VAL_MAP: LazyLock<Result<Mmap, AconfigStorageError>> = LazyLock::new
 
 /// flag value cache for disabled_rw
 static CACHED_disabled_rw: LazyLock<bool> = LazyLock::new(|| {
-    // This will be called multiple times. Subsequent calls after the first are noops.
-    logger::init(
-        logger::Config::default()
-            .with_tag_on_device("aconfig_rust_codegen")
-            .with_max_level(LevelFilter::Info));
 
     let flag_value_result = FLAG_VAL_MAP
         .as_ref()
@@ -473,11 +494,6 @@ static CACHED_disabled_rw: LazyLock<bool> = LazyLock::new(|| {
 
 /// flag value cache for disabled_rw_exported
 static CACHED_disabled_rw_exported: LazyLock<bool> = LazyLock::new(|| {
-        // This will be called multiple times. Subsequent calls after the first are noops.
-        logger::init(
-            logger::Config::default()
-                .with_tag_on_device("aconfig_rust_codegen")
-                .with_max_level(LevelFilter::Info));
 
         let flag_value_result = FLAG_VAL_MAP
             .as_ref()
@@ -513,11 +529,6 @@ static CACHED_disabled_rw_exported: LazyLock<bool> = LazyLock::new(|| {
 
 /// flag value cache for disabled_rw_in_other_namespace
 static CACHED_disabled_rw_in_other_namespace: LazyLock<bool> = LazyLock::new(|| {
-        // This will be called multiple times. Subsequent calls after the first are noops.
-        logger::init(
-            logger::Config::default()
-                .with_tag_on_device("aconfig_rust_codegen")
-                .with_max_level(LevelFilter::Info));
 
         let flag_value_result = FLAG_VAL_MAP
             .as_ref()
@@ -554,11 +565,6 @@ static CACHED_disabled_rw_in_other_namespace: LazyLock<bool> = LazyLock::new(|| 
 
 /// flag value cache for enabled_rw
 static CACHED_enabled_rw: LazyLock<bool> = LazyLock::new(|| {
-        // This will be called multiple times. Subsequent calls after the first are noops.
-        logger::init(
-            logger::Config::default()
-                .with_tag_on_device("aconfig_rust_codegen")
-                .with_max_level(LevelFilter::Info));
 
         let flag_value_result = FLAG_VAL_MAP
             .as_ref()
@@ -595,121 +601,125 @@ static CACHED_enabled_rw: LazyLock<bool> = LazyLock::new(|| {
 impl FlagProvider {
     /// query flag disabled_ro
     pub fn disabled_ro(&self) -> bool {
-        self.overrides.get("disabled_ro").copied().unwrap_or(
+        self.bool_overrides.get("disabled_ro").copied().unwrap_or(
             false
         )
     }
 
     /// set flag disabled_ro
     pub fn set_disabled_ro(&mut self, val: bool) {
-        self.overrides.insert("disabled_ro", val);
+        self.bool_overrides.insert("disabled_ro", val);
     }
 
     /// query flag disabled_rw
     pub fn disabled_rw(&self) -> bool {
-        self.overrides.get("disabled_rw").copied().unwrap_or(
+        self.bool_overrides.get("disabled_rw").copied().unwrap_or(
             *CACHED_disabled_rw
         )
     }
 
     /// set flag disabled_rw
     pub fn set_disabled_rw(&mut self, val: bool) {
-        self.overrides.insert("disabled_rw", val);
+        self.bool_overrides.insert("disabled_rw", val);
     }
 
     /// query flag disabled_rw_exported
     pub fn disabled_rw_exported(&self) -> bool {
-        self.overrides.get("disabled_rw_exported").copied().unwrap_or(
+        self.bool_overrides.get("disabled_rw_exported").copied().unwrap_or(
             *CACHED_disabled_rw_exported
         )
     }
 
     /// set flag disabled_rw_exported
     pub fn set_disabled_rw_exported(&mut self, val: bool) {
-        self.overrides.insert("disabled_rw_exported", val);
+        self.bool_overrides.insert("disabled_rw_exported", val);
     }
 
     /// query flag disabled_rw_in_other_namespace
     pub fn disabled_rw_in_other_namespace(&self) -> bool {
-        self.overrides.get("disabled_rw_in_other_namespace").copied().unwrap_or(
+        self.bool_overrides.get("disabled_rw_in_other_namespace").copied().unwrap_or(
             *CACHED_disabled_rw_in_other_namespace
         )
     }
 
     /// set flag disabled_rw_in_other_namespace
     pub fn set_disabled_rw_in_other_namespace(&mut self, val: bool) {
-        self.overrides.insert("disabled_rw_in_other_namespace", val);
+        self.bool_overrides.insert("disabled_rw_in_other_namespace", val);
     }
 
     /// query flag enabled_fixed_ro
     pub fn enabled_fixed_ro(&self) -> bool {
-        self.overrides.get("enabled_fixed_ro").copied().unwrap_or(
+        self.bool_overrides.get("enabled_fixed_ro").copied().unwrap_or(
             true
         )
     }
 
     /// set flag enabled_fixed_ro
     pub fn set_enabled_fixed_ro(&mut self, val: bool) {
-        self.overrides.insert("enabled_fixed_ro", val);
+        self.bool_overrides.insert("enabled_fixed_ro", val);
     }
 
     /// query flag enabled_fixed_ro_exported
     pub fn enabled_fixed_ro_exported(&self) -> bool {
-        self.overrides.get("enabled_fixed_ro_exported").copied().unwrap_or(
+        self.bool_overrides.get("enabled_fixed_ro_exported").copied().unwrap_or(
             true
         )
     }
 
     /// set flag enabled_fixed_ro_exported
     pub fn set_enabled_fixed_ro_exported(&mut self, val: bool) {
-        self.overrides.insert("enabled_fixed_ro_exported", val);
+        self.bool_overrides.insert("enabled_fixed_ro_exported", val);
     }
 
     /// query flag enabled_ro
     pub fn enabled_ro(&self) -> bool {
-        self.overrides.get("enabled_ro").copied().unwrap_or(
+        self.bool_overrides.get("enabled_ro").copied().unwrap_or(
             true
         )
     }
 
     /// set flag enabled_ro
     pub fn set_enabled_ro(&mut self, val: bool) {
-        self.overrides.insert("enabled_ro", val);
+        self.bool_overrides.insert("enabled_ro", val);
     }
 
     /// query flag enabled_ro_exported
     pub fn enabled_ro_exported(&self) -> bool {
-        self.overrides.get("enabled_ro_exported").copied().unwrap_or(
+        self.bool_overrides.get("enabled_ro_exported").copied().unwrap_or(
             true
         )
     }
 
     /// set flag enabled_ro_exported
     pub fn set_enabled_ro_exported(&mut self, val: bool) {
-        self.overrides.insert("enabled_ro_exported", val);
+        self.bool_overrides.insert("enabled_ro_exported", val);
     }
 
     /// query flag enabled_rw
     pub fn enabled_rw(&self) -> bool {
-        self.overrides.get("enabled_rw").copied().unwrap_or(
+        self.bool_overrides.get("enabled_rw").copied().unwrap_or(
             *CACHED_enabled_rw
         )
     }
 
     /// set flag enabled_rw
     pub fn set_enabled_rw(&mut self, val: bool) {
-        self.overrides.insert("enabled_rw", val);
+        self.bool_overrides.insert("enabled_rw", val);
     }
 
     /// clear all flag overrides
     pub fn reset_flags(&mut self) {
-        self.overrides.clear();
+        self.bool_overrides.clear();
+        self.i64_overrides.clear();
     }
 }
 
 /// flag provider
 pub static PROVIDER: Mutex<FlagProvider> = Mutex::new(
-    FlagProvider {overrides: BTreeMap::new()}
+    FlagProvider {
+        bool_overrides: BTreeMap::new(),
+        i64_overrides: BTreeMap::new(),
+    }
 );
 
 /// query flag disabled_ro
@@ -828,7 +838,7 @@ pub fn reset_flags() {
 
     const FORCE_READ_ONLY_EXPECTED: &str = r#"
 //! codegenerated rust flag lib
-use aconfig_storage_read_api::{Mmap, AconfigStorageError, StorageFileType, PackageReadContext, get_mapped_storage_file, get_boolean_flag_value, get_package_read_context};
+use aconfig_storage_read_api::{Mmap, AconfigStorageError, StorageFileType, PackageReadContext, get_mapped_storage_file, get_boolean_flag_value, get_int64_flag_value, get_package_read_context};
 use std::path::Path;
 use std::io::Write;
 use std::sync::LazyLock;

@@ -1,0 +1,123 @@
+//
+// Copyright (C) 2026 The Android Open Source Project
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//      http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+// Autogenerate the class (and respective headers) with logging methods and constants
+package {
+    default_applicable_licenses: ["Android-Apache-2.0"],
+}
+
+// Similarly to fake_device_config, we build the statslog_aconfig_java libraries against these stubs
+// of classes that aren't available with their sdk_version but will be available at runtime.
+java_library {
+    name: "statslog_aconfig_java_stubs",
+    srcs: ["stubs/**/*.java"],
+    sdk_version: "core_current",
+    system_modules: "none",
+    host_supported: true,
+    is_stubs_module: true,
+}
+
+genrule {
+    name: "statslog_aconfig_header.rs",
+    tools: ["stats-log-api-gen"],
+    cmd: "$(location stats-log-api-gen) --module aconfig --rustHeaderCrate statslog_aconfig_rust_header --rustHeader $(genDir)/statslog_aconfig_header.rs",
+    out: ["statslog_aconfig_header.rs"],
+}
+
+rust_library {
+    name: "libstatslog_aconfig_rust_header",
+    crate_name: "statslog_aconfig_rust_header",
+    srcs: [
+        "statslog_header_wrapper.rs",
+        ":statslog_aconfig_header.rs",
+    ],
+    rustlibs: [
+        "libstatspull_bindgen",
+        "libthiserror",
+    ],
+    flags: [
+        "-A clippy::needless-lifetimes",
+    ],
+    apex_available: [
+        "//apex_available:platform",
+        "//apex_available:anyapex",
+    ],
+    min_sdk_version: "29",
+}
+
+genrule {
+    name: "statslog_aconfig.rs",
+    tools: ["stats-log-api-gen"],
+    cmd: "$(location stats-log-api-gen) --module aconfig --rustHeaderCrate statslog_aconfig_rust_header --rust $(genDir)/statslog_aconfig.rs",
+    out: [
+        "statslog_aconfig.rs",
+    ],
+}
+
+rust_library {
+    name: "libstatslog_aconfig_rust",
+    crate_name: "statslog_aconfig_rust",
+    srcs: [
+        "statslog_wrapper.rs",
+        ":statslog_aconfig.rs",
+    ],
+    rustlibs: [
+        "libstatslog_aconfig_rust_header",
+        "libstatspull_bindgen",
+    ],
+    flags: [
+        "-A clippy::needless-lifetimes",
+    ],
+    apex_available: [
+        "//apex_available:platform",
+        "//apex_available:anyapex",
+    ],
+    min_sdk_version: "29",
+}
+
+genrule {
+    name: "statslog-aconfig-java-gen-platform",
+    tools: ["stats-log-api-gen"],
+    cmd: "$(location stats-log-api-gen) --java $(out) --module aconfig " +
+        "--javaPackage android.aconfig.statslog --javaClass AconfigStatsLog",
+    out: ["android/aconfig/statslog/AconfigStatsLog.java"],
+}
+
+java_library {
+    name: "libstatslog_aconfig_java_platform",
+    srcs: [":statslog-aconfig-java-gen-platform"],
+    libs: ["statslog_aconfig_java_stubs"],
+    sdk_version: "core_current",
+    system_modules: "none",
+    host_supported: true,
+}
+
+genrule {
+    name: "statslog-aconfig-java-gen-mainline",
+    tools: ["stats-log-api-gen"],
+    cmd: "$(location stats-log-api-gen) --java $(out) --module aconfig " +
+        "--javaPackage android.os.flagging.statslog --javaClass AconfigStatsLog",
+    out: ["android/os/flagging/statslog/AconfigStatsLog.java"],
+}
+
+java_library {
+    name: "libstatslog_aconfig_java_mainline",
+    srcs: [":statslog-aconfig-java-gen-mainline"],
+    libs: ["statslog_aconfig_java_stubs"],
+    sdk_version: "core_current",
+    system_modules: "none",
+    apex_available: ["com.android.configinfrastructure"],
+    host_supported: true,
+}

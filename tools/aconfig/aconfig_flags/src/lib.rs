@@ -35,9 +35,14 @@ pub mod auto_generated {
         aconfig_flags_rust::enable_only_new_storage()
     }
 
-    /// Returns the value for the invoke_updatable_aflags flag.
-    pub fn invoke_updatable_aflags() -> bool {
-        aconfig_flags_rust::invoke_updatable_aflags()
+    /// Returns the value for the aflags_list_mainline_beta flag.
+    pub fn aflags_list_mainline_beta() -> bool {
+        aconfig_flags_rust::aflags_list_mainline_beta()
+    }
+
+    /// Returns the value for the aconfig_telemetry_platform flag.
+    pub fn aconfig_telemetry_platform() -> bool {
+        aconfig_flags_rust::aconfig_telemetry_platform()
     }
 }
 
@@ -50,8 +55,14 @@ pub mod auto_generated {
         true
     }
 
-    /// Returns the value for the invoke_updatable_aflags flag.
-    pub fn invoke_updatable_aflags() -> bool {
+    /// Returns the value for the aflags_list_mainline_beta flag.
+    pub fn aflags_list_mainline_beta() -> bool {
+        // Used only to enable typechecking and testing with cargo
+        true
+    }
+
+    /// Returns the value for the aconfig_telemetry_platform flag.
+    pub fn aconfig_telemetry_platform() -> bool {
         // Used only to enable typechecking and testing with cargo
         true
     }

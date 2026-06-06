@@ -1,0 +1,134 @@
+/*
+ * Copyright (C) 2026 The Android Open Source Project
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *      http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+package com.android.soong.api.client;
+
+import com.android.soong.api.proto.Module;
+import com.google.protobuf.util.JsonFormat;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.Iterator;
+import java.util.List;
+
+public class SoongApiClientExample {
+
+    public static void main(String[] args) {
+        // Configures a JSON printer that preserves proto field names (e.g., "install_files")
+        // instead of converting to camelCase, matching the raw DB/Evans output style.
+        JsonFormat.Printer jsonPrinter = JsonFormat.printer()
+                .preservingProtoFieldNames()
+                .omittingInsignificantWhitespace();
+
+        System.out.println("Initializing Soong API Client...");
+
+        // Try-with-resources ensures the client (and the server process) is closed automatically.
+        try (SoongApiClient client = new SoongApiClient()) {
+
+            // ==================================================================
+            // Example 1A: Batch Query by Module & Package Names
+            // ==================================================================
+            List<String> queryNames = Arrays.asList("Videos", "//art");
+            if (args.length > 0) {
+                queryNames = Arrays.asList(args);
+            }
+
+            System.out.println("\n[1A] Querying GetModules (Names: " + queryNames + ")");
+            System.out.println("--------------------------------------------------");
+
+            // Use the convenience method directly
+            Iterator<Module> nameResponses = client.getModules(queryNames);
+
+            while (nameResponses.hasNext()) {
+                printModule(jsonPrinter, nameResponses.next());
+            }
+
+            // ==================================================================
+            // Example 1B: Query by Fully-qualified Namespace Module (FQNM)
+            // ==================================================================
+            String fqnmName = "//device/generic/goldfish:android.hardware.biometrics.fingerprint-service.ranchu";
+            System.out.println("\n[1B] Querying GetModules by Fully-qualified Namespace Module (FQNM: " + fqnmName + ")");
+            System.out.println("--------------------------------------------------------------------------------");
+
+            Iterator<Module> fqnmResponses = client.getModules(Collections.singletonList(fqnmName));
+
+            while (fqnmResponses.hasNext()) {
+                printModule(jsonPrinter, fqnmResponses.next());
+            }
+
+            // ==================================================================
+            // Example 1C: Query by Fully-qualified Package Module (FQPM)
+            // ==================================================================
+            String fqpmName = "hardware/interfaces/automotive/vehicle/aidl/impl/current/utils/common:VehicleHalUtilHeaders";
+            System.out.println("\n[1C] Querying GetModules by Fully-qualified Package Module (FQPM: " + fqpmName + ")");
+            System.out.println("--------------------------------------------------------------------------------");
+
+            Iterator<Module> fqpmResponses = client.getModules(Collections.singletonList(fqpmName));
+
+            while (fqpmResponses.hasNext()) {
+                printModule(jsonPrinter, fqpmResponses.next());
+            }
+
+            // ==========================================
+            // Example 2: Query by Install Path
+            // ==========================================
+            String installPath = "out/target/product/vsoc_x86_64/system_other/product/app/Videos/oat/x86_64/Videos.odex";
+
+            System.out.println("\n[2] Querying GetModulesByInstallPaths (Path: " + installPath + ")");
+            System.out.println("--------------------------------------------------");
+
+            // Use the convenience method directly
+            Iterator<Module> pathResponses = client.getModulesByInstallPaths(Collections.singletonList(installPath));
+
+            while (pathResponses.hasNext()) {
+                printModule(jsonPrinter, pathResponses.next());
+            }
+
+            // ==========================================
+            // Example 3: Query by Module Type
+            // ==========================================
+            String queryType = "cc_library";
+
+            System.out.println("\n[3] Querying GetModulesByTypes (Type: " + queryType + ")");
+            System.out.println("--------------------------------------------------");
+
+            Iterator<Module> typeResponses = client.getModulesByTypes(Collections.singletonList(queryType));
+
+            int count = 0;
+            while (typeResponses.hasNext()) {
+                printModule(jsonPrinter, typeResponses.next());
+                count++;
+                if (count >= 5) {
+                    break;
+                }
+            }
+
+            System.out.println("--------------------------------------------------");
+            System.out.println("Done.");
+
+        } catch (Exception e) {
+            System.err.println("Fatal Error: " + e.getMessage());
+            System.exit(1);
+        }
+    }
+
+    private static void printModule(JsonFormat.Printer printer, Module module) {
+        try {
+            System.out.println(printer.print(module));
+        } catch (Exception e) {
+            System.err.println("Error printing module: " + e.getMessage());
+        }
+    }
+}

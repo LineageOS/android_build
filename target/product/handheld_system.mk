@@ -17,14 +17,14 @@
 # This makefile contains the system partition contents for
 # a generic phone or tablet device. Only add something here if
 # it definitely doesn't belong on other types of devices (if it
-# does, use base_vendor.mk).
+# does, use base_system.mk).
 $(call inherit-product, $(SRC_TARGET_DIR)/product/media_system.mk)
 $(call inherit-product-if-exists, frameworks/base/data/fonts/fonts.mk)
-$(call inherit-product-if-exists, external/google-fonts/dancing-script/fonts.mk)
-$(call inherit-product-if-exists, external/google-fonts/carrois-gothic-sc/fonts.mk)
-$(call inherit-product-if-exists, external/google-fonts/coming-soon/fonts.mk)
-$(call inherit-product-if-exists, external/google-fonts/cutive-mono/fonts.mk)
-$(call inherit-product-if-exists, external/google-fonts/source-sans-pro/fonts.mk)
+$(call inherit-product-if-exists, external/gf-fonts/dancingscript/fonts.mk)
+$(call inherit-product-if-exists, external/gf-fonts/carroisgothicsc/fonts.mk)
+$(call inherit-product-if-exists, external/gf-fonts/comingsoon/fonts.mk)
+$(call inherit-product-if-exists, external/gf-fonts/cutivemono/fonts.mk)
+$(call inherit-product-if-exists, external/gf-fonts/sourcesanspro/fonts.mk)
 $(call inherit-product-if-exists, external/noto-fonts/fonts.mk)
 $(call inherit-product-if-exists, external/roboto-fonts/fonts.mk)
 $(call inherit-product-if-exists, external/roboto-flex-fonts/fonts.mk)
@@ -33,6 +33,11 @@ $(call inherit-product-if-exists, external/hyphenation-patterns/patterns.mk)
 $(call inherit-product-if-exists, frameworks/base/data/keyboards/keyboards.mk)
 $(call inherit-product-if-exists, frameworks/webview/chromium/chromium.mk)
 
+# When adding a module to this block, you must also add it to the deps of the
+# `system_image_defaults` module in target/product/generic/Android.bp.
+# See tools/filelistdiff/README.md for more details.
+#
+# LINT.IfChange
 PRODUCT_PACKAGES += \
     android.software.window_magnification.prebuilt.xml \
     BasicDreams \
@@ -80,6 +85,10 @@ ifeq ($(RELEASE_ACONFIG_INCLUDE_CONTACTS_PICKER_APP),true)
   PRODUCT_PACKAGES += ContactsPicker
 endif
 
+ifeq ($(RELEASE_ACONFIG_INCLUDE_EYE_DROPPER_APP),true)
+  PRODUCT_PACKAGES += EyeDropper
+endif
+
 # Choose the correct products based on HSUM status
 ifeq ($(PRODUCT_USE_HSUM),true)
   PRODUCT_PACKAGES += TelephonyProviderHsum
@@ -98,18 +107,26 @@ PRODUCT_SYSTEM_SERVER_APPS += \
     InputDevices \
     KeyChain \
 
-ifneq ($(RELEASE_TELECOM_MAINLINE_MODULE),true)
+ifeq ($(RELEASE_TELECOM_MAINLINE_MODULE),true)
+    PRODUCT_PACKAGES += \
+        TelecomShim \
+
+    PRODUCT_SYSTEM_SERVER_APPS += \
+        TelecomShim \
+
+else
   PRODUCT_PACKAGES += \
       Telecom \
+      TelecomUi \
+      TelecomServiceResources \
 
   PRODUCT_SYSTEM_SERVER_APPS += \
       Telecom \
+      TelecomUi \
+      TelecomServiceResources \
 
 endif
 
 PRODUCT_PACKAGES += framework-audio_effects.xml
 
-PRODUCT_VENDOR_PROPERTIES += \
-    ro.carrier?=unknown \
-    ro.config.notification_sound?=OnTheHunt.ogg \
-    ro.config.alarm_alert?=Alarm_Classic.ogg
+# LINT.ThenChange(/target/product/generic/Android.bp)
