@@ -321,3 +321,19 @@ class SoongApiMetadata:
 
     # Use default package license if module doesn't have license
     return self.get_package_licenses(package_name)
+
+  def get_soong_module_of_installed_file(self, installed_file):
+    """Queries the Soong module that installs the specified file."""
+    for module in self.client.GetModulesByInstalledFiles(installed_files=[installed_file]):
+      if not module.is_make_module:
+        return module
+
+    return None
+
+  def get_soong_module_of_built_file(self, built_file):
+    """Queries the Soong module that builds the specified file."""
+    for module in self.client.GetModulesByBuiltFiles(built_files=[built_file]):
+      if not module.is_make_module:
+        return module
+
+    return None
