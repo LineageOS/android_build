@@ -33,7 +33,6 @@ import java.util.List;
  * In order to avoid adding extra dependencies, this class doesn't use Ravenwood annotations
  * or RavenwoodHelper.java. Instead, we just hardcode relevant logic.
  *
- * @hide
  */
 public class DeviceProtosTestUtil {
     private static final String[] PATHS_DEVICE = {
@@ -94,7 +93,6 @@ public class DeviceProtosTestUtil {
     /**
      * Returns the list of all on-device aconfig protos paths.
      *
-     * @hide
      */
     public static List<String> parsedFlagsProtoPaths() {
         ArrayList<String> paths = new ArrayList(Arrays.asList(PATHS));

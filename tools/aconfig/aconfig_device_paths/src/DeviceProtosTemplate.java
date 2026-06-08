@@ -26,7 +26,6 @@ import java.util.Arrays;
 import java.util.List;
 
 /**
- * @hide
  *
  * Note this class does _not_ work on Ravenwood (yet). Contact g/ravenwood if you need it.
  */
@@ -65,7 +64,6 @@ public class DeviceProtos {
 
     /**
      * Returns the list of all on-device aconfig protos paths.
-     * @hide
      */
     public static List<String> parsedFlagsProtoPaths() {
         ArrayList<String> paths = new ArrayList(Arrays.asList(PATHS));
