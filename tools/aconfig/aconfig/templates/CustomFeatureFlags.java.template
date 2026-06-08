@@ -21,7 +21,7 @@ import android.os.Build;
 @Deprecated {#- PREFER ExportedFlags #}
 {{ -endif }}
 {{ -else }}
-/** @hide */
+@android.annotation.Hide
 {{ -endif }}
 public class CustomFeatureFlags implements FeatureFlags \{
 
