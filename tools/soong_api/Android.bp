@@ -41,7 +41,6 @@ java_library_host {
         "soong_api_proto",
         "grpc-java",
         "guava",
-        "perfmark-api-lib",
         "javax-annotation-api-prebuilt-host-jar",
     ],
 }
@@ -83,6 +82,7 @@ java_library_host {
     static_libs: [
         "soong_api_core_lib",
         "libprotobuf-java-util-full",
+        "gson",
         "xerial-sqlite-jdbc",
     ],
 }

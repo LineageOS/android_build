@@ -17,7 +17,9 @@
 package com.android.soong.api.db;
 
 import com.android.soong.api.common.NormalizedModuleName;
+import com.android.soong.api.proto.Config;
 import com.android.soong.api.proto.Module;
+import java.sql.SQLException;
 import java.util.List;
 
 /**
@@ -60,4 +62,9 @@ public interface Dao {
      * Retrieves modules by a list of types. Returns all distinct variants found.
      */
     List<Module> getModulesByTypes(List<String> types) throws Exception;
+
+    /**
+     * Retrieves configuration of a build.
+     */
+    public Config getConfig() throws SQLException;
 }
