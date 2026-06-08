@@ -1,6 +1,5 @@
 package com.android.aconfig.test;
 
-
 import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
@@ -9,7 +8,7 @@ import java.util.function.BiFunction;
 import java.util.function.BiPredicate;
 import java.util.function.Function;
 import java.util.function.Predicate;
-/** @hide */
+@android.annotation.Hide
 public class CustomFeatureFlags implements FeatureFlags {
 
     private BiPredicate<String, Predicate<FeatureFlags>> mGetValueImpl;

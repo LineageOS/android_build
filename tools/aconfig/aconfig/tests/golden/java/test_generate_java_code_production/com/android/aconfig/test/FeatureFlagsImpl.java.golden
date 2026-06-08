@@ -1,9 +1,8 @@
 package com.android.aconfig.test;
 
-
 import android.os.flagging.PlatformAconfigPackageInternal;
 import android.util.Log;
-/** @hide */
+@android.annotation.Hide
 public final class FeatureFlagsImpl implements FeatureFlags {
     private static final String TAG = "FeatureFlagsImpl";
     private static volatile boolean isCached = false;

@@ -10,11 +10,11 @@ import android.os.Build;
 @Deprecated {#- PREFER ExportedFlags #}
 {{ -endif }}
 {{ -else }}
-/** @hide */
+@android.annotation.Hide
 {{ -endif }}
 public final class Flags \{
 {{ for item in flag_elements}}
-    /** @hide */
+    @android.annotation.Hide
     public static final String FLAG_{item.flag_name_constant_suffix} = "{item.device_config_flag}";
 {{ -endfor }}
 {{ for item in flag_elements}}
