@@ -259,12 +259,17 @@ endef
 define compile-bucket
 $(eval $(1)_dexopt_compile_intermediates_$(2) := $(call intermediates-dir-for,PACKAGING,dexopt_compile_$(1)_$(2))) \
 $(eval $(1)_dexopt_compiled_zip_$(2) := $($(1)_dexopt_compile_intermediates_$(2))/dex2oat_$(1)_$(2).zip) \
+$(eval $(1)_dexopt_symbols_zip_$(2) := $($(1)_dexopt_compile_intermediates_$(2))/symbols_$(1)_$(2).zip) \
 $(eval $(1)_dexopt_bucket_zip_$(2) := $(dexopt_buckets_dir_$(1))/dependencies_and_metadata_$(1)_$(2).zip) \
 $(eval $($(1)_dexopt_compiled_zip_$(2)): PRIVATE_BUCKET_ZIP := $($(1)_dexopt_bucket_zip_$(2))) \
+$(eval $($(1)_dexopt_compiled_zip_$(2)): PRIVATE_SYMBOLS_ZIP := $($(1)_dexopt_symbols_zip_$(2))) \
 $(eval $($(1)_dexopt_compiled_zip_$(2)): PRIVATE_COMMON_ZIP := $(dexopt_common_zip)) \
+$(eval $($(1)_dexopt_compiled_zip_$(2)): .KATI_IMPLICIT_OUTPUTS := $($(1)_dexopt_symbols_zip_$(2))) \
 $(eval $($(1)_dexopt_compiled_zip_$(2)): $($(1)_dexopt_bucket_zip_$(2)) $(dexopt_common_zip) $(HOST_OUT_EXECUTABLES)/dexopt_compile_bucket $(HOST_OUT_EXECUTABLES)/dex2oatd) \
-$(eval $($(1)_dexopt_compiled_zip_$(2)): ; @echo "Compiling bucket $(2) for $(1): $$@"; mkdir -p $$(dir $$@); $$(HOST_OUT_EXECUTABLES)/dexopt_compile_bucket --common-zip $$(PRIVATE_COMMON_ZIP) --bucket-zip $$(PRIVATE_BUCKET_ZIP) --out-zip $$@ --dex2oat-path $$(HOST_OUT_EXECUTABLES)/dex2oatd) \
-$(eval .KATI_RESTAT: $($(1)_dexopt_compiled_zip_$(2))) \
+$(eval $($(1)_dexopt_compiled_zip_$(2)): ; @echo "Compiling bucket $(2) for $(1): $$@"; mkdir -p $$(dir $$@); $$(HOST_OUT_EXECUTABLES)/dexopt_compile_bucket --common-zip $$(PRIVATE_COMMON_ZIP) --bucket-zip $$(PRIVATE_BUCKET_ZIP) --out-zip $$@ --symbols-zip $$(PRIVATE_SYMBOLS_ZIP) --dex2oat-path $$(HOST_OUT_EXECUTABLES)/dex2oatd) \
+$(eval dexopt_compiled_zip_$(1)_$(2) := $($(1)_dexopt_compiled_zip_$(2))) \
+$(eval dexopt_symbols_zip_$(1)_$(2) := $($(1)_dexopt_symbols_zip_$(2))) \
+$(eval .KATI_RESTAT: $($(1)_dexopt_compiled_zip_$(2)) $($(1)_dexopt_symbols_zip_$(2))) \
 $($(1)_dexopt_compiled_zip_$(2))
 endef
 
@@ -311,5 +316,16 @@ $(_system_other_odex_marker_zip): $(HOST_OUT_EXECUTABLES)/soong_zip
 	$(hide) $< -o $@ -e system-other-odex-marker -f $@.tmp
 DEXOPT_SYSTEM_OTHER_COMPILED_ZIPS += $(_system_other_odex_marker_zip)
 _system_other_odex_marker_zip :=
+
+all_dexopt_symbols_zips := $(strip $(foreach p,system system_ext product vendor odm,$(foreach bid,$(DEXOPT_BUCKET_IDS) dexopt,$(dexopt_symbols_zip_$(p)_$(bid)))))
+
+dexopt_symbols_unzip_stamp := $(call intermediates-dir-for,PACKAGING,unzip_dexopt_symbols)/unzip.stamp
+
+$(dexopt_symbols_unzip_stamp): $(all_dexopt_symbols_zips) $(HOST_OUT_EXECUTABLES)/zipsync
+	@echo "Extracting dexopt symbols"
+	$(hide) $(HOST_OUT_EXECUTABLES)/zipsync -d $(PRODUCT_OUT)/symbols/dexopt $(all_dexopt_symbols_zips)
+	$(hide) mkdir -p $(dir $@) && touch $@
+
+droidcore-unbundled: $(dexopt_symbols_unzip_stamp)
 
 endif # USE_BUILD_TIME_DEXOPT
