@@ -93,7 +93,7 @@ public class DeviceProtosTestUtil {
         return result;
     }
 
-    private static boolean isContainerMatch(String container, String path) {
+    static boolean isContainerMatch(String container, String path) {
         if (ON_RAVENWOOD) {
             return true;
         }
@@ -115,7 +115,7 @@ public class DeviceProtosTestUtil {
             String apexName = parts[2];
             // Normalize apex name: com.google.android.foo -> com.android.foo
             String normalizedApexName = apexName.replace("com.google.", "com.");
-            return container.equals(normalizedApexName) || container.equals(apexName);
+            return container.equals(normalizedApexName);
         } else {
             return container.equals(partition);
         }
