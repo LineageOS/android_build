@@ -11,6 +11,7 @@ members = [
     "convert_finalized_flags",
     "finalize_non_api_flags",
     "exported_flag_check",
+    "aconfig_flags",
 ]
 
 resolver = "2"

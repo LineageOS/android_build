@@ -79,7 +79,7 @@ fn invoke_updatable_aflags() {
         child.arg(arg);
     }
 
-    if aconfig_new_storage_flags::exec_to_invoke_aflags() {
+    if aconfig_flags::auto_generated::exec_to_invoke_aflags() {
         let err = child.exec();
         safe_write_stderr(&format!("failed to exec child: {err}"));
         std::process::exit(1);
