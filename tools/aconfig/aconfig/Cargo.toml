@@ -7,7 +7,6 @@ edition = "2021"
 default = ["cargo"]
 cargo = []
 default_exported_reads_to_disabled = []
-generate_checks_sdk_annotation = []
 
 [dependencies]
 anyhow = { path = "../../../../../external/rust/android-crates-io/crates/anyhow" }

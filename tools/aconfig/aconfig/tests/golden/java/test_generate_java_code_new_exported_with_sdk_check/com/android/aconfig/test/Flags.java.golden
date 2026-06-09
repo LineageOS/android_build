@@ -10,6 +10,7 @@ public final class Flags {
     @android.annotation.Hide
     public static final String FLAG_ENABLED_RO_EXPORTED = "com.android.aconfig.test.enabled_ro_exported";
 
+    @android.annotation.ChecksSdkIntAtLeast(api=36)
     public static boolean disabledRwExported() {
         if (Build.VERSION.SDK_INT >= 36) {
           return true;

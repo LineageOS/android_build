@@ -41,7 +41,6 @@ pub struct JavaCodegenConfig {
     // Whether to allow streamlining and/or omission of the internal impl interface for
     // supported read-only scenarios.
     pub allow_impl_interface_removal: bool,
-    pub generate_checks_sdk_annotation: bool,
 }
 
 pub fn generate_java_code<I>(
@@ -116,7 +115,6 @@ where
         preserve_impl_interface,
         use_device_config,
         optimize_read_only_getter: config.optimize_read_only_getter,
-        generate_checks_sdk_annotation: config.generate_checks_sdk_annotation,
         is_read_only_optimized,
     };
     let mut template = TinyTemplate::new();
@@ -209,7 +207,6 @@ struct Context {
     pub preserve_impl_interface: bool,
     pub use_device_config: bool,
     pub optimize_read_only_getter: bool,
-    pub generate_checks_sdk_annotation: bool,
     pub is_read_only_optimized: bool,
 }
 
@@ -804,11 +801,7 @@ mod tests {
 
     #[test]
     fn test_generate_java_code_exported_flags() {
-        // TODO(b/324592443): Clean this up once generate_checks_sdk_annotation is enabled by default.
-        let mut golden_test_name: String = String::from("test_generate_java_code_exported_flags");
-        if cfg!(feature = "generate_checks_sdk_annotation") {
-            golden_test_name += "-annotated";
-        }
+        let golden_test_name: String = String::from("test_generate_java_code_exported_flags");
         let parsed_flags = crate::test::parse_test_flags();
         let mode = CodegenMode::Exported;
         let modified_parsed_flags =
@@ -823,7 +816,6 @@ mod tests {
                 package_name: "com.android.aconfig.test".to_string(),
             },
         );
-        let generate_checks_sdk_annotation = cfg!(feature = "generate_checks_sdk_annotation");
 
         let config = JavaCodegenConfig {
             codegen_mode: mode,
@@ -831,7 +823,6 @@ mod tests {
             package_fingerprint: 5801144784618221668,
             single_exported_file: true,
             finalized_flags,
-            generate_checks_sdk_annotation,
             ..Default::default()
         };
         let generated_files = generate_java_code(

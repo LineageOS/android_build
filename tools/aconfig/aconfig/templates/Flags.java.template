@@ -30,10 +30,8 @@ public final class Flags \{
 {{ -if not library_exported }}
     @com.android.aconfig.annotations.AconfigFlagAccessor
 {{ -endif }}
-{{ -if generate_checks_sdk_annotation }}
 {{ -if item.finalized_sdk_present }}
     @android.annotation.ChecksSdkIntAtLeast(api={item.finalized_in_sdk})
-{{ -endif}}
 {{ -endif}}
     public static {item.type_info.type_name} {item.method_name}() \{
         {{ -if library_exported }}
