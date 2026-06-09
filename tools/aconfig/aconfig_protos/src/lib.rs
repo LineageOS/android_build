@@ -38,6 +38,7 @@ mod auto_generated {
     pub use aconfig_rust_proto::aconfig::Flag_type as ProtoFlagType;
     pub use aconfig_rust_proto::aconfig::Flag_value as ProtoFlagValue;
     pub use aconfig_rust_proto::aconfig::Flag_values as ProtoFlagValues;
+    pub use aconfig_rust_proto::aconfig::FlagReference as ProtoFlagReference;
     pub use aconfig_rust_proto::aconfig::Parsed_flag as ProtoParsedFlag;
     pub use aconfig_rust_proto::aconfig::Parsed_flags as ProtoParsedFlags;
     pub use aconfig_rust_proto::aconfig::Tracepoint as ProtoTracepoint;
@@ -60,6 +61,7 @@ mod auto_generated {
     pub use aconfig::Flag_type as ProtoFlagType;
     pub use aconfig::Flag_value as ProtoFlagValue;
     pub use aconfig::Flag_values as ProtoFlagValues;
+    pub use aconfig::FlagReference as ProtoFlagReference;
     pub use aconfig::Parsed_flag as ProtoParsedFlag;
     pub use aconfig::Parsed_flags as ProtoParsedFlags;
     pub use aconfig::Tracepoint as ProtoTracepoint;
@@ -70,7 +72,7 @@ mod auto_generated {
 // ---- Common for both the Android tool-chain and cargo ----
 pub use auto_generated::*;
 
-use anyhow::Result;
+use anyhow::{Result, ensure};
 use paste::paste;
 
 /// Path to proto file
@@ -131,6 +133,26 @@ macro_rules! ensure_required_fields {
     };
 }
 
+/// Ensure the flag reference is valid by checking its fields
+pub fn verify_flag_reference(fr: &ProtoFlagReference, error_prefix: &str) -> Result<()> {
+    ensure_required_fields!(error_prefix, fr, "package", "name");
+    ensure!(
+        is_valid_package_ident(fr.package()),
+        "bad {}: bad package {} expected snake_case strings delimited by dots; \
+         see {ACONFIG_PROTO_PATH} for details",
+        error_prefix,
+        fr.package()
+    );
+    ensure!(
+        is_valid_name_ident(fr.name()),
+        "bad {}: bad name {} expected snake_case string; \
+         see {ACONFIG_PROTO_PATH} for details",
+        error_prefix,
+        fr.name()
+    );
+    Ok(())
+}
+
 /// Utility module for flag_declaration proto
 pub mod flag_declaration {
     use super::*;
@@ -160,13 +182,8 @@ pub mod flag_declaration {
             "bad flag declaration: storage in metadata should not be explicitly selected"
         );
 
-        if pdf.has_group() {
-            ensure!(
-                is_valid_fully_qualified_name(pdf.group()),
-                "bad flag declaration: bad group {} expected <package>.<flag> format; \
-            see {ACONFIG_PROTO_PATH} for details",
-                pdf.group()
-            );
+        if let Some(group) = pdf.group.as_ref() {
+            verify_flag_reference(group, "flag declaration")?;
         }
 
         Ok(())
@@ -237,6 +254,10 @@ pub mod flag_value {
             active_count <= 1,
             "bad flag value: too many fields set, expected at most one of (ENABLED state, value_int)"
         );
+
+        if let Some(grouped_by) = fv.grouped_by.as_ref() {
+            verify_flag_reference(grouped_by, "flag value")?;
+        }
 
         Ok(())
     }
@@ -404,12 +425,20 @@ pub mod parsed_flag {
             }
         }
 
-        if pf.has_group() {
+        if let Some(group) = pf.group.as_ref() {
+            verify_flag_reference(group, "parsed flag")?;
+        }
+
+        if let Some(grouped_by) = pf.grouped_by.as_ref() {
+            verify_flag_reference(grouped_by, "parsed flag")?;
+        }
+
+        if pf.metadata.purpose() == ProtoFlagPurpose::PURPOSE_FLAG_GROUP {
             ensure!(
-                is_valid_fully_qualified_name(pf.group()),
-                "bad parsed flag: bad group {} expected <package>.<flag> format; \
-            see {ACONFIG_PROTO_PATH} for details",
-                pf.group()
+                pf.grouped_by.is_none(),
+                "bad parsed flag: flag {} is a group flag, so it cannot be grouped by another flag {}",
+                pf.fully_qualified_name(),
+                pf.grouped_by.as_ref().unwrap().fully_qualified_name()
             );
         }
 
@@ -512,6 +541,18 @@ pub trait ParsedFlagExt {
 }
 
 impl ParsedFlagExt for ProtoParsedFlag {
+    fn fully_qualified_name(&self) -> String {
+        format!("{}.{}", self.package(), self.name())
+    }
+}
+
+/// FlagReferenceExt trait
+pub trait FlagReferenceExt {
+    /// Return the fully qualified name
+    fn fully_qualified_name(&self) -> String;
+}
+
+impl FlagReferenceExt for ProtoFlagReference {
     fn fully_qualified_name(&self) -> String {
         format!("{}.{}", self.package(), self.name())
     }
@@ -739,12 +780,15 @@ flag {
     namespace: "first_ns"
     description: "This is the description of the first flag."
     bug: "123"
-    group: "bad_group_no_dots"
+    group {
+        package: "bad_group_no_dots"
+        name: "my_group"
+    }
 }
 "#,
         )
         .unwrap_err();
-        assert!(format!("{error:?}").contains("bad flag declaration: bad group"));
+        assert!(format!("{error:?}").contains("bad flag declaration: bad package"));
 
         // TODO(b/312769710): Verify error when container is missing.
     }
@@ -903,6 +947,46 @@ flag_value {
         assert!(format!("{error:?}")
             .contains("bad flag value: too many fields set, expected at most one of (ENABLED state, value_int)"
 ));
+
+        // valid input: flag value with grouped_by
+        let flag_values = flag_values::try_from_text_proto(
+            r#"
+flag_value {
+    package: "com.first"
+    name: "first"
+    state: DISABLED
+    permission: READ_ONLY
+    grouped_by {
+        package: "com.android.settings"
+        name: "my_group"
+    }
+}
+"#,
+        )
+        .unwrap();
+        let first = flag_values.flag_value.iter().find(|fv| fv.name() == "first").unwrap();
+        assert_eq!(
+            first.grouped_by.as_ref().unwrap().fully_qualified_name(),
+            "com.android.settings.my_group"
+        );
+
+        // bad input: bad grouped_by name in flag value
+        let error = flag_values::try_from_text_proto(
+            r#"
+flag_value {
+    package: "com.first"
+    name: "first"
+    state: DISABLED
+    permission: READ_ONLY
+    grouped_by {
+        package: "bad_group_no_dots"
+        name: "my_group"
+    }
+}
+"#,
+        )
+        .unwrap_err();
+        assert!(format!("{error:?}").contains("bad flag value: bad package"));
     }
 
     fn try_from_binary_proto_from_text_proto(text_proto: &str) -> Result<ProtoParsedFlags> {
@@ -1448,6 +1532,97 @@ parsed_flag {
         assert!(
             format!("{error:?}")
                 .contains("bad tracepoint: state should not be ENABLED for integer flag")
+        );
+
+        // valid input: parsed_flag with grouped_by
+        let text_proto = r#"
+parsed_flag {
+    package: "com.first"
+    name: "first"
+    namespace: "first_ns"
+    description: "This is the description of the first flag."
+    bug: "SOME_BUG"
+    state: DISABLED
+    permission: READ_ONLY
+    trace {
+        source: "flags.declarations"
+        state: DISABLED
+        permission: READ_ONLY
+    }
+    container: "system"
+    metadata {
+        storage: NONE
+    }
+    grouped_by {
+        package: "com.android.settings"
+        name: "my_group"
+    }
+}
+"#;
+        let parsed_flags = try_from_binary_proto_from_text_proto(text_proto).unwrap();
+        assert_eq!(
+            parsed_flags.parsed_flag[0].grouped_by.as_ref().unwrap().fully_qualified_name(),
+            "com.android.settings.my_group"
+        );
+
+        // bad input: bad grouped_by name in parsed_flag
+        let text_proto = r#"
+parsed_flag {
+    package: "com.first"
+    name: "first"
+    namespace: "first_ns"
+    description: "This is the description of the first flag."
+    bug: "SOME_BUG"
+    state: DISABLED
+    permission: READ_ONLY
+    trace {
+        source: "flags.declarations"
+        state: DISABLED
+        permission: READ_ONLY
+    }
+    container: "system"
+    metadata {
+        storage: NONE
+    }
+    grouped_by {
+        package: "bad_group_no_dots"
+        name: "my_group"
+    }
+}
+"#;
+        let error = try_from_binary_proto_from_text_proto(text_proto).unwrap_err();
+        assert!(format!("{error:?}").contains("bad parsed flag: bad package"));
+
+        // bad input: group flag grouped by another flag
+        let text_proto = r#"
+parsed_flag {
+    package: "com.first"
+    name: "first"
+    namespace: "first_ns"
+    description: "This is the description of the first flag."
+    bug: "SOME_BUG"
+    state: DISABLED
+    permission: READ_ONLY
+    trace {
+        source: "flags.declarations"
+        state: DISABLED
+        permission: READ_ONLY
+    }
+    container: "system"
+    metadata {
+        storage: NONE
+        purpose: PURPOSE_FLAG_GROUP
+    }
+    grouped_by {
+        package: "com.android.settings"
+        name: "my_group"
+    }
+}
+"#;
+        let error = try_from_binary_proto_from_text_proto(text_proto).unwrap_err();
+        assert!(
+            format!("{error:?}")
+                .contains("is a group flag, so it cannot be grouped by another flag")
         );
     }
 
