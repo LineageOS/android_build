@@ -468,8 +468,6 @@ $(call add_json_map, PartitionVarsForSoongMigrationOnlyDoNotUse)
   $(call add_json_str, OdmDlkmSecurityPatch, $(ODM_DLKM_SECURITY_PATCH))
   $(call add_json_bool, BoardIncludeDtbInBootimg, $(BOARD_INCLUDE_DTB_IN_BOOTIMG))
   $(call add_json_list, InternalKernelCmdline, $(INTERNAL_KERNEL_CMDLINE))
-  $(call add_json_list, InternalBootconfig, $(INTERNAL_BOOTCONFIG))
-  $(call add_json_str, InternalBootconfigFile, $(INTERNAL_BOOTCONFIG_FILE))
   $(call add_json_str, BoardPrebuiltBootImage, $(BOARD_PREBUILT_BOOTIMAGE))
   $(call add_json_str, BoardKernelPath16k, $(BOARD_KERNEL_PATH_16K))
   $(call add_json_str, BoardPrebuiltDtboImage, $(BOARD_PREBUILT_DTBOIMAGE))
@@ -754,7 +752,8 @@ $(call add_json_str, SELinuxTrebleLabelingTrackingListFile, $(PRODUCT_SELINUX_TR
 
 $(call add_json_bool, BuildOTAPackage, $(call invert_bool,$(filter true,$(TARGET_SKIP_OTA_PACKAGE))))
 
-$(call add_json_bool, RestrictsAshmemUsage, $(filter true,$(TARGET_RESTRICTS_ASHMEM_USAGE)))
+$(call add_json_list, InternalBootconfig, $(INTERNAL_BOOTCONFIG))
+$(call add_json_str,  InternalBootconfigFile, $(INTERNAL_BOOTCONFIG_FILE))
 
 $(call json_end)
 

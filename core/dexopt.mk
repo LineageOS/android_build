@@ -155,6 +155,8 @@ $(dexopt_common_zip): PRIVATE_SYSTEM_EXT_IMG := $(dexopt_source_zip_system_ext)
 $(dexopt_common_zip): PRIVATE_PRODUCT_IMG := $(dexopt_source_zip_product)
 $(dexopt_common_zip): PRIVATE_VENDOR_IMG := $(dexopt_source_zip_vendor)
 $(dexopt_common_zip): PRIVATE_ODM_IMG := $(dexopt_source_zip_odm)
+$(dexopt_common_zip): PRIVATE_BOOTCONFIG := $(INTERNAL_BOOTCONFIG)
+$(dexopt_common_zip): PRIVATE_BOOTCONFIG_FILE := $(INTERNAL_BOOTCONFIG_FILE)
 
 $(dexopt_common_zip): $(dexopt_source_zip_system) \
                       $(dexopt_source_zip_system_ext) \
@@ -168,7 +170,8 @@ $(dexopt_common_zip): $(dexopt_source_zip_system) \
                       $(HOST_OUT_EXECUTABLES)/derive_classpath \
                       $(HOST_OUT_EXECUTABLES)/aprotoc \
                       $(HOST_OUT_EXECUTABLES)/profman \
-                      system/apex/proto/apex_manifest.proto
+                      system/apex/proto/apex_manifest.proto \
+                      $(INTERNAL_BOOTCONFIG_FILE)
 	@echo "Generating common ART context: $@"
 	@mkdir -p $(dir $@)
 	$(HOST_OUT_EXECUTABLES)/dexopt_generate_common_context \
@@ -184,6 +187,8 @@ $(dexopt_common_zip): $(dexopt_source_zip_system) \
 		--aprotoc-path $(HOST_OUT_EXECUTABLES)/aprotoc \
 		--profman-path $(HOST_OUT_EXECUTABLES)/profman \
 		--apex-manifest-proto-path system/apex/proto/apex_manifest.proto \
+		--bootconfig "$(PRIVATE_BOOTCONFIG)" \
+		$(if $(PRIVATE_BOOTCONFIG_FILE),--bootconfig-file $(PRIVATE_BOOTCONFIG_FILE)) \
 		--out-zip $@
 .KATI_RESTAT: $(dexopt_common_zip)
 
@@ -206,6 +211,8 @@ $$($(1)_dexopt_buckets_stamp): PRIVATE_SYSTEM_EXT_IMG := $$(dexopt_source_zip_sy
 $$($(1)_dexopt_buckets_stamp): PRIVATE_PRODUCT_IMG := $$(dexopt_source_zip_product)
 $$($(1)_dexopt_buckets_stamp): PRIVATE_VENDOR_IMG := $$(dexopt_source_zip_vendor)
 $$($(1)_dexopt_buckets_stamp): PRIVATE_ODM_IMG := $$(dexopt_source_zip_odm)
+$$($(1)_dexopt_buckets_stamp): PRIVATE_BOOTCONFIG := $$(INTERNAL_BOOTCONFIG)
+$$($(1)_dexopt_buckets_stamp): PRIVATE_BOOTCONFIG_FILE := $$(INTERNAL_BOOTCONFIG_FILE)
 
 $$($(1)_dexopt_buckets_stamp): $$(dexopt_source_zip_system) \
           $$(dexopt_source_zip_system_ext) \
@@ -218,7 +225,8 @@ $$($(1)_dexopt_buckets_stamp): $$(dexopt_source_zip_system) \
           $$(HOST_OUT_EXECUTABLES)/aapt2 \
           $$(HOST_OUT_EXECUTABLES)/aprotoc \
           $$(HOST_OUT_EXECUTABLES)/derive_classpath \
-          system/apex/proto/apex_manifest.proto
+          system/apex/proto/apex_manifest.proto \
+          $$(INTERNAL_BOOTCONFIG_FILE)
 	@echo "Generating buckets for $(1): $$@"
 	@mkdir -p $$(PRIVATE_OUT_DIR)
 	$$(HOST_OUT_EXECUTABLES)/dexopt_generate_bucket_context \
@@ -237,6 +245,8 @@ $$($(1)_dexopt_buckets_stamp): $$(dexopt_source_zip_system) \
 		--aprotoc-path $$(HOST_OUT_EXECUTABLES)/aprotoc \
 		--derive-classpath-path $$(HOST_OUT_EXECUTABLES)/derive_classpath \
 		--apex-manifest-proto-path system/apex/proto/apex_manifest.proto \
+		--bootconfig "$$(PRIVATE_BOOTCONFIG)" \
+		$$(if $$(PRIVATE_BOOTCONFIG_FILE),--bootconfig-file $$(PRIVATE_BOOTCONFIG_FILE))
 	touch $$@
 
 dexopt_buckets_stamp_$(1) := $$($(1)_dexopt_buckets_stamp)
