@@ -256,6 +256,11 @@ class SoongApiMetadata:
   def dump_debug_db(self, *args, **kwargs):
     pass
 
+  def get_installed_files_of_module(self, module_name):
+    """Queries the mapping between built and installed path of a specific mainline module."""
+    # TODO(b/513112621): implement when snapi supports query mainline module installed paths.
+    return []
+
   def get_cipd_package_version(self, cipd_src):
     """Queries the CIPD package version contributing the specified built file.
 
