@@ -1306,6 +1306,24 @@ endif
 
 include $(BUILD_SYSTEM)/sysprop_config.mk
 
+ifeq ($(RELEASE_ART_ENABLE_BUILD_TIME_DEXOPT),true)
+USE_BUILD_TIME_DEXOPT := true
+endif
+
+# Forcefully disable build time dexopt if USE_SOONG_DEFINED_SYSTEM_IMAGE and not SOONG_ONLY.
+# Supporting such configuration is really tricky, because it's ambiguous to decide where to put system dexopt rules.
+# TODO(b/521336985): do either:
+#   1) correctly support SOONG_ONLY=false && USE_BUILD_TIME_DEXOPT=true && USE_SOONG_DEFINED_SYSTEM_IMAGE, or
+#   2) forbid the use of SOONG_ONLY=false && USE_SOONG_DEFINED_SYSTEM_IMAGE.
+ifeq ($(USE_SOONG_DEFINED_SYSTEM_IMAGE),true)
+  ifneq ($(SOONG_ONLY),true)
+    ifeq ($(USE_BUILD_TIME_DEXOPT),true)
+      $(warning Disabling USE_BUILD_TIME_DEXOPT because USE_SOONG_DEFINED_SYSTEM_IMAGE is true and SOONG_ONLY is false; see b/521336985)
+      USE_BUILD_TIME_DEXOPT := false
+    endif
+  endif
+endif
+
 # Make ANDROID Soong config variables visible to Android.mk files, for
 # consistency with those defined in BoardConfig.mk files.
 include $(BUILD_SYSTEM)/android_soong_config_vars.mk

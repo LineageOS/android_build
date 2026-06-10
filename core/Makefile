@@ -202,10 +202,12 @@ endef
 #   $(1): Output file
 #   $(2): The partition's staging directory
 #   $(3): Files to include in the partition
+#   $(4): Extra build-time dexopt compiled zips whose content should be listed.
+#         Should be in format "_:staging_dir:zip_file" (e.g. "_:$(TARGET_OUT):$(DEXOPT_SYSTEM_COMPILED_ZIP)")
 define write-partition-file-list
 $(1): PRIVATE_FILES := $(subst $(2)/,,$(filter $(2)/%,$(3)))
-$(1): PRIVATE_EXTRA_INSTALL_ZIPS := $(call relevant-extra-install-zips,$(filter $(2)/%,$(3)))
-$(1): $$(HOST_OUT_EXECUTABLES)/extra_install_zips_file_list $(foreach p,$(call relevant-extra-install-zips,$(filter $(2)/%,$(3))),$(call word-colon,3,$(p)))
+$(1): PRIVATE_EXTRA_INSTALL_ZIPS := $(call relevant-extra-install-zips,$(filter $(2)/%,$(3))) $(foreach p,$(4),$(if $(call word-colon,3,$(p)),$(p)))
+$(1): $$(HOST_OUT_EXECUTABLES)/extra_install_zips_file_list $(foreach p,$(call relevant-extra-install-zips,$(filter $(2)/%,$(3))),$(call word-colon,3,$(p))) $(foreach p,$(4),$(if $(call word-colon,3,$(p)),$(call word-colon,3,$(p))))
 	@echo Writing $$@
 	rm -f $$@
 	echo -n > $$@
@@ -3752,6 +3754,11 @@ vendor-seapp-contexts :=
 vendor-file-contexts-patterns :=
 vendor-file-contexts :=
 
+# Build-time DEXOPT
+ifeq ($(USE_BUILD_TIME_DEXOPT),true)
+include $(BUILD_SYSTEM)/dexopt.mk
+endif
+
 # -----------------------------------------------------------------
 # system image
 
@@ -3839,6 +3846,13 @@ $(call declare-license-deps,$(SYSTEM_LINKER_CONFIG),$(INTERNAL_SYSTEMIMAGE_FILES
 FULL_SYSTEMIMAGE_DEPS += $(SYSTEM_LINKER_CONFIG)
 ALL_DEFAULT_INSTALLED_MODULES += $(SYSTEM_LINKER_CONFIG)
 
+ifeq ($(USE_BUILD_TIME_DEXOPT),true)
+  modules_in_oat := $(filter %/app/%/oat/% %/priv-app/%/oat/%,$(ALL_DEFAULT_INSTALLED_MODULES))
+  ifneq ($(modules_in_oat),)
+    $(error Modules are installing to oat directories when USE_BUILD_TIME_DEXOPT is true: $(modules_in_oat))
+  endif
+endif
+
 # installed file list
 # Depending on anything that $(BUILT_SYSTEMIMAGE) depends on.
 # We put installed-files.txt ahead of image itself in the dependency graph
@@ -3847,10 +3861,19 @@ ALL_DEFAULT_INSTALLED_MODULES += $(SYSTEM_LINKER_CONFIG)
 INSTALLED_FILES_FILE := $(PRODUCT_OUT)/installed-files.txt
 INSTALLED_FILES_JSON := $(INSTALLED_FILES_FILE:.txt=.json)
 $(INSTALLED_FILES_FILE): .KATI_IMPLICIT_OUTPUTS := $(INSTALLED_FILES_JSON)
+
+ifneq ($(strip $(DEXOPT_SYSTEM_COMPILED_ZIP)),)
+$(INSTALLED_FILES_FILE): PRIVATE_DEXOPT_COMPILED_ZIP := $(DEXOPT_SYSTEM_COMPILED_ZIP)
+$(INSTALLED_FILES_FILE): $(DEXOPT_SYSTEM_COMPILED_ZIP) $(HOST_OUT_EXECUTABLES)/zipsync
+endif
 $(INSTALLED_FILES_FILE): $(FULL_SYSTEMIMAGE_DEPS) $(FILESLIST) $(FILESLIST_UTIL)
 	@echo Installed file list: $@
 	mkdir -p $(dir $@)
 	rm -f $@
+	# When using build-time dexopt, remove existing oat directories possibly from old builds
+	$(if $(filter true,$(USE_BUILD_TIME_DEXOPT)),\
+		find $(TARGET_OUT)/app $(TARGET_OUT)/priv-app -maxdepth 3 -name oat -type d -exec rm -rf {} + 2>/dev/null || true && \
+		if [ -n "$(PRIVATE_DEXOPT_COMPILED_ZIP)" ]; then $(HOST_OUT_EXECUTABLES)/zipsync -d $(TARGET_OUT) --keep-existing-files $(PRIVATE_DEXOPT_COMPILED_ZIP); fi)
 	$(FILESLIST) $(TARGET_OUT) > $(@:.txt=.json)
 	$(FILESLIST_UTIL) -c $(@:.txt=.json) > $@
 
@@ -3866,6 +3889,8 @@ BUILT_SYSTEMIMAGE :=$= $(systemimage_intermediates)/system.img
 # $(1): output file
 define build-systemimage-target
   @echo "Target system fs image: $(1)"
+  $(if $(filter true,$(USE_BUILD_TIME_DEXOPT)),\
+    if [ -n "$(PRIVATE_DEXOPT_COMPILED_ZIP)" ]; then $(HOST_OUT_EXECUTABLES)/zipsync -d $(TARGET_OUT) --keep-existing-files $(PRIVATE_DEXOPT_COMPILED_ZIP); fi)
   @mkdir -p $(dir $(1)) $(systemimage_intermediates) && rm -rf $(systemimage_intermediates)/system_image_info.txt
   $(call generate-image-prop-dictionary, $(systemimage_intermediates)/system_image_info.txt,system, \
       skip_fsck=true)
@@ -3878,7 +3903,7 @@ define build-systemimage-target
                exit 1 )
 endef
 
-$(eval $(call write-partition-file-list,$(systemimage_intermediates)/file_list.txt,$(TARGET_OUT),$(FULL_SYSTEMIMAGE_DEPS)))
+$(eval $(call write-partition-file-list,$(systemimage_intermediates)/file_list.txt,$(TARGET_OUT),$(FULL_SYSTEMIMAGE_DEPS),$(if $(filter true,$(USE_BUILD_TIME_DEXOPT)),_:$(TARGET_OUT):$(DEXOPT_SYSTEM_COMPILED_ZIP))))
 
 ifneq ($(PRODUCT_SOONG_DEFINED_SYSTEM_IMAGE),)
 file_list_diff := $(HOST_OUT_EXECUTABLES)/file_list_diff$(HOST_EXECUTABLE_SUFFIX)
@@ -3934,6 +3959,7 @@ SOONG_DEFINED_SYSTEM_IMAGE_BASE := $(dir $(ALL_MODULES.$(PRODUCT_SOONG_DEFINED_S
 $(BUILT_SYSTEMIMAGE): $(FULL_SYSTEMIMAGE_DEPS) $(INSTALLED_FILES_FILE) $(systemimage_intermediates)/file_list.txt $(SOONG_DEFINED_SYSTEM_IMAGE_PATH)
 $(eval $(call copy-one-file, $(SOONG_DEFINED_SYSTEM_IMAGE_PATH), $(BUILT_SYSTEMIMAGE)))
 else
+$(BUILT_SYSTEMIMAGE): PRIVATE_DEXOPT_COMPILED_ZIP := $(DEXOPT_SYSTEM_COMPILED_ZIP)
 $(BUILT_SYSTEMIMAGE): $(FULL_SYSTEMIMAGE_DEPS) $(INSTALLED_FILES_FILE) $(systemimage_intermediates)/file_list.txt
 	$(call build-systemimage-target,$@)
 endif
@@ -4131,11 +4157,23 @@ ifdef BUILDING_SYSTEM_OTHER_IMAGE
 ifeq ($(BOARD_USES_SYSTEM_OTHER_ODEX),true)
 # Marker file to identify that odex files are installed
 INSTALLED_SYSTEM_OTHER_ODEX_MARKER := $(TARGET_OUT_SYSTEM_OTHER)/system-other-odex-marker
-ALL_DEFAULT_INSTALLED_MODULES += $(INSTALLED_SYSTEM_OTHER_ODEX_MARKER)
+ifeq ($(USE_BUILD_TIME_DEXOPT),true)
+# When USE_BUILD_TIME_DEXOPT is true, this file is generated as an implicit output
+# of the build-systemotherimage-target below.
+else
 $(INSTALLED_SYSTEM_OTHER_ODEX_MARKER):
 	$(hide) touch $@
+ALL_DEFAULT_INSTALLED_MODULES += $(INSTALLED_SYSTEM_OTHER_ODEX_MARKER)
+endif
 
 $(call declare-0p-target,$(INSTALLED_SYSTEM_OTHER_ODEX_MARKER))
+endif
+
+ifeq ($(USE_BUILD_TIME_DEXOPT),true)
+  invalid_system_other_modules := $(filter $(TARGET_OUT_SYSTEM_OTHER)/%,$(filter-out $(INSTALLED_SYSTEM_OTHER_ODEX_MARKER),$(ALL_DEFAULT_INSTALLED_MODULES)))
+  ifneq ($(invalid_system_other_modules),)
+    $(error Modules are installing to system_other when USE_BUILD_TIME_DEXOPT is true: $(invalid_system_other_modules))
+  endif
 endif
 
 INTERNAL_SYSTEMOTHERIMAGE_FILES := \
@@ -4148,12 +4186,23 @@ INTERNAL_SYSTEMOTHERIMAGE_FILES += $(INTERNAL_SYSTEMIMAGE_FILES)
 INSTALLED_FILES_FILE_SYSTEMOTHER := $(PRODUCT_OUT)/installed-files-system-other.txt
 INSTALLED_FILES_JSON_SYSTEMOTHER := $(INSTALLED_FILES_FILE_SYSTEMOTHER:.txt=.json)
 $(INSTALLED_FILES_FILE_SYSTEMOTHER): .KATI_IMPLICIT_OUTPUTS := $(INSTALLED_FILES_JSON_SYSTEMOTHER)
-$(INSTALLED_FILES_FILE_SYSTEMOTHER) : $(INTERNAL_SYSTEMOTHERIMAGE_FILES) $(FILESLIST) $(FILESLIST_UTIL)
+
+ifeq ($(USE_BUILD_TIME_DEXOPT),true)
+$(INSTALLED_FILES_FILE_SYSTEMOTHER): PRIVATE_DEXOPT_COMPILED_ZIPS := $(DEXOPT_SYSTEM_OTHER_COMPILED_ZIPS)
+$(INSTALLED_FILES_FILE_SYSTEMOTHER): $(DEXOPT_SYSTEM_OTHER_COMPILED_ZIPS) $(FILESLIST) $(FILESLIST_UTIL)
+	@echo Installed file list: $@
+	mkdir -p $(dir $@)
+	rm -f $@
+	$(FILESLIST) $(addprefix -zips ,$(PRIVATE_DEXOPT_COMPILED_ZIPS)) -zip-prefix "/system_other" > $(@:.txt=.json)
+	$(FILESLIST_UTIL) -c $(@:.txt=.json) > $@
+else
+$(INSTALLED_FILES_FILE_SYSTEMOTHER): $(INTERNAL_SYSTEMOTHERIMAGE_FILES) $(FILESLIST) $(FILESLIST_UTIL)
 	@echo Installed file list: $@
 	mkdir -p $(dir $@)
 	rm -f $@
 	$(FILESLIST) $(TARGET_OUT_SYSTEM_OTHER) > $(@:.txt=.json)
 	$(FILESLIST_UTIL) -c $(@:.txt=.json) > $@
+endif
 
 $(eval $(call declare-0p-target,$(INSTALLED_FILES_FILE_SYSTEMOTHER)))
 $(eval $(call declare-0p-target,$(INSTALLED_FILES_JSON_SYSTEMOTHER)))
@@ -4170,6 +4219,8 @@ BUILT_SYSTEMOTHERIMAGE_TARGET := $(PRODUCT_OUT)/system_other.img
 define build-systemotherimage-target
   $(call pretty,"Target system_other fs image: $(INSTALLED_SYSTEMOTHERIMAGE_TARGET)")
   @mkdir -p $(TARGET_OUT_SYSTEM_OTHER)
+  $(if $(filter true,$(USE_BUILD_TIME_DEXOPT)),\
+    $(HOST_OUT_EXECUTABLES)/zipsync -d $(TARGET_OUT_SYSTEM_OTHER) $(PRIVATE_DEXOPT_COMPILED_ZIPS))
   @mkdir -p $(systemotherimage_intermediates) && rm -rf $(systemotherimage_intermediates)/system_other_image_info.txt
   $(call generate-image-prop-dictionary, $(systemotherimage_intermediates)/system_other_image_info.txt,system,skip_fsck=true)
   PATH=$(INTERNAL_USERIMAGES_BINARY_PATHS):$$PATH \
@@ -4180,15 +4231,23 @@ define build-systemotherimage-target
   $(call assert-max-image-size,$(INSTALLED_SYSTEMOTHERIMAGE_TARGET),$(BOARD_SYSTEMIMAGE_PARTITION_SIZE))
 endef
 
-$(eval $(call write-partition-file-list,$(systemotherimage_intermediates)/file_list.txt,$(TARGET_OUT_SYSTEM_OTHER),$(INTERNAL_SYSTEMOTHERIMAGE_FILES)))
+$(eval $(call write-partition-file-list,$(systemotherimage_intermediates)/file_list.txt,$(TARGET_OUT_SYSTEM_OTHER),$(INTERNAL_SYSTEMOTHERIMAGE_FILES),\
+  $(if $(filter true,$(USE_BUILD_TIME_DEXOPT)),\
+    $(foreach zip,$(DEXOPT_SYSTEM_OTHER_COMPILED_ZIPS),_:$(TARGET_OUT_SYSTEM_OTHER):$(zip))\
+  )\
+))
 # Used by soong sandwich to request the staging dir be built
-$(systemotherimage_intermediates)/staging_dir.stamp: $(filter $(TARGET_OUT_SYSTEM_OTHER)/%,$(INTERNAL_SYSTEMOTHERIMAGE_FILES))
+$(systemotherimage_intermediates)/staging_dir.stamp: $(filter $(TARGET_OUT_SYSTEM_OTHER)/%,$(INTERNAL_SYSTEMOTHERIMAGE_FILES)) $(INSTALLED_SYSTEM_OTHER_ODEX_MARKER)
 	touch $@
 
 # We just build this directly to the install location.
 INSTALLED_SYSTEMOTHERIMAGE_TARGET := $(BUILT_SYSTEMOTHERIMAGE_TARGET)
 ifneq (true,$(SANITIZE_LITE))
 # Only create system_other when not building the second stage of a SANITIZE_LITE build.
+ifeq ($(USE_BUILD_TIME_DEXOPT),true)
+$(INSTALLED_SYSTEMOTHERIMAGE_TARGET): PRIVATE_DEXOPT_COMPILED_ZIPS := $(DEXOPT_SYSTEM_OTHER_COMPILED_ZIPS)
+$(INSTALLED_SYSTEMOTHERIMAGE_TARGET): .KATI_IMPLICIT_OUTPUTS := $(INSTALLED_SYSTEM_OTHER_ODEX_MARKER)
+endif
 $(INSTALLED_SYSTEMOTHERIMAGE_TARGET): $(INTERNAL_USERIMAGES_DEPS) $(INTERNAL_SYSTEMOTHERIMAGE_FILES) $(INSTALLED_FILES_FILE_SYSTEMOTHER) $(systemotherimage_intermediates)/file_list.txt
 	$(build-systemotherimage-target)
 
@@ -4199,8 +4258,17 @@ UNMOUNTED_NOTICE_DEPS += $(INSTALLED_SYSTEMOTHERIMAGE_TARGET)
 endif
 
 .PHONY: systemotherimage-nodeps
+systemotherimage-nodeps: PRIVATE_DEXOPT_COMPILED_ZIPS := $(DEXOPT_SYSTEM_OTHER_COMPILED_ZIPS)
 systemotherimage-nodeps: | $(INTERNAL_USERIMAGES_DEPS) $(systemotherimage_intermediates)/file_list.txt
 	$(build-systemotherimage-target)
+
+# add separately to avoid circular dependencies
+ifeq ($(BOARD_USES_SYSTEM_OTHER_ODEX),true)
+ifeq ($(USE_BUILD_TIME_DEXOPT),true)
+ALL_DEFAULT_INSTALLED_MODULES += $(INSTALLED_SYSTEM_OTHER_ODEX_MARKER)
+INTERNAL_SYSTEMOTHERIMAGE_FILES += $(INSTALLED_SYSTEM_OTHER_ODEX_MARKER)
+endif
+endif
 
 endif # BUILDING_SYSTEM_OTHER_IMAGE
 
@@ -4262,10 +4330,18 @@ $(eval $(call filter-and-merge-sysconfig,vendor,$(TARGET_OUT_VENDOR),INTERNAL_VE
 INSTALLED_FILES_FILE_VENDOR := $(PRODUCT_OUT)/installed-files-vendor.txt
 INSTALLED_FILES_JSON_VENDOR := $(INSTALLED_FILES_FILE_VENDOR:.txt=.json)
 $(INSTALLED_FILES_FILE_VENDOR): .KATI_IMPLICIT_OUTPUTS := $(INSTALLED_FILES_JSON_VENDOR)
+ifneq ($(strip $(DEXOPT_VENDOR_COMPILED_ZIP)),)
+$(INSTALLED_FILES_FILE_VENDOR): PRIVATE_DEXOPT_COMPILED_ZIP := $(DEXOPT_VENDOR_COMPILED_ZIP)
+$(INSTALLED_FILES_FILE_VENDOR): $(DEXOPT_VENDOR_COMPILED_ZIP) $(HOST_OUT_EXECUTABLES)/zipsync
+endif
 $(INSTALLED_FILES_FILE_VENDOR) : $(INTERNAL_VENDORIMAGE_FILES) $(FILESLIST) $(FILESLIST_UTIL)
 	@echo Installed file list: $@
 	mkdir -p $(dir $@)
 	rm -f $@
+	# When using build-time dexopt, remove existing oat directories possibly from old builds
+	$(if $(filter true,$(USE_BUILD_TIME_DEXOPT)),\
+		find $(TARGET_OUT_VENDOR)/app $(TARGET_OUT_VENDOR)/priv-app -maxdepth 3 -name oat -type d -exec rm -rf {} + 2>/dev/null || true && \
+		if [ -n "$(PRIVATE_DEXOPT_COMPILED_ZIP)" ]; then $(HOST_OUT_EXECUTABLES)/zipsync -d $(TARGET_OUT_VENDOR) --keep-existing-files $(PRIVATE_DEXOPT_COMPILED_ZIP); fi)
 	$(FILESLIST) $(TARGET_OUT_VENDOR) > $(@:.txt=.json)
 	$(FILESLIST_UTIL) -c $(@:.txt=.json) > $@
 
@@ -4277,6 +4353,8 @@ vendorimage_intermediates := \
 BUILT_VENDORIMAGE_TARGET := $(PRODUCT_OUT)/vendor.img
 define build-vendorimage-target
   $(call pretty,"Target vendor fs image: $(INSTALLED_VENDORIMAGE_TARGET)")
+  $(if $(filter true,$(USE_BUILD_TIME_DEXOPT)),\
+    if [ -n "$(PRIVATE_DEXOPT_COMPILED_ZIP)" ]; then $(HOST_OUT_EXECUTABLES)/zipsync -d $(TARGET_OUT_VENDOR) --keep-existing-files $(PRIVATE_DEXOPT_COMPILED_ZIP); fi)
   @mkdir -p $(TARGET_OUT_VENDOR)
   @mkdir -p $(vendorimage_intermediates) && rm -rf $(vendorimage_intermediates)/vendor_image_info.txt
   $(call generate-image-prop-dictionary, $(vendorimage_intermediates)/vendor_image_info.txt,vendor,skip_fsck=true)
@@ -4288,13 +4366,14 @@ define build-vendorimage-target
   $(call assert-max-image-size,$(INSTALLED_VENDORIMAGE_TARGET) $(RECOVERY_FROM_BOOT_PATCH),$(BOARD_VENDORIMAGE_PARTITION_SIZE))
 endef
 
-$(eval $(call write-partition-file-list,$(vendorimage_intermediates)/file_list.txt,$(TARGET_OUT_VENDOR),$(INTERNAL_VENDORIMAGE_FILES)))
+$(eval $(call write-partition-file-list,$(vendorimage_intermediates)/file_list.txt,$(TARGET_OUT_VENDOR),$(INTERNAL_VENDORIMAGE_FILES),$(if $(filter true,$(USE_BUILD_TIME_DEXOPT)),_:$(TARGET_OUT_VENDOR):$(DEXOPT_VENDOR_COMPILED_ZIP))))
 # Used by soong sandwich to request the staging dir be built
 $(vendorimage_intermediates)/staging_dir.stamp: $(filter $(TARGET_OUT_VENDOR)/%,$(INTERNAL_VENDORIMAGE_FILES))
 	touch $@
 
 # We just build this directly to the install location.
 INSTALLED_VENDORIMAGE_TARGET := $(BUILT_VENDORIMAGE_TARGET)
+$(INSTALLED_VENDORIMAGE_TARGET): PRIVATE_DEXOPT_COMPILED_ZIP := $(DEXOPT_VENDOR_COMPILED_ZIP)
 $(INSTALLED_VENDORIMAGE_TARGET): \
     $(INTERNAL_USERIMAGES_DEPS) \
     $(INTERNAL_VENDORIMAGE_FILES) \
@@ -4307,6 +4386,7 @@ $(call declare-container-license-metadata,$(INSTALLED_VENDORIMAGE_TARGET),legacy
 $(call declare-container-license-deps,$(INSTALLED_VENDORIMAGE_TARGET),$(INTERNAL_USERIMAGES_DEPS) $(INTERNAL_VENDORIMAGE_FILES) $(RECOVERY_FROM_BOOT_PATH),$(PRODUCT_OUT)/:/)
 
 .PHONY: vendorimage-nodeps vnod
+vendorimage-nodeps vnod: PRIVATE_DEXOPT_COMPILED_ZIP := $(DEXOPT_VENDOR_COMPILED_ZIP)
 vendorimage-nodeps vnod: | $(INTERNAL_USERIMAGES_DEPS) $(vendorimage_intermediates)/file_list.txt
 	$(build-vendorimage-target)
 
@@ -4349,10 +4429,18 @@ $(eval $(call filter-and-merge-sysconfig,product,$(TARGET_OUT_PRODUCT),INTERNAL_
 INSTALLED_FILES_FILE_PRODUCT := $(PRODUCT_OUT)/installed-files-product.txt
 INSTALLED_FILES_JSON_PRODUCT := $(INSTALLED_FILES_FILE_PRODUCT:.txt=.json)
 $(INSTALLED_FILES_FILE_PRODUCT): .KATI_IMPLICIT_OUTPUTS := $(INSTALLED_FILES_JSON_PRODUCT)
+ifneq ($(strip $(DEXOPT_PRODUCT_COMPILED_ZIP)),)
+$(INSTALLED_FILES_FILE_PRODUCT): PRIVATE_DEXOPT_COMPILED_ZIP := $(DEXOPT_PRODUCT_COMPILED_ZIP)
+$(INSTALLED_FILES_FILE_PRODUCT): $(DEXOPT_PRODUCT_COMPILED_ZIP) $(HOST_OUT_EXECUTABLES)/zipsync
+endif
 $(INSTALLED_FILES_FILE_PRODUCT) : $(INTERNAL_PRODUCTIMAGE_FILES) $(FILESLIST) $(FILESLIST_UTIL)
 	@echo Installed file list: $@
 	mkdir -p $(dir $@)
 	rm -f $@
+	# When using build-time dexopt, remove existing oat directories possibly from old builds
+	$(if $(filter true,$(USE_BUILD_TIME_DEXOPT)),\
+		find $(TARGET_OUT_PRODUCT)/app $(TARGET_OUT_PRODUCT)/priv-app -maxdepth 3 -name oat -type d -exec rm -rf {} + 2>/dev/null || true && \
+		if [ -n "$(PRIVATE_DEXOPT_COMPILED_ZIP)" ]; then $(HOST_OUT_EXECUTABLES)/zipsync -d $(TARGET_OUT_PRODUCT) --keep-existing-files $(PRIVATE_DEXOPT_COMPILED_ZIP); fi)
 	$(FILESLIST) $(TARGET_OUT_PRODUCT) > $(@:.txt=.json)
 	$(FILESLIST_UTIL) -c $(@:.txt=.json) > $@
 
@@ -4364,6 +4452,8 @@ productimage_intermediates := \
 BUILT_PRODUCTIMAGE_TARGET := $(PRODUCT_OUT)/product.img
 define build-productimage-target
   $(call pretty,"Target product fs image: $(INSTALLED_PRODUCTIMAGE_TARGET)")
+  $(if $(filter true,$(USE_BUILD_TIME_DEXOPT)),\
+    if [ -n "$(PRIVATE_DEXOPT_COMPILED_ZIP)" ]; then $(HOST_OUT_EXECUTABLES)/zipsync -d $(TARGET_OUT_PRODUCT) --keep-existing-files $(PRIVATE_DEXOPT_COMPILED_ZIP); fi)
   @mkdir -p $(TARGET_OUT_PRODUCT)
   @mkdir -p $(productimage_intermediates) && rm -rf $(productimage_intermediates)/product_image_info.txt
   $(call generate-image-prop-dictionary, $(productimage_intermediates)/product_image_info.txt,product,skip_fsck=true)
@@ -4375,13 +4465,14 @@ define build-productimage-target
   $(call assert-max-image-size,$(INSTALLED_PRODUCTIMAGE_TARGET),$(BOARD_PRODUCTIMAGE_PARTITION_SIZE))
 endef
 
-$(eval $(call write-partition-file-list,$(productimage_intermediates)/file_list.txt,$(TARGET_OUT_PRODUCT),$(INTERNAL_PRODUCTIMAGE_FILES)))
+$(eval $(call write-partition-file-list,$(productimage_intermediates)/file_list.txt,$(TARGET_OUT_PRODUCT),$(INTERNAL_PRODUCTIMAGE_FILES),$(if $(filter true,$(USE_BUILD_TIME_DEXOPT)),_:$(TARGET_OUT_PRODUCT):$(DEXOPT_PRODUCT_COMPILED_ZIP))))
 # Used by soong sandwich to request the staging dir be built
 $(productimage_intermediates)/staging_dir.stamp: $(filter $(TARGET_OUT_PRODUCT)/%,$(INTERNAL_PRODUCTIMAGE_FILES))
 	touch $@
 
 # We just build this directly to the install location.
 INSTALLED_PRODUCTIMAGE_TARGET := $(BUILT_PRODUCTIMAGE_TARGET)
+$(INSTALLED_PRODUCTIMAGE_TARGET): PRIVATE_DEXOPT_COMPILED_ZIP := $(DEXOPT_PRODUCT_COMPILED_ZIP)
 $(INSTALLED_PRODUCTIMAGE_TARGET): \
     $(INTERNAL_USERIMAGES_DEPS) \
     $(INTERNAL_PRODUCTIMAGE_FILES) \
@@ -4417,10 +4508,18 @@ $(eval $(call filter-and-merge-sysconfig,system_ext,$(TARGET_OUT_SYSTEM_EXT),INT
 INSTALLED_FILES_FILE_SYSTEM_EXT := $(PRODUCT_OUT)/installed-files-system_ext.txt
 INSTALLED_FILES_JSON_SYSTEM_EXT := $(INSTALLED_FILES_FILE_SYSTEM_EXT:.txt=.json)
 $(INSTALLED_FILES_FILE_SYSTEM_EXT): .KATI_IMPLICIT_OUTPUTS := $(INSTALLED_FILES_JSON_SYSTEM_EXT)
+ifneq ($(strip $(DEXOPT_SYSTEM_EXT_COMPILED_ZIP)),)
+$(INSTALLED_FILES_FILE_SYSTEM_EXT): PRIVATE_DEXOPT_COMPILED_ZIP := $(DEXOPT_SYSTEM_EXT_COMPILED_ZIP)
+$(INSTALLED_FILES_FILE_SYSTEM_EXT): $(DEXOPT_SYSTEM_EXT_COMPILED_ZIP) $(HOST_OUT_EXECUTABLES)/zipsync
+endif
 $(INSTALLED_FILES_FILE_SYSTEM_EXT) : $(INTERNAL_SYSTEM_EXTIMAGE_FILES) $(FILESLIST) $(FILESLIST_UTIL)
 	@echo Installed file list: $@
 	mkdir -p $(dir $@)
 	rm -f $@
+	# When using build-time dexopt, remove existing oat directories possibly from old builds
+	$(if $(filter true,$(USE_BUILD_TIME_DEXOPT)),\
+		find $(TARGET_OUT_SYSTEM_EXT)/app $(TARGET_OUT_SYSTEM_EXT)/priv-app -maxdepth 3 -name oat -type d -exec rm -rf {} + 2>/dev/null || true && \
+		if [ -n "$(PRIVATE_DEXOPT_COMPILED_ZIP)" ]; then $(HOST_OUT_EXECUTABLES)/zipsync -d $(TARGET_OUT_SYSTEM_EXT) --keep-existing-files $(PRIVATE_DEXOPT_COMPILED_ZIP); fi)
 	$(FILESLIST) $(TARGET_OUT_SYSTEM_EXT) > $(@:.txt=.json)
 	$(FILESLIST_UTIL) -c $(@:.txt=.json) > $@
 
@@ -4432,6 +4531,8 @@ system_extimage_intermediates := \
 BUILT_SYSTEM_EXTIMAGE_TARGET := $(PRODUCT_OUT)/system_ext.img
 define build-system_extimage-target
   $(call pretty,"Target system_ext fs image: $(INSTALLED_SYSTEM_EXTIMAGE_TARGET)")
+  $(if $(filter true,$(USE_BUILD_TIME_DEXOPT)),\
+    if [ -n "$(PRIVATE_DEXOPT_COMPILED_ZIP)" ]; then $(HOST_OUT_EXECUTABLES)/zipsync -d $(TARGET_OUT_SYSTEM_EXT) --keep-existing-files $(PRIVATE_DEXOPT_COMPILED_ZIP); fi)
   @mkdir -p $(TARGET_OUT_SYSTEM_EXT)
   @mkdir -p $(system_extimage_intermediates) && rm -rf $(system_extimage_intermediates)/system_ext_image_info.txt
   $(call generate-image-prop-dictionary, $(system_extimage_intermediates)/system_ext_image_info.txt,system_ext, skip_fsck=true)
@@ -4445,13 +4546,14 @@ define build-system_extimage-target
   $(call assert-max-image-size,$(INSTALLED_PRODUCT_SERVICESIMAGE_TARGET),$(BOARD_PRODUCT_SERVICESIMAGE_PARTITION_SIZE))
 endef
 
-$(eval $(call write-partition-file-list,$(system_extimage_intermediates)/file_list.txt,$(TARGET_OUT_SYSTEM_EXT),$(INTERNAL_SYSTEM_EXTIMAGE_FILES)))
+$(eval $(call write-partition-file-list,$(system_extimage_intermediates)/file_list.txt,$(TARGET_OUT_SYSTEM_EXT),$(INTERNAL_SYSTEM_EXTIMAGE_FILES),$(if $(filter true,$(USE_BUILD_TIME_DEXOPT)),_:$(TARGET_OUT_SYSTEM_EXT):$(DEXOPT_SYSTEM_EXT_COMPILED_ZIP))))
 # Used by soong sandwich to request the staging dir be built
 $(system_extimage_intermediates)/staging_dir.stamp: $(filter $(TARGET_OUT_SYSTEM_EXT)/%,$(INTERNAL_SYSTEM_EXTIMAGE_FILES))
 	touch $@
 
 # We just build this directly to the install location.
 INSTALLED_SYSTEM_EXTIMAGE_TARGET := $(BUILT_SYSTEM_EXTIMAGE_TARGET)
+$(INSTALLED_SYSTEM_EXTIMAGE_TARGET): PRIVATE_DEXOPT_COMPILED_ZIP := $(DEXOPT_SYSTEM_EXT_COMPILED_ZIP)
 $(INSTALLED_SYSTEM_EXTIMAGE_TARGET): \
     $(INTERNAL_USERIMAGES_DEPS) \
     $(INTERNAL_SYSTEM_EXTIMAGE_FILES) \
@@ -4463,6 +4565,7 @@ $(call declare-1p-container,$(INSTALLED_SYSTEM_EXTIMAGE_TARGET),)
 $(call declare-container-license-deps,$(INSTALLED_SYSTEM_EXTIMAGE_TARGET),$(INTERNAL_USERIMAGES_DEPS) $(INTERNAL_SYSTEM_EXTIMAGE_FILES) $(INSTALLED_FILES_FILE_SYSTEM_EXT),$(PRODUCT_OUT)/:/)
 
 .PHONY: systemextimage-nodeps senod
+systemextimage-nodeps senod: PRIVATE_DEXOPT_COMPILED_ZIP := $(DEXOPT_SYSTEM_EXT_COMPILED_ZIP)
 systemextimage-nodeps senod: | $(INTERNAL_USERIMAGES_DEPS) $(system_extimage_intermediates)/file_list.txt
 	$(build-system_extimage-target)
 
@@ -4507,10 +4610,18 @@ $(eval $(call filter-and-merge-sysconfig,odm,$(TARGET_OUT_ODM),INTERNAL_ODMIMAGE
 INSTALLED_FILES_FILE_ODM := $(PRODUCT_OUT)/installed-files-odm.txt
 INSTALLED_FILES_JSON_ODM := $(INSTALLED_FILES_FILE_ODM:.txt=.json)
 $(INSTALLED_FILES_FILE_ODM): .KATI_IMPLICIT_OUTPUTS := $(INSTALLED_FILES_JSON_ODM)
+ifneq ($(strip $(DEXOPT_ODM_COMPILED_ZIP)),)
+$(INSTALLED_FILES_FILE_ODM): PRIVATE_DEXOPT_COMPILED_ZIP := $(DEXOPT_ODM_COMPILED_ZIP)
+$(INSTALLED_FILES_FILE_ODM): $(DEXOPT_ODM_COMPILED_ZIP) $(HOST_OUT_EXECUTABLES)/zipsync
+endif
 $(INSTALLED_FILES_FILE_ODM) : $(INTERNAL_ODMIMAGE_FILES) $(FILESLIST) $(FILESLIST_UTIL)
 	@echo Installed file list: $@
 	mkdir -p $(dir $@)
 	rm -f $@
+	# When using build-time dexopt, remove existing oat directories possibly from old builds
+	$(if $(filter true,$(USE_BUILD_TIME_DEXOPT)),\
+		find $(TARGET_OUT_ODM)/app $(TARGET_OUT_ODM)/priv-app -maxdepth 3 -name oat -type d -exec rm -rf {} + 2>/dev/null || true && \
+		if [ -n "$(PRIVATE_DEXOPT_COMPILED_ZIP)" ]; then $(HOST_OUT_EXECUTABLES)/zipsync -d $(TARGET_OUT_ODM) --keep-existing-files $(PRIVATE_DEXOPT_COMPILED_ZIP); fi)
 	$(FILESLIST) $(TARGET_OUT_ODM) > $(@:.txt=.json)
 	$(FILESLIST_UTIL) -c $(@:.txt=.json) > $@
 
@@ -4522,6 +4633,8 @@ odmimage_intermediates := \
 BUILT_ODMIMAGE_TARGET := $(PRODUCT_OUT)/odm.img
 define build-odmimage-target
   $(call pretty,"Target odm fs image: $(INSTALLED_ODMIMAGE_TARGET)")
+  $(if $(filter true,$(USE_BUILD_TIME_DEXOPT)),\
+    if [ -n "$(PRIVATE_DEXOPT_COMPILED_ZIP)" ]; then $(HOST_OUT_EXECUTABLES)/zipsync -d $(TARGET_OUT_ODM) --keep-existing-files $(PRIVATE_DEXOPT_COMPILED_ZIP); fi)
   @mkdir -p $(TARGET_OUT_ODM)
   @mkdir -p $(odmimage_intermediates) && rm -rf $(odmimage_intermediates)/odm_image_info.txt
   $(call generate-image-prop-dictionary, $(odmimage_intermediates)/odm_image_info.txt, odm, \
@@ -4534,13 +4647,14 @@ define build-odmimage-target
   $(call assert-max-image-size,$(INSTALLED_ODMIMAGE_TARGET),$(BOARD_ODMIMAGE_PARTITION_SIZE))
 endef
 
-$(eval $(call write-partition-file-list,$(odmimage_intermediates)/file_list.txt,$(TARGET_OUT_ODM),$(INTERNAL_ODMIMAGE_FILES)))
+$(eval $(call write-partition-file-list,$(odmimage_intermediates)/file_list.txt,$(TARGET_OUT_ODM),$(INTERNAL_ODMIMAGE_FILES),$(if $(filter true,$(USE_BUILD_TIME_DEXOPT)),_:$(TARGET_OUT_ODM):$(DEXOPT_ODM_COMPILED_ZIP))))
 # Used by soong sandwich to request the staging dir be built
 $(odmimage_intermediates)/staging_dir.stamp: $(filter $(TARGET_OUT_ODM)/%,$(INTERNAL_ODMIMAGE_FILES))
 	touch $@
 
 # We just build this directly to the install location.
 INSTALLED_ODMIMAGE_TARGET := $(BUILT_ODMIMAGE_TARGET)
+$(INSTALLED_ODMIMAGE_TARGET): PRIVATE_DEXOPT_COMPILED_ZIP := $(DEXOPT_ODM_COMPILED_ZIP)
 $(INSTALLED_ODMIMAGE_TARGET): \
     $(INTERNAL_USERIMAGES_DEPS) \
     $(INTERNAL_ODMIMAGE_FILES) \
@@ -4552,6 +4666,7 @@ $(call declare-1p-container,$(INSTALLED_ODMIMAGE_TARGET),)
 $(call declare-container-license-deps,$(INSTALLED_ODMIMAGE_TARGET),$(INTERNAL_USERIMAGES_DEPS) $(INTERNAL_ODMIMAGE_FILES) $(INSTALLED_FILES_FILE_ODM),$(PRODUCT_OUT)/:/)
 
 .PHONY: odmimage-nodeps onod
+odmimage-nodeps onod: PRIVATE_DEXOPT_COMPILED_ZIP := $(DEXOPT_ODM_COMPILED_ZIP)
 odmimage-nodeps onod: | $(INTERNAL_USERIMAGES_DEPS) $(odmimage_intermediates)/file_list.txt
 	$(build-odmimage-target)
 
