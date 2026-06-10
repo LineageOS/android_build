@@ -2,7 +2,7 @@ package {package_name};
 {{ -if runtime_lookup_required }}
 import android.provider.DeviceConfig;
 {{ -endif }}  {#- end of runtime_lookup_required#}
-/** @hide */
+@android.annotation.Hide
 {{ if preserve_impl_interface }}public {{ endif }}final class FeatureFlagsImpl implements FeatureFlags \{
 {{ -for flag in overridable_flag_elements }}
     @Override

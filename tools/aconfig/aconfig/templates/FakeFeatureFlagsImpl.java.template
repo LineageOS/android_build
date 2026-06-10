@@ -10,7 +10,7 @@ import java.util.function.Predicate;
 @Deprecated {#- PREFER ExportedFlags #}
 {{ -endif }}
 {{ -else }}
-/** @hide */
+@android.annotation.Hide
 {{ -endif }}
 public class FakeFeatureFlagsImpl extends CustomFeatureFlags \{
     private final Map<String, Object> mFlagMap = new HashMap<>();

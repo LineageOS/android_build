@@ -1,6 +1,6 @@
 package com.android.aconfig.test;
 import android.provider.DeviceConfig;
-/** @hide */
+@android.annotation.Hide
 public final class FeatureFlagsImpl implements FeatureFlags {
     @Override
     @com.android.aconfig.annotations.AconfigFlagAccessor

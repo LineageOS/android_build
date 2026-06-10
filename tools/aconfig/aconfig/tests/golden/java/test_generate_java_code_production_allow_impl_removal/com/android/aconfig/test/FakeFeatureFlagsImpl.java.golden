@@ -4,7 +4,7 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.function.Function;
 import java.util.function.Predicate;
-/** @hide */
+@android.annotation.Hide
 public class FakeFeatureFlagsImpl extends CustomFeatureFlags {
     private final Map<String, Object> mFlagMap = new HashMap<>();
     private final FeatureFlags mDefaults;

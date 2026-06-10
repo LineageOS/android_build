@@ -11,7 +11,7 @@ import android.util.Log;
 @Deprecated {#- PREFER ExportedFlags #}
 {{ -endif }}
 {{ -else }}
-/** @hide */
+@android.annotation.Hide
 {{ -endif }}
 {{ if preserve_impl_interface }}public {{ endif }}final class FeatureFlagsImpl implements FeatureFlags \{
     private static final String TAG = "FeatureFlagsImplExport";

@@ -256,6 +256,11 @@ class SoongApiMetadata:
   def dump_debug_db(self, *args, **kwargs):
     pass
 
+  def get_installed_files_of_module(self, module_name):
+    """Queries the mapping between built and installed path of a specific mainline module."""
+    # TODO(b/513112621): implement when snapi supports query mainline module installed paths.
+    return []
+
   def get_cipd_package_version(self, cipd_src):
     """Queries the CIPD package version contributing the specified built file.
 
@@ -321,3 +326,19 @@ class SoongApiMetadata:
 
     # Use default package license if module doesn't have license
     return self.get_package_licenses(package_name)
+
+  def get_soong_module_of_installed_file(self, installed_file):
+    """Queries the Soong module that installs the specified file."""
+    for module in self.client.GetModulesByInstalledFiles(installed_files=[installed_file]):
+      if not module.is_make_module:
+        return module
+
+    return None
+
+  def get_soong_module_of_built_file(self, built_file):
+    """Queries the Soong module that builds the specified file."""
+    for module in self.client.GetModulesByBuiltFiles(built_files=[built_file]):
+      if not module.is_make_module:
+        return module
+
+    return None

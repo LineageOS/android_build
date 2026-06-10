@@ -7,7 +7,7 @@ package {package_name};
 @Deprecated {#- PREFER ExportedFlags #}
 {{ -endif }}
 {{ -else }}
-/** @hide */
+@android.annotation.Hide
 {{ -endif }}
 public interface FeatureFlags \{
 {{ for item in overridable_flag_elements }}

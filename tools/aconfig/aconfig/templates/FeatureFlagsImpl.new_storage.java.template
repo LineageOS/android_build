@@ -7,7 +7,7 @@ import android.os.flagging.AconfigPackageInternal;
 {{ -endif }} {#- end of is_platform_container#}
 import android.util.Log;
 {{ -endif }} {#- end of runtime_lookup_required#}
-/** @hide */
+@android.annotation.Hide
 {{ if preserve_impl_interface }}public {{ endif }}final class FeatureFlagsImpl implements FeatureFlags \{
 {{ -if runtime_lookup_required }}
     private static final String TAG = "FeatureFlagsImpl";
