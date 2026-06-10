@@ -17,6 +17,7 @@
 package com.android.soong.api.client;
 
 import com.android.soong.api.proto.Module;
+import com.android.soong.api.proto.Config;
 import com.google.protobuf.util.JsonFormat;
 import java.util.Arrays;
 import java.util.Collections;
@@ -99,7 +100,7 @@ public class SoongApiClientExample {
             // ==========================================
             // Example 3: Query by Module Type
             // ==========================================
-            String queryType = "cc_library";
+            String queryType = "android_sdk_repo_host";
 
             System.out.println("\n[3] Querying GetModulesByTypes (Type: " + queryType + ")");
             System.out.println("--------------------------------------------------");
@@ -114,6 +115,28 @@ public class SoongApiClientExample {
                     break;
                 }
             }
+
+            // ==========================================
+            // Example 4: Query configuration
+            // ==========================================
+            System.out.println("\n[4] Calling GetConfig()");
+            System.out.println("--------------------------------------------------");
+
+            Config config = client.getConfig();
+            var productGroup = config.getGroupsMap().getOrDefault("product", Config.Properties.getDefaultInstance());
+            var productDevice = productGroup.getPropertiesMap().getOrDefault("PRODUCT_DEVICE", Config.Value.getDefaultInstance());
+            System.out.println("PRODUCT_DEVICE = " + productDevice.getSingleValue());
+
+            var buildGroup = config.getGroupsMap().getOrDefault("build", Config.Properties.getDefaultInstance());
+            var productOut = buildGroup.getPropertiesMap().getOrDefault("PRODUCT_OUT", Config.Value.getDefaultInstance());
+            System.out.println("PRODUCT_OUT = " + productOut.getSingleValue());
+
+            var soongOutDir = buildGroup.getPropertiesMap().getOrDefault("SOONG_OUT_DIR", Config.Value.getDefaultInstance());
+            System.out.println("SOONG_OUT_DIR = " + soongOutDir.getSingleValue());
+
+            var linkerConfigFiles = buildGroup.getPropertiesMap().getOrDefault("linker_config_files", Config.Value.getDefaultInstance());
+            String listStr = linkerConfigFiles.hasListValue() ? linkerConfigFiles.getListValue().getValueList().toString() : "";
+            System.out.println("linker_config_files = " + listStr);
 
             System.out.println("--------------------------------------------------");
             System.out.println("Done.");
