@@ -7896,13 +7896,13 @@ $(INSTALLED_SUPERIMAGE_TARGET): $(INSTALLED_SUPERIMAGE_DEPENDENCIES)
 .PHONY: superimage
 superimage: $(INSTALLED_SUPERIMAGE_TARGET)
 
+droidcore-unbundled: $(INSTALLED_SUPERIMAGE_TARGET)
+
 # If BOARD_BUILD_SUPER_IMAGE_BY_DEFAULT is set, super.img is built from images in the
 # $(PRODUCT_OUT) directory, and is built to $(PRODUCT_OUT)/super.img. Also, it will
 # be built for non-dist builds. This is useful for devices that uses super.img directly, e.g.
 # virtual devices.
 ifeq (true,$(BOARD_BUILD_SUPER_IMAGE_BY_DEFAULT))
-droidcore-unbundled: $(INSTALLED_SUPERIMAGE_TARGET)
-
 $(call dist-for-goals,dist_files,$(INSTALLED_MISC_INFO_TARGET):super_misc_info.txt)
 endif # BOARD_BUILD_SUPER_IMAGE_BY_DEFAULT
 
