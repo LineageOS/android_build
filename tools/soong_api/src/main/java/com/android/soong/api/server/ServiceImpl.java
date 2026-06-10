@@ -20,6 +20,8 @@ import com.android.soong.api.common.NormalizedModuleName;
 import com.android.soong.api.db.Dao;
 import com.android.soong.api.proto.GetAllModulesRequest;
 import com.android.soong.api.proto.GetModulesByBuiltFilesRequest;
+import com.android.soong.api.proto.GetConfigRequest;
+import com.android.soong.api.proto.GetConfigResponse;
 import com.android.soong.api.proto.GetModulesByInstallPathsRequest;
 import com.android.soong.api.proto.GetModulesByTypesRequest;
 import com.android.soong.api.proto.GetModulesRequest;
@@ -171,6 +173,20 @@ public class ServiceImpl extends SoongApiServiceGrpc.SoongApiServiceImplBase {
         } catch (Exception e) {
             responseObserver.onError(Status.INTERNAL
                 .withDescription("Database error during getModulesByTypes: " + e.getMessage())
+                .asRuntimeException());
+        }
+    }
+
+    @Override
+    public void getConfig(GetConfigRequest request, StreamObserver<GetConfigResponse> responseObserver) {
+        try {
+            GetConfigResponse.Builder responseBuilder = GetConfigResponse.newBuilder();
+            responseBuilder.setConfig(dao.getConfig());
+            responseObserver.onNext(responseBuilder.build());
+            responseObserver.onCompleted();
+        } catch (Exception e) {
+            responseObserver.onError(Status.INTERNAL
+                .withDescription("Error in GetConfig: " + e.getMessage())
                 .asRuntimeException());
         }
     }

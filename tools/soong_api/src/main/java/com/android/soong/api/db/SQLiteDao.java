@@ -17,6 +17,8 @@
 package com.android.soong.api.db;
 
 import com.android.soong.api.common.NormalizedModuleName;
+import com.android.soong.api.proto.Config;
+import com.android.soong.api.proto.Config.Value;
 import com.android.soong.api.proto.Module;
 import com.google.protobuf.util.JsonFormat;
 
@@ -131,6 +133,20 @@ public class SQLiteDao implements Dao {
         params.addAll(types);
 
         return executeQuery(sql, params);
+    }
+
+    public Config getConfig() throws SQLException {
+        String sql = "SELECT config FROM configs ORDER BY name";
+        List<String> configs = new ArrayList<>();
+        try (PreparedStatement ps = connection.prepareStatement(sql)) {
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    configs.add(rs.getString("config"));
+                }
+            }
+        }
+
+        return ModuleConverter.convertToConfig(configs);
     }
 
     /**
