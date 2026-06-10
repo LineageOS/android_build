@@ -12,7 +12,7 @@ rust_defaults {
     rustlibs: [
         "libanyhow",
         "libnix",
-        "libaconfig_new_storage_flags_rust",
+        "libaconfig_flags",
     ],
     target: {
         android: {
