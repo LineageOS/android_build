@@ -135,7 +135,7 @@ public class SoongApiClientExample {
             System.out.println("SOONG_OUT_DIR = " + soongOutDir.getSingleValue());
 
             var linkerConfigFiles = buildGroup.getPropertiesMap().getOrDefault("linker_config_files", Config.Value.getDefaultInstance());
-            String listStr = linkerConfigFiles.hasListValue() ? linkerConfigFiles.getListValue().getValueList().toString() : "";
+            String listStr = linkerConfigFiles.hasListValue() ? linkerConfigFiles.getListValue().getValuesList().toString() : "";
             System.out.println("linker_config_files = " + listStr);
 
             System.out.println("--------------------------------------------------");

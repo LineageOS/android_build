@@ -98,7 +98,7 @@ message Config {
   }
 
   message ListValue {
-    repeated string value = 1;
+    repeated string values = 1;
   }
 }
 

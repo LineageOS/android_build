@@ -332,7 +332,7 @@ public class ModuleConverter {
                     JsonArray array = jsonGroup.getAsJsonArray(prop);
                     Value.Builder valueBuilder = Value.newBuilder();
                     for (JsonElement e : array) {
-                        valueBuilder.getListValueBuilder().addValue(e.getAsString());
+                        valueBuilder.getListValueBuilder().addValues(e.getAsString());
                     }
                     groupPropertiesBuilder.putProperties(prop, valueBuilder.build());
                 } else {
