@@ -1143,10 +1143,12 @@ ifeq ($(BOARD_RAMDISK_USE_LZ4),true)
 # -l enables the legacy format used by the Linux kernel
 COMPRESSION_COMMAND_DEPS := $(LZ4)
 COMPRESSION_COMMAND := $(LZ4) -l -12 --favor-decSpeed
+DECOMPRESSION_COMMAND := $(LZ4) -d -c
 RAMDISK_EXT := .lz4
 else
 COMPRESSION_COMMAND_DEPS := $(GZIP)
 COMPRESSION_COMMAND := $(GZIP)
+DECOMPRESSION_COMMAND := $(GZIP) -d -c
 RAMDISK_EXT := .gz
 endif
 
@@ -3219,10 +3221,10 @@ $(INTERNAL_VENDOR_RAMDISK_RECOVERY_MEDIA_TARGET): $(MKBOOTFS) $(CUSTOM_RECOVERY_
 	@echo "Target vendor ramdisk fragment (all merged for media): $@"
 	$(hide) rm -rf $(PRIVATE_STAGING_DIR) && mkdir -p $(PRIVATE_STAGING_DIR)
 	$(hide) if [ -n "$(INTERNAL_VENDOR_RAMDISK_TARGET)" ]; then \
-	    $(LZ4) -d -c $(INTERNAL_VENDOR_RAMDISK_TARGET) | (cd $(PRIVATE_STAGING_DIR) && cpio -i -u); \
+	    $(DECOMPRESSION_COMMAND) $(INTERNAL_VENDOR_RAMDISK_TARGET) | (cd $(PRIVATE_STAGING_DIR) && cpio -i -u); \
 	fi
 	$(hide) $(foreach fragment,$(INTERNAL_VENDOR_RAMDISK_FRAGMENT_TARGETS), \
-	    $(LZ4) -d -c $(fragment) | (cd $(PRIVATE_STAGING_DIR) && cpio -i -u); \
+	    $(DECOMPRESSION_COMMAND) $(fragment) | (cd $(PRIVATE_STAGING_DIR) && cpio -i -u); \
 	)
 
 	# Purge large unnecessary files from the merged ramdisk to fit in 32MB
