@@ -706,6 +706,14 @@ $(call add_json_map, PartitionVarsForSoongMigrationOnlyDoNotUse)
   $(call add_json_list, AllDistSrcDstPairs, $(_all_dist_src_dst_pairs))
   $(call add_json_list, AdditionalUpdatePackageFiles, $(PRODUCT_ADDITIONAL_UPDATE_PACKAGE_FILES))
 
+  $(call add_json_bool, PackDesktopFilesystemImages, $(filter true,$(PACK_DESKTOP_FILESYSTEM_IMAGES)))
+  $(call add_json_bool, ProductBuildDesktopRecoveryImage, $(filter true,$(PRODUCT_BUILD_DESKTOP_RECOVERY_IMAGE)))
+  $(call add_json_bool, AndroidDesktopMigrationImage, $(filter true,$(ANDROID_DESKTOP_MIGRATION_IMAGE)))
+  $(call add_json_str,  BoardAvbDebugKeyPath, $(BOARD_AVB_DEBUG_KEY_PATH))
+
+  $(call add_json_str,  DesktopFirmwareModule, $(DESKTOP_FIRMWARE_MODULE))
+  $(call add_json_str,  DesktopFirmwareModuleRecoveryIntercept, $(DESKTOP_FIRMWARE_MODULE_RECOVERY_INTERCEPT))
+
 $(call end_json_map)
 
 ifdef TARGET_RECOVERY_UI_SCREEN_WIDTH
