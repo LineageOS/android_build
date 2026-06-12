@@ -38,9 +38,9 @@ import java.util.concurrent.TimeUnit;
 public class Server {
     private io.grpc.Server server;
     private Connection connection;
-    private Path portFilePath;
+    private Path timestampFilePath;
 
-    private void start(int port, String dbPath, String timestamp) throws IOException, SQLException {
+    private void start(int port, String dbPath, String timestampFile) throws IOException, SQLException {
         // 1. Initialize DB Connection
         String url = "jdbc:sqlite:" + dbPath;
         connection = DriverManager.getConnection(url);
@@ -62,7 +62,7 @@ public class Server {
         System.out.println("Soong API Server started, listening on " + actualPort);
 
         // 4. Write the actual port to a temp file for the client to discover
-        writePortToFile(actualPort, timestamp);
+        writePortToFile(actualPort, timestampFile);
 
         // 5. Add Shutdown Hook for graceful termination
         Runtime.getRuntime().addShutdownHook(new Thread(() -> {
@@ -77,17 +77,11 @@ public class Server {
         }));
     }
 
-    private void writePortToFile(int port, String timestamp) throws IOException {
-        // Use timestamp/token provided by client to avoid PID collision issues
-        String fileName = (timestamp != null) ? "SoongApiServer-" + timestamp + ".txt" :
-                "SoongApiServer-" + ProcessHandle.current().pid() + ".txt";
+    private void writePortToFile(int port, String timestampFile) throws IOException {
+        this.timestampFilePath = Path.of(timestampFile);
 
-        // Use the system default temporary directory instead of hardcoded /tmp
-        String tmpDir = System.getProperty("java.io.tmpdir");
-        this.portFilePath = Path.of(tmpDir, fileName);
-
-        Files.writeString(this.portFilePath, String.valueOf(port));
-        System.out.println("Port information written to: " + portFilePath);
+        Files.writeString(this.timestampFilePath, String.valueOf(port));
+        System.out.println("Port information written to: " + timestampFilePath);
     }
 
     private void stop() throws InterruptedException {
@@ -96,9 +90,9 @@ public class Server {
         }
 
         // Clean up the port file
-        if (portFilePath != null) {
+        if (timestampFilePath != null) {
             try {
-                Files.deleteIfExists(portFilePath);
+                Files.deleteIfExists(timestampFilePath);
             } catch (IOException e) {
                 System.err.println("Failed to delete port file: " + e.getMessage());
             }
@@ -123,7 +117,7 @@ public class Server {
     public static void main(String[] args) throws IOException, InterruptedException, SQLException {
         int port = 0; // Default to 0 to enable ephemeral port assignment
         String dbPath = null;
-        String timestamp = null;
+        String timestampFile = null;
 
         for (int i = 0; i < args.length; i++) {
             if ("--db_path".equals(args[i]) && i + 1 < args.length) {
@@ -132,14 +126,14 @@ public class Server {
             } else if ("--port".equals(args[i]) && i + 1 < args.length) {
                 port = Integer.parseInt(args[i + 1]);
                 i++;
-            } else if ("--timestamp".equals(args[i]) && i + 1 < args.length) {
-                timestamp = args[i + 1];
+            } else if ("--timestamp_file".equals(args[i]) && i + 1 < args.length) {
+                timestampFile = args[i + 1];
                 i++;
             }
         }
 
         if (dbPath == null) {
-            System.err.println("Usage: soong_api_server --db_path <metadata.db> [--port <port>] [--timestamp <token>]");
+            System.err.println("Usage: soong_api_server --db_path <metadata.db> [--port <port>] [--timestamp_file <file_path>]");
             System.exit(1);
         }
 
@@ -150,7 +144,7 @@ public class Server {
 
         final Server server = new Server();
         try {
-            server.start(port, dbPath, timestamp);
+            server.start(port, dbPath, timestampFile);
             server.blockUntilShutdown();
         } catch (Exception e) {
             System.err.println("SNAPI Server failed to start: " + e.getMessage());

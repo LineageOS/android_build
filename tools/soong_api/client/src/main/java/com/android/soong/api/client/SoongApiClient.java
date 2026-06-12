@@ -28,10 +28,13 @@ import com.android.soong.api.proto.GetConfigResponse;
 import com.android.soong.api.proto.SoongApiServiceGrpc;
 import io.grpc.ManagedChannel;
 import io.grpc.ManagedChannelBuilder;
+import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.Iterator;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
@@ -64,6 +67,7 @@ public class SoongApiClient implements AutoCloseable {
     private ManagedChannel channel;
     private SoongApiServiceGrpc.SoongApiServiceBlockingStub blockingStub;
     private int port;
+    private boolean verbose;
 
     /**
      * Standard constructor using environment build paths and enabling rebuild by default.
@@ -79,6 +83,11 @@ public class SoongApiClient implements AutoCloseable {
      * @param rebuild Whether to trigger 'm soong_api.db' when using standard paths.
      */
     public SoongApiClient(String customDbPath, boolean rebuild) throws IOException, InterruptedException {
+        this(customDbPath, rebuild, true);
+    }
+
+    public SoongApiClient(String customDbPath, boolean rebuild, boolean verbose) throws IOException, InterruptedException {
+        this.verbose = verbose;
         checkOs();
         this.androidTop = findAndroidTop();
         this.serverBinary = resolveServerBinary();
@@ -100,6 +109,12 @@ public class SoongApiClient implements AutoCloseable {
      */
     public int getPort() {
         return this.port;
+    }
+
+    private void log(String message) {
+        if (verbose) {
+            System.out.println(message);
+        }
     }
 
     // --- Public API Methods ---
@@ -236,7 +251,7 @@ public class SoongApiClient implements AutoCloseable {
         // Ideal Case: Lunch exists, ensure freshness
         if (targetProduct != null && !targetProduct.isEmpty()) {
             if (rebuild || !artifactsExist) {
-                System.out.println("Ensuring Soong API artifacts are up-to-date...");
+                log("Ensuring Soong API artifacts are up-to-date...");
                 runBuild();
             }
             return;
@@ -244,7 +259,7 @@ public class SoongApiClient implements AutoCloseable {
 
         // Fallback Case: No lunch, use existing if available
         if (artifactsExist) {
-            System.out.println("Warning: Build environment not detected. Using existing database.");
+            log("Warning: Build environment not detected. Using existing database.");
             return;
         }
 
@@ -267,26 +282,28 @@ public class SoongApiClient implements AutoCloseable {
     }
 
     private void startServer() throws IOException {
-        String timestamp = String.valueOf(System.currentTimeMillis());
-        System.out.println("Starting soong_api_server...");
+        log("Starting soong_api_server...");
+
+        String timestamp = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd'T'HHmmss"));
+        String pid = String.valueOf(ProcessHandle.current().pid());
+        String tempDirPath = System.getProperty("java.io.tmpdir");
+        File timestampFile = new File(tempDirPath, "SoongApiServer-" + pid + "-" + timestamp);
 
         ProcessBuilder pb = new ProcessBuilder(
                 serverBinary.toString(),
                 "--db_path", databasePath.toString(),
-                "--timestamp", timestamp);
+                "--timestamp_file", timestampFile.toString());
 
         pb.redirectErrorStream(true);
         serverProcess = pb.start();
 
         // Wait for the server to write its bound port to the temporary file
-        this.port = waitForPortFile(timestamp);
-        System.out.println("Server detected on port " + port + ".");
+        this.port = waitForPortFile(timestampFile);
+        log("Server detected on port " + port + ".");
         createChannel(port);
     }
 
-    private int waitForPortFile(String token) throws IOException {
-        String tmpDir = System.getProperty("java.io.tmpdir");
-        Path portFile = Paths.get(tmpDir).resolve("SoongApiServer-" + token + ".txt");
+    private int waitForPortFile(File timestampFile) throws IOException {
         long start = System.currentTimeMillis();
         long timeoutMs = 10000; // 10 seconds
 
@@ -294,9 +311,9 @@ public class SoongApiClient implements AutoCloseable {
             if (!serverProcess.isAlive()) {
                 throw new IOException("Server process died unexpectedly during startup.");
             }
-            if (Files.exists(portFile)) {
+            if (timestampFile.exists()) {
                 try {
-                    String content = Files.readString(portFile).trim();
+                    String content = Files.readString(timestampFile.toPath()).trim();
                     if (!content.isEmpty()) {
                         return Integer.parseInt(content);
                     }
@@ -311,7 +328,7 @@ public class SoongApiClient implements AutoCloseable {
                 throw new IOException("Interrupted while waiting for server port file.", e);
             }
         }
-        throw new IOException("Timed out waiting for port file: " + portFile);
+        throw new IOException("Timed out waiting for port file: " + timestampFile);
     }
 
     private void createChannel(int port) {
@@ -335,7 +352,7 @@ public class SoongApiClient implements AutoCloseable {
         }
 
         if (serverProcess != null) {
-            System.out.println("Shutting down soong_api_server...");
+            log("Shutting down soong_api_server...");
             serverProcess.destroy();
             try {
                 if (!serverProcess.waitFor(2, TimeUnit.SECONDS)) {
