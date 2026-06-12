@@ -1,5 +1,4 @@
 package com.android.aconfig.test;
-
 /**
  * @deprecated Use {@link ExportedFlags} instead.
  */

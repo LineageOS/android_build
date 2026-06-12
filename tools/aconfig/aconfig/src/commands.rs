@@ -402,7 +402,6 @@ pub fn create_java_lib(
         allow_impl_interface_removal,
         finalized_flags,
         optimize_read_only_getter,
-        generate_checks_sdk_annotation: cfg!(feature = "generate_checks_sdk_annotation"),
     };
     generate_java_code(&package, modified_parsed_flags.into_iter(), config)
 }

@@ -146,6 +146,10 @@ ifdef LOCAL_SOONG_DEXPREOPT_CONFIG
   $(LOCAL_BUILT_MODULE): $(my_dexpreopt_config)
 endif
 
+ifdef LOCAL_SOONG_DEXPREOPT_DISABLED
+  ALL_MODULES.$(my_register_name).DEXPREOPT_DISABLED := $(LOCAL_SOONG_DEXPREOPT_DISABLED)
+endif
+
 ifndef LOCAL_IS_HOST_MODULE
 ifeq ($(LOCAL_SDK_VERSION),system_current)
 my_link_type := java:system

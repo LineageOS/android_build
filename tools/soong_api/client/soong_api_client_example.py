@@ -90,7 +90,7 @@ def main():
             # ==========================================
             # Example 3: Query by Module Type
             # ==========================================
-            query_type = "cc_library"
+            query_type = "android_sdk_repo_host"
 
             print(f"\n[3] Querying GetModulesByTypes (Type: {query_type})")
             print("-" * 50)
@@ -98,6 +98,17 @@ def main():
             modules = list(client.GetModulesByTypes([query_type]))
             for mod in modules[:5]:
                 print_module(mod)
+
+            # Example 4: Query configuration
+            # ==========================================
+            print(f"\n[4] Calling GetConfig()")
+            print("-" * 50)
+
+            config = client.GetConfig().config
+            print('PRODUCT_DEVICE =', config.groups['product'].properties['PRODUCT_DEVICE'].single_value)
+            print('PRODUCT_OUT =', config.groups['build'].properties['PRODUCT_OUT'].single_value)
+            print('SOONG_OUT_DIR = ', config.groups['build'].properties['SOONG_OUT_DIR'].single_value)
+            print('linker_config_files = ', config.groups['build'].properties['linker_config_files'].list_value)
 
             print("-" * 50)
             print("Done.")

@@ -22,6 +22,9 @@ import com.android.soong.api.proto.GetModulesByInstallPathsRequest;
 import com.android.soong.api.proto.GetModulesByTypesRequest;
 import com.android.soong.api.proto.GetModulesRequest;
 import com.android.soong.api.proto.Module;
+import com.android.soong.api.proto.Config;
+import com.android.soong.api.proto.GetConfigRequest;
+import com.android.soong.api.proto.GetConfigResponse;
 import com.android.soong.api.proto.SoongApiServiceGrpc;
 import io.grpc.ManagedChannel;
 import io.grpc.ManagedChannelBuilder;
@@ -153,6 +156,17 @@ public class SoongApiClient implements AutoCloseable {
         GetModulesByTypesRequest request =
                 GetModulesByTypesRequest.newBuilder().addAllTypes(types).build();
         return blockingStub.getModulesByTypes(request);
+    }
+
+    /**
+     * Query the build configuration.
+     *
+     * @return The Config proto.
+     */
+    public Config getConfig() {
+        GetConfigResponse response =
+                blockingStub.getConfig(GetConfigRequest.getDefaultInstance());
+        return response.getConfig();
     }
 
     // --- Lifecycle and Internal Management Methods ---

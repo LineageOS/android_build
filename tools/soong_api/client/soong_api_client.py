@@ -164,6 +164,11 @@ class SoongApiClient:
         request = soong_api_pb2.GetModulesByTypesRequest(types=types)
         return self.stub.GetModulesByTypes(request)
 
+    def GetConfig(self):
+        """Returns configurations of a build."""
+        request = soong_api_pb2.GetConfigRequest()
+        return self.stub.GetConfig(request)
+
     # --- Internal Methods ---
 
     def _check_os(self):

@@ -16,6 +16,8 @@
 
 package com.android.soong.api.db;
 
+import com.android.soong.api.proto.Config;
+import com.android.soong.api.proto.Config.Value;
 import com.android.soong.api.proto.Module;
 import com.android.soong.api.proto.PackageInfo;
 import com.android.soong.api.proto.LicenseInfo;
@@ -35,6 +37,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 
+import java.util.List;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 
@@ -304,6 +307,41 @@ public class ModuleConverter {
                 setter.accept(e.getAsString());
             }
         }
+    }
+
+    static Config convertToConfig(List<String> jsonConfigs) {
+        // Merge into one JSON object
+        JsonObject jsonConfig = new JsonObject();
+        for (String json : jsonConfigs) {
+            JsonObject jsonObject = JsonParser.parseString(json).getAsJsonObject();
+            for (String name : jsonObject.keySet()) {
+                if (jsonConfig.has(name)) {
+                    throw new IllegalArgumentException(String.format("Properties group [%s] is already in the configuration", name));
+                }
+                jsonConfig.add(name, jsonObject.get(name));
+            }
+        }
+
+        // Convert to proto
+        Config.Builder configBuilder = Config.newBuilder();
+        for (String groupName : jsonConfig.keySet()) {
+            Config.Properties.Builder groupPropertiesBuilder = configBuilder.putGroupsBuilderIfAbsent(groupName);
+            JsonObject jsonGroup = jsonConfig.getAsJsonObject(groupName);
+            for (String prop : jsonGroup.keySet()) {
+                if (jsonGroup.get(prop).isJsonArray()) {
+                    JsonArray array = jsonGroup.getAsJsonArray(prop);
+                    Value.Builder valueBuilder = Value.newBuilder();
+                    for (JsonElement e : array) {
+                        valueBuilder.getListValueBuilder().addValue(e.getAsString());
+                    }
+                    groupPropertiesBuilder.putProperties(prop, valueBuilder.build());
+                } else {
+                    groupPropertiesBuilder.putProperties(prop, Value.newBuilder().setSingleValue(jsonGroup.get(prop).getAsString()).build());
+                }
+            }
+        }
+
+        return configBuilder.build();
     }
 
     /**

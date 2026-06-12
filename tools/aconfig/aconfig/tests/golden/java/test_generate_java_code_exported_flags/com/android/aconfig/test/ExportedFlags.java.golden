@@ -37,9 +37,10 @@ public final class ExportedFlags {
         isCached = true;
     }
 
+    @androidx.annotation.ChecksSdkIntAtLeast(api=36)
     public static boolean disabledRwExported() {
         if (Build.VERSION.SDK_INT >= 36) {
-            return true;
+          return true;
         }
         if (!featureFlags.isCached) {
             featureFlags.init();
