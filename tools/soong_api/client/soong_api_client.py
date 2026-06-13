@@ -40,7 +40,7 @@ class SoongApiClient:
     DEFAULT_OUT_DIR = "out"
     DEFAULT_HOST_OUT_REL = "out/host/linux-x86"
 
-    def __init__(self, db_path=None, rebuild=True):
+    def __init__(self, db_path=None, rebuild=True, verbose=True):
         """
         Initializes the client.
         Args:
@@ -62,6 +62,7 @@ class SoongApiClient:
             self.db_path = self._resolve_db_path()
             self._is_custom_db = False
 
+        self.verbose = verbose
         self.server_process = None
         self.channel = None
         self.stub = None
@@ -86,12 +87,16 @@ class SoongApiClient:
             self.channel.close()
 
         if self.server_process:
-            print("Shutting down soong_api_server...")
+            self.log("Shutting down soong_api_server...")
             self.server_process.terminate()
             try:
                 self.server_process.wait(timeout=2)
             except subprocess.TimeoutExpired:
                 self.server_process.kill()
+
+    def log(self, message):
+        if self.verbose:
+            print(message)
 
     # --- Public API Methods ---
 
@@ -224,12 +229,12 @@ class SoongApiClient:
 
         if has_lunch:
             if rebuild or not artifacts_exist:
-                print("Ensuring Soong API artifacts are up-to-date...")
+                self.log("Ensuring Soong API artifacts are up-to-date...")
                 self._run_build()
             return
 
         if artifacts_exist:
-            print("Warning: Build environment not detected. Using existing soong_api.db (may be stale).")
+            self.log("Warning: Build environment not detected. Using existing soong_api.db (may be stale).")
             return
 
         raise EnvironmentError(
@@ -242,20 +247,22 @@ class SoongApiClient:
         try:
             # Redirect output to inherit to show build progress
             subprocess.check_call(cmd, cwd=self.android_top)
-            print("Build successful.")
+            self.log("Build successful.")
         except subprocess.CalledProcessError as e:
             raise RuntimeError(f"Build failed with exit code: {e.returncode}") from e
 
     def _start_server(self):
-        # Generate a unique timestamp token to avoid file collisions
-        timestamp_token = str(int(time.time() * 1000))
+        timestamp = time.strftime('%Y%m%dT%H%M%S', time.localtime())
+        pid = os.getpid()
+        tmp_dir = Path(tempfile.gettempdir())
+        timestamp_file = tmp_dir / f"SoongApiServer-{pid}-{timestamp}"
 
-        print(f"Starting soong_api_server...")
+        self.log(f"Starting soong_api_server...")
 
         cmd = [
             str(self.server_path),
             "--db_path", str(self.db_path),
-            "--timestamp", timestamp_token
+            "--timestamp_file", str(timestamp_file)
         ]
         self.server_process = subprocess.Popen(
             cmd,
@@ -263,15 +270,13 @@ class SoongApiClient:
             stderr=subprocess.STDOUT
         )
 
-        self._port = self._wait_for_port_file(timestamp_token)
-        print(f"Server detected on port {self._port}.")
+        self._port = self._wait_for_port_file(timestamp_file)
+        self.log(f"Server detected on port {self._port}.")
         self._create_channel(self._port)
 
-    def _wait_for_port_file(self, timestamp_token):
+    def _wait_for_port_file(self, timestamp_file):
         """Waits for the server to create a file containing the bound port."""
-        # Use system default temp directory to match server's behavior
-        tmp_dir = tempfile.gettempdir()
-        port_file = Path(tmp_dir) / f"SoongApiServer-{timestamp_token}.txt"
+        timestamp_file = timestamp_file
 
         start_time = time.time()
         timeout = 10.0 # seconds
@@ -280,9 +285,9 @@ class SoongApiClient:
             if self.server_process.poll() is not None:
                 raise RuntimeError("Server process exited prematurely.")
 
-            if port_file.exists():
+            if timestamp_file.exists():
                 try:
-                    content = port_file.read_text().strip()
+                    content = timestamp_file.read_text().strip()
                     if content:
                         return int(content)
                 except (ValueError, OSError):
@@ -291,7 +296,7 @@ class SoongApiClient:
 
             time.sleep(0.1)
 
-        raise TimeoutError(f"Timed out waiting for port file: {port_file}")
+        raise TimeoutError(f"Timed out waiting for port file: {timestamp_file}")
 
     def _create_channel(self, port):
         self.channel = grpc.insecure_channel(f'localhost:{port}')
