@@ -349,6 +349,7 @@ parsed_flag {
                 reader: Box::new(include_bytes!("../tests/read_only_test.values").as_slice()),
             }],
             None,
+            vec![],
             extended_permissions_options,
             /*allow_int= */ true,
         )
@@ -390,6 +391,7 @@ parsed_flag {
                 },
             ],
             None,
+            vec![],
             extended_permissions_options,
             /*allow_int= */ true,
         )
@@ -415,6 +417,7 @@ parsed_flag {
                 reader: Box::new(include_bytes!("../tests/third.values").as_slice()),
             }],
             None,
+            vec![],
             extended_permissions_options,
             /*allow_int= */ true,
         )

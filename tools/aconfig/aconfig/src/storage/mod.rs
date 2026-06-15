@@ -219,6 +219,7 @@ mod tests {
                         reader: Box::new(value_content),
                     }],
                     None,
+                    vec![],
                     extended_permissions_options,
                     /*allow_int= */ true,
                 )

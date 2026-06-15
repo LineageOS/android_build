@@ -135,6 +135,7 @@ pub enum ParsedCommand {
         cache_out_path: String,
         mainline_beta_namespace_config: Option<String>,
         force_read_only: bool,
+        group_caches: Vec<String>,
     },
     CreateJavaLib {
         cache_path: String,
@@ -205,7 +206,8 @@ fn build_cli() -> Command {
                         .long("force-read-only")
                         .value_parser(clap::value_parser!(bool))
                         .default_value("false"),
-                ),
+                )
+                .arg(Arg::new("group-cache").long("group-cache").action(ArgAction::Append)),
         )
         .subcommand(
             Command::new("create-java-lib")
@@ -389,6 +391,7 @@ pub fn parse_args(
             let values = get_zero_or_more_string_paths_from_arg(sub_matches, "values");
             let mainline_beta_namespace_config =
                 sub_matches.get_one::<String>("mainline-beta-namespace-config").cloned();
+            let group_caches = get_zero_or_more_string_paths_from_arg(sub_matches, "group-cache");
             Ok(ParsedCommand::CreateCache {
                 package: get_required_arg::<String>(sub_matches, "package")?.clone(),
                 container: get_required_arg::<String>(sub_matches, "container")?.clone(),
@@ -402,6 +405,7 @@ pub fn parse_args(
                 cache_out_path: get_required_arg::<String>(sub_matches, "cache")?.clone(),
                 mainline_beta_namespace_config,
                 force_read_only: *get_required_arg::<bool>(sub_matches, "force-read-only")?,
+                group_caches,
             })
         }
         Some(("create-java-lib", sub_matches)) => Ok(ParsedCommand::CreateJavaLib {
@@ -526,6 +530,7 @@ mod tests {
             cache_out_path,
             mainline_beta_namespace_config,
             force_read_only,
+            group_caches,
         } = parsed
         {
             assert_eq!(package, "com.test.cache");
@@ -537,6 +542,7 @@ mod tests {
             assert_eq!(cache_out_path, "/output/cache.pb");
             assert_eq!(mainline_beta_namespace_config, Some("/path/to/some/file.json".to_string()));
             assert!(!force_read_only);
+            assert!(group_caches.is_empty());
         }
         let command_string = "aconfig create-cache \
             --package com.test.cache \
@@ -545,14 +551,17 @@ mod tests {
             --declarations decl2.aconfig \
             --values val1.txt \
             --values val2.txt \
-            --cache /output/cache.pb";
+            --cache /output/cache.pb \
+            --group-cache cache1.pb \
+            --group-cache cache2.pb";
         let input_args = create_os_command(command_string);
         let parsed = parse_args(input_args)?;
 
         assert!(matches!(parsed, ParsedCommand::CreateCache { .. }));
-        if let ParsedCommand::CreateCache { declarations, values, .. } = parsed {
+        if let ParsedCommand::CreateCache { declarations, values, group_caches, .. } = parsed {
             assert_eq!(declarations, vec!["decl1.aconfig", "decl2.aconfig"]);
             assert_eq!(values, vec!["val1.txt", "val2.txt"]);
+            assert_eq!(group_caches, vec!["cache1.pb", "cache2.pb"]);
         } else {
             panic!("Expected ParsedCommand::CreateCache");
         }
@@ -757,6 +766,7 @@ mod tests {
             allow_read_write,
             mainline_beta_namespace_config,
             force_read_only,
+            group_caches,
         } = parsed
         {
             assert_eq!(package, "com.via.respfile");
@@ -770,6 +780,7 @@ mod tests {
             assert_eq!(cache_out_path, "cache.pb");
             assert_eq!(mainline_beta_namespace_config, None);
             assert!(!force_read_only);
+            assert!(group_caches.is_empty());
         }
 
         Ok(())
@@ -805,6 +816,7 @@ mod tests {
             allow_read_write,
             mainline_beta_namespace_config,
             force_read_only,
+            group_caches,
         } = parsed
         {
             assert_eq!(package, "com.via.respfile");
@@ -818,6 +830,7 @@ mod tests {
             assert_eq!(cache_out_path, "cache.pb");
             assert_eq!(mainline_beta_namespace_config, None);
             assert!(!force_read_only);
+            assert!(group_caches.is_empty());
         }
 
         Ok(())
