@@ -652,7 +652,7 @@ mod tests {
     #[test]
     fn test_offset_fingerprint() {
         let parsed_flags = crate::test::parse_test_flags();
-        let expected_fingerprint: u64 = 11551379960324242360;
+        let expected_fingerprint: u64 = 14934804909920106095;
 
         let mut extracted_flags = extract_flag_names(parsed_flags).unwrap();
         let hash_result = compute_flags_fingerprint(&mut extracted_flags);
@@ -722,7 +722,7 @@ mod tests {
         assert_eq!(ProtoFlagState::ENABLED, enabled_ro.trace[2].state());
         assert_eq!(ProtoFlagPermission::READ_ONLY, enabled_ro.trace[2].permission());
 
-        assert_eq!(9, parsed_flags.parsed_flag.len());
+        assert_eq!(11, parsed_flags.parsed_flag.len());
         for pf in parsed_flags.parsed_flag.iter() {
             if pf.name().starts_with("enabled_fixed_ro") {
                 continue;
@@ -744,6 +744,22 @@ mod tests {
         assert_eq!(2, enabled_fixed_ro.trace.len());
         assert_eq!(ProtoFlagPermission::READ_ONLY, enabled_fixed_ro.trace[0].permission());
         assert_eq!(ProtoFlagPermission::READ_ONLY, enabled_fixed_ro.trace[1].permission());
+
+        let ro_int_flag =
+            parsed_flags.parsed_flag.iter().find(|pf| pf.name() == "ro_int_flag").unwrap();
+        assert_eq!(-11, ro_int_flag.value_int());
+        assert_eq!(ProtoFlagType::FLAG_TYPE_INTEGER, ro_int_flag.type_());
+        assert_eq!(ProtoFlagPermission::READ_ONLY, ro_int_flag.permission());
+        assert!(!ro_int_flag.is_exported());
+
+        let rw_int_flag =
+            parsed_flags.parsed_flag.iter().find(|pf| pf.name() == "rw_int_flag").unwrap();
+        assert_eq!(44, rw_int_flag.value_int());
+        assert_eq!(ProtoFlagType::FLAG_TYPE_INTEGER, rw_int_flag.type_());
+        assert_eq!(ProtoFlagPermission::READ_WRITE, rw_int_flag.permission());
+        assert!(!rw_int_flag.is_exported());
+
+        assert_eq!(11, parsed_flags.parsed_flag.len());
     }
 
     #[test]
@@ -1692,6 +1708,7 @@ mod tests {
             "com.android.aconfig.test.enabled_ro",
             "com.android.aconfig.test.enabled_ro_exported",
             "com.android.aconfig.test.enabled_rw",
+            "com.android.aconfig.test.rw_int_flag",
         ];
         assert_eq!(expected_flag_list.map(|s| format!("{s}\n")).join(""), text);
     }
@@ -1768,7 +1785,7 @@ mod tests {
 
         let p_parsed_flags =
             modify_parsed_flags_based_on_mode(parsed_flags, CodegenMode::ForceReadOnly).unwrap();
-        assert_eq!(6, p_parsed_flags.len());
+        assert_eq!(8, p_parsed_flags.len());
         for flag in p_parsed_flags.iter() {
             assert_eq!(ProtoFlagPermission::READ_ONLY, flag.permission());
             assert_eq!(ProtoFlagStorageBackend::NONE, flag.metadata.storage());
@@ -1790,6 +1807,8 @@ mod tests {
             (String::from("enabled_ro"), 5_u16),
             (String::from("enabled_ro_exported"), 6_u16),
             (String::from("enabled_rw"), 7_u16),
+            (String::from("ro_int_flag"), 8_u16),
+            (String::from("rw_int_flag"), 9_u16),
         ]);
         assert_eq!(flag_ids, expected_flag_ids);
 
@@ -1810,7 +1829,7 @@ mod tests {
         let p_parsed_flags =
             modify_parsed_flags_based_on_mode(parsed_flags.clone(), CodegenMode::ForceReadOnly)
                 .unwrap();
-        assert_eq!(6, p_parsed_flags.len());
+        assert_eq!(8, p_parsed_flags.len());
         for pf in p_parsed_flags {
             assert_eq!(ProtoFlagPermission::READ_ONLY, pf.permission());
         }

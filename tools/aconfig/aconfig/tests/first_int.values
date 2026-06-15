@@ -1,0 +1,14 @@
+flag_value {
+    package: "com.android.aconfig.test"
+    name: "ro_int_flag"
+    state: DISABLED
+    permission: READ_ONLY
+    value_int: -11
+}
+flag_value {
+    package: "com.android.aconfig.test"
+    name: "rw_int_flag"
+    state: DISABLED
+    permission: READ_WRITE
+    value_int: 44
+}

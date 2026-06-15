@@ -21,6 +21,10 @@ public final class Flags {
     public static final String FLAG_ENABLED_RO_EXPORTED = "com.android.aconfig.test.enabled_ro_exported";
     @android.annotation.Hide
     public static final String FLAG_ENABLED_RW = "com.android.aconfig.test.enabled_rw";
+    @android.annotation.Hide
+    public static final String FLAG_RO_INT_FLAG = "com.android.aconfig.test.ro_int_flag";
+    @android.annotation.Hide
+    public static final String FLAG_RW_INT_FLAG = "com.android.aconfig.test.rw_int_flag";
 
     @com.android.aconfig.annotations.AssumeFalseForR8
     @com.android.aconfig.annotations.AconfigFlagAccessor
@@ -70,6 +74,16 @@ public final class Flags {
     @com.android.aconfig.annotations.AconfigFlagAccessor
     public static boolean enabledRw() {
         return FEATURE_FLAGS.enabledRw();
+    }
+
+    @com.android.aconfig.annotations.AconfigFlagAccessor
+    public static long roIntFlag() {
+        return FEATURE_FLAGS.roIntFlag();
+    }
+
+    @com.android.aconfig.annotations.AconfigFlagAccessor
+    public static long rwIntFlag() {
+        return FEATURE_FLAGS.rwIntFlag();
     }
 
     public static void setFeatureFlags(FeatureFlags featureFlags) {
