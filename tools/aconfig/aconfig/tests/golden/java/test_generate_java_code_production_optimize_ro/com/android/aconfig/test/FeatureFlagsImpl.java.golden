@@ -11,6 +11,7 @@ public final class FeatureFlagsImpl implements FeatureFlags {
     private static boolean disabledRwExported = false;
     private static boolean disabledRwInOtherNamespace = false;
     private static boolean enabledRw = true;
+    private static long rwIntFlag = 44L;
 
     private void init() {
         try {
@@ -19,6 +20,7 @@ public final class FeatureFlagsImpl implements FeatureFlags {
             disabledRw = reader.getBooleanFlagValue(0);
             disabledRwExported = reader.getBooleanFlagValue(1);
             enabledRw = reader.getBooleanFlagValue(7);
+            rwIntFlag = reader.getInt64FlagValue(9);
             disabledRwInOtherNamespace = reader.getBooleanFlagValue(2);
         } catch (Exception e) {
             Log.e(TAG, e.toString());
@@ -94,6 +96,21 @@ public final class FeatureFlagsImpl implements FeatureFlags {
             init();
         }
         return enabledRw;
+    }
+
+    @Override
+    @com.android.aconfig.annotations.AconfigFlagAccessor
+    public long roIntFlag() {
+        return -11L;
+    }
+
+    @Override
+    @com.android.aconfig.annotations.AconfigFlagAccessor
+    public long rwIntFlag() {
+        if (!isCached) {
+            init();
+        }
+        return rwIntFlag;
     }
 
 }

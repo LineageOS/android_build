@@ -34,4 +34,10 @@ public interface FeatureFlags {
     @com.android.aconfig.annotations.AconfigFlagAccessor
     boolean enabledRw();
 
+    @com.android.aconfig.annotations.AconfigFlagAccessor
+    long roIntFlag();
+
+    @com.android.aconfig.annotations.AconfigFlagAccessor
+    long rwIntFlag();
+
 }

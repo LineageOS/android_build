@@ -38,4 +38,16 @@ public final class FeatureFlagsImpl implements FeatureFlags {
         return true;
     }
 
+    @Override
+    @com.android.aconfig.annotations.AconfigFlagAccessor
+    public long roIntFlag() {
+        return -11L;
+    }
+
+    @Override
+    @com.android.aconfig.annotations.AconfigFlagAccessor
+    public long rwIntFlag() {
+        return 44L;
+    }
+
 }

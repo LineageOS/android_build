@@ -19,7 +19,7 @@ use aconfig_protos::{
     ProtoFlagStorageBackend, ProtoFlagType, ProtoTracepoint,
 };
 use aconfig_protos::{ProtoParsedFlag, ProtoParsedFlags};
-use anyhow::{anyhow, bail, Context, Result};
+use anyhow::{Context, Result, anyhow, bail};
 use protobuf::Message;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -353,7 +353,10 @@ mod tests {
         assert_custom_format!("{value}", "ENABLED\n");
         assert_custom_format!("{state:bool}", "true\n");
         assert_custom_format!("{permission}", "READ_ONLY\n");
-        assert_custom_format!("{trace}", "tests/test.aconfig: READ_WRITE + DISABLED, tests/first.values: READ_WRITE + DISABLED, tests/second.values: READ_ONLY + ENABLED\n");
+        assert_custom_format!(
+            "{trace}",
+            "tests/test.aconfig: READ_WRITE + DISABLED, tests/first.values: READ_WRITE + DISABLED, tests/second.values: READ_ONLY + ENABLED\n"
+        );
         assert_custom_format!(
             "{trace:paths}",
             "tests/test.aconfig, tests/first.values, tests/second.values\n"
@@ -397,6 +400,8 @@ mod tests {
                 "com.android.aconfig.test.enabled_ro",
                 "com.android.aconfig.test.enabled_ro_exported",
                 "com.android.aconfig.test.enabled_rw",
+                "com.android.aconfig.test.ro_int_flag",
+                "com.android.aconfig.test.rw_int_flag",
             ]
         );
         assert_create_filter_predicate!(
@@ -418,10 +423,19 @@ mod tests {
                 "com.android.aconfig.test.enabled_ro",
                 "com.android.aconfig.test.enabled_ro_exported",
                 "com.android.aconfig.test.enabled_rw",
+                "com.android.aconfig.test.ro_int_flag",
+                "com.android.aconfig.test.rw_int_flag",
             ]
         );
         // description: not supported yet
-        assert_create_filter_predicate!("bug:123", &["com.android.aconfig.test.disabled_ro",]);
+        assert_create_filter_predicate!(
+            "bug:123",
+            &[
+                "com.android.aconfig.test.disabled_ro",
+                "com.android.aconfig.test.ro_int_flag",
+                "com.android.aconfig.test.rw_int_flag",
+            ]
+        );
         assert_create_filter_predicate!(
             "state:ENABLED",
             &[
@@ -446,7 +460,10 @@ mod tests {
                 "com.android.aconfig.test.enabled_rw",
             ]
         );
-        assert_create_filter_predicate!("type:FLAG_TYPE_INTEGER", &[] as &[&str]);
+        assert_create_filter_predicate!(
+            "type:FLAG_TYPE_INTEGER",
+            &["com.android.aconfig.test.ro_int_flag", "com.android.aconfig.test.rw_int_flag",]
+        );
         assert_create_filter_predicate!(
             "value:ENABLED",
             &[
@@ -465,6 +482,7 @@ mod tests {
                 "com.android.aconfig.test.enabled_fixed_ro_exported",
                 "com.android.aconfig.test.enabled_ro",
                 "com.android.aconfig.test.enabled_ro_exported",
+                "com.android.aconfig.test.ro_int_flag",
             ]
         );
         // trace: not supported yet
@@ -495,6 +513,8 @@ mod tests {
                 "com.android.aconfig.test.enabled_ro",
                 "com.android.aconfig.test.enabled_ro_exported",
                 "com.android.aconfig.test.enabled_rw",
+                "com.android.aconfig.test.ro_int_flag",
+                "com.android.aconfig.test.rw_int_flag",
             ]
         );
         assert_create_filter_predicate!(
@@ -508,7 +528,8 @@ mod tests {
                 "com.android.aconfig.test.enabled_fixed_ro",
                 "com.android.aconfig.test.enabled_fixed_ro_exported",
                 "com.android.aconfig.test.enabled_ro",
-                "com.android.aconfig.test.enabled_ro_exported"
+                "com.android.aconfig.test.enabled_ro_exported",
+                "com.android.aconfig.test.ro_int_flag",
             ]
         );
 
