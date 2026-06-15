@@ -324,36 +324,55 @@ pub fn parse_flags(
                 continue;
             };
 
-            ensure!(
-                !parsed_flag.is_fixed_read_only()
-                    || flag_value.permission() == ProtoFlagPermission::READ_ONLY,
-                "failed to set permission of flag {}, since this flag is fixed read only flag",
-                flag_value.name()
-            );
+            if flag_value.has_permission() {
+                ensure!(
+                    !parsed_flag.is_fixed_read_only()
+                        || flag_value.permission() == ProtoFlagPermission::READ_ONLY,
+                    "failed to set permission of flag {}, since this flag is fixed read only flag",
+                    flag_value.name()
+                );
+            }
             if extended_permissions_options.force_read_only {
                 flag_value.set_permission(ProtoFlagPermission::READ_ONLY);
             }
 
             match parsed_flag.type_() {
                 ProtoFlagType::FLAG_TYPE_INTEGER => {
-                    assert!(flag_value.has_value_int());
-                    parsed_flag.set_value_int(flag_value.value_int());
+                    if flag_value.has_value_int() {
+                        parsed_flag.set_value_int(flag_value.value_int());
+                    }
                 }
                 ProtoFlagType::FLAG_TYPE_BOOLEAN | ProtoFlagType::FLAG_TYPE_UNSPECIFIED => {
-                    parsed_flag.set_state(flag_value.state());
+                    if flag_value.has_state() {
+                        parsed_flag.set_state(flag_value.state());
+                    }
                 }
             }
             parsed_flag.grouped_by = std::mem::take(&mut flag_value.grouped_by);
-            if parsed_flag.permission() != flag_value.permission() {
-                parsed_flag.set_permission(flag_value.permission());
-                assign_storage_backend(parsed_flag, &beta_namespaces)?;
+            if flag_value.has_permission() {
+                if parsed_flag.permission() != flag_value.permission() {
+                    parsed_flag.set_permission(flag_value.permission());
+                    assign_storage_backend(parsed_flag, &beta_namespaces)?;
+                }
             }
             let mut tracepoint = ProtoTracepoint::new();
             tracepoint.set_source(input.source.clone());
-            tracepoint.set_state(flag_value.state());
-            tracepoint.set_permission(flag_value.permission());
+            tracepoint.set_state(if flag_value.has_state() {
+                flag_value.state()
+            } else {
+                parsed_flag.state()
+            });
+            tracepoint.set_permission(if flag_value.has_permission() {
+                flag_value.permission()
+            } else {
+                parsed_flag.permission()
+            });
             if parsed_flag.type_() == ProtoFlagType::FLAG_TYPE_INTEGER {
-                tracepoint.set_value_int(flag_value.value_int());
+                tracepoint.set_value_int(if flag_value.has_value_int() {
+                    flag_value.value_int()
+                } else {
+                    parsed_flag.value_int()
+                });
             }
             parsed_flag.trace.push(tracepoint);
         }
@@ -804,8 +823,6 @@ mod tests {
         flag_value {
             package: "com.first"
             name: "first"
-            state: DISABLED
-            permission: READ_ONLY
             grouped_by {
                 package: "com.android.settings"
                 name: "my_group"
@@ -842,6 +859,8 @@ mod tests {
             "com.android.settings.my_group",
             parsed_flag.grouped_by.as_ref().unwrap().fully_qualified_name()
         );
+        assert_eq!(ProtoFlagState::DISABLED, parsed_flag.state());
+        assert_eq!(ProtoFlagPermission::READ_WRITE, parsed_flag.permission());
     }
 
     #[test]
@@ -860,8 +879,6 @@ mod tests {
         flag_value {
             package: "com.first"
             name: "first"
-            state: DISABLED
-            permission: READ_ONLY
             grouped_by {
                 package: "bad_group_no_dots"
                 name: "my_group"
@@ -912,8 +929,6 @@ mod tests {
         flag_value {
             package: "com.first"
             name: "first"
-            state: DISABLED
-            permission: READ_ONLY
             grouped_by {
                 package: "com.android.settings"
                 name: "my_group"
