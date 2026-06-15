@@ -250,6 +250,7 @@ pub fn parse_flags(
             parsed_flag.set_namespace(flag_declaration.take_namespace());
             parsed_flag.set_description(flag_declaration.take_description());
             parsed_flag.bug.append(&mut flag_declaration.bug);
+            parsed_flag.group = std::mem::take(&mut flag_declaration.group);
             parsed_flag.set_state(DEFAULT_FLAG_STATE);
             let flag_type = flag_declaration.type_();
             parsed_flag.set_type(match flag_type {
@@ -342,6 +343,7 @@ pub fn parse_flags(
                     parsed_flag.set_state(flag_value.state());
                 }
             }
+            parsed_flag.grouped_by = std::mem::take(&mut flag_value.grouped_by);
             if parsed_flag.permission() != flag_value.permission() {
                 parsed_flag.set_permission(flag_value.permission());
                 assign_storage_backend(parsed_flag, &beta_namespaces)?;
@@ -626,7 +628,7 @@ pub fn should_include_flag(pf: &ProtoParsedFlag) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use aconfig_protos::ProtoFlagPurpose;
+    use aconfig_protos::{FlagReferenceExt, ProtoFlagPurpose};
 
     #[test]
     fn test_should_include_flag() {
@@ -799,6 +801,166 @@ mod tests {
         let parsed_flag = parsed_flags.parsed_flag.first().unwrap();
         assert_eq!(ProtoFlagState::DISABLED, parsed_flag.state());
         assert_eq!(ProtoFlagPermission::READ_ONLY, parsed_flag.permission());
+    }
+
+    #[test]
+    fn test_parse_flags_with_grouped_by() {
+        let flag_declarations = r#"
+        package: "com.first"
+        container: "test"
+        flag {
+            name: "first"
+            namespace: "first_ns"
+            description: "This is the description of the first flag."
+            bug: "123"
+        }
+        "#;
+        let flag_values = r#"
+        flag_value {
+            package: "com.first"
+            name: "first"
+            state: DISABLED
+            permission: READ_ONLY
+            grouped_by {
+                package: "com.android.settings"
+                name: "my_group"
+            }
+        }
+        "#;
+        let declaration = vec![Input {
+            source: "declaration".to_string(),
+            reader: Box::new(flag_declarations.as_bytes()),
+        }];
+        let value =
+            vec![Input { source: "value".to_string(), reader: Box::new(flag_values.as_bytes()) }];
+        let extended_permissions_options = ExtendedPermissionsOptions {
+            default_permission: ProtoFlagPermission::READ_WRITE,
+            allow_read_write: true,
+            force_read_only: false,
+        };
+
+        let flags_bytes = crate::commands::parse_flags(
+            "com.first",
+            "test",
+            declaration,
+            value,
+            None,
+            extended_permissions_options,
+            /*allow_int= */ true,
+        )
+        .unwrap();
+        let parsed_flags =
+            aconfig_protos::parsed_flags::try_from_binary_proto(&flags_bytes).unwrap();
+        assert_eq!(1, parsed_flags.parsed_flag.len());
+        let parsed_flag = parsed_flags.parsed_flag.first().unwrap();
+        assert_eq!(
+            "com.android.settings.my_group",
+            parsed_flag.grouped_by.as_ref().unwrap().fully_qualified_name()
+        );
+    }
+
+    #[test]
+    fn test_parse_flags_with_invalid_grouped_by() {
+        let flag_declarations = r#"
+        package: "com.first"
+        container: "test"
+        flag {
+            name: "first"
+            namespace: "first_ns"
+            description: "This is the description of the first flag."
+            bug: "123"
+        }
+        "#;
+        let flag_values = r#"
+        flag_value {
+            package: "com.first"
+            name: "first"
+            state: DISABLED
+            permission: READ_ONLY
+            grouped_by {
+                package: "bad_group_no_dots"
+                name: "my_group"
+            }
+        }
+        "#;
+        let declaration = vec![Input {
+            source: "declaration".to_string(),
+            reader: Box::new(flag_declarations.as_bytes()),
+        }];
+        let value =
+            vec![Input { source: "value".to_string(), reader: Box::new(flag_values.as_bytes()) }];
+        let extended_permissions_options = ExtendedPermissionsOptions {
+            default_permission: ProtoFlagPermission::READ_WRITE,
+            allow_read_write: true,
+            force_read_only: false,
+        };
+
+        let error = crate::commands::parse_flags(
+            "com.first",
+            "test",
+            declaration,
+            value,
+            None,
+            extended_permissions_options,
+            /*allow_int= */ true,
+        )
+        .unwrap_err();
+        assert!(format!("{:?}", error).contains("bad flag value: bad package"));
+    }
+
+    #[test]
+    fn test_parse_flags_group_flag_cannot_be_grouped() {
+        let flag_declarations = r#"
+        package: "com.first"
+        container: "test"
+        flag {
+            name: "first"
+            namespace: "first_ns"
+            description: "This is the description of the first flag."
+            bug: "123"
+            metadata {
+                purpose: PURPOSE_FLAG_GROUP
+            }
+        }
+        "#;
+        let flag_values = r#"
+        flag_value {
+            package: "com.first"
+            name: "first"
+            state: DISABLED
+            permission: READ_ONLY
+            grouped_by {
+                package: "com.android.settings"
+                name: "my_group"
+            }
+        }
+        "#;
+        let declaration = vec![Input {
+            source: "declaration".to_string(),
+            reader: Box::new(flag_declarations.as_bytes()),
+        }];
+        let value =
+            vec![Input { source: "value".to_string(), reader: Box::new(flag_values.as_bytes()) }];
+        let extended_permissions_options = ExtendedPermissionsOptions {
+            default_permission: ProtoFlagPermission::READ_WRITE,
+            allow_read_write: true,
+            force_read_only: false,
+        };
+
+        let error = crate::commands::parse_flags(
+            "com.first",
+            "test",
+            declaration,
+            value,
+            None,
+            extended_permissions_options,
+            /*allow_int= */ true,
+        )
+        .unwrap_err();
+        assert!(
+            format!("{:?}", error)
+                .contains("is a group flag, so it cannot be grouped by another flag")
+        );
     }
 
     #[test]
@@ -1319,6 +1481,47 @@ mod tests {
         assert_eq!(1, parsed_flags.parsed_flag.len());
         let parsed_flag = parsed_flags.parsed_flag.first().unwrap();
         assert_eq!(ProtoFlagPurpose::PURPOSE_FLAG_GROUP, parsed_flag.metadata.purpose());
+    }
+
+    #[test]
+    fn test_parse_flags_group() {
+        let group_flag = r#"
+        package: "com.first"
+        container: "test"
+        flag {
+            name: "first"
+            namespace: "first_ns"
+            description: "This is the description of this feature flag."
+            bug: "123"
+            group {
+                package: "com.first"
+                name: "first"
+            }
+        }
+        "#;
+        let declaration =
+            vec![Input { source: "memory".to_string(), reader: Box::new(group_flag.as_bytes()) }];
+        let value: Vec<Input> = vec![];
+        let extended_permissions_options = ExtendedPermissionsOptions {
+            default_permission: ProtoFlagPermission::READ_ONLY,
+            allow_read_write: true,
+            force_read_only: false,
+        };
+        let flags_bytes = crate::commands::parse_flags(
+            "com.first",
+            "test",
+            declaration,
+            value,
+            None,
+            extended_permissions_options,
+            /*allow_int= */ true,
+        )
+        .unwrap();
+        let parsed_flags =
+            aconfig_protos::parsed_flags::try_from_binary_proto(&flags_bytes).unwrap();
+        assert_eq!(1, parsed_flags.parsed_flag.len());
+        let parsed_flag = parsed_flags.parsed_flag.first().unwrap();
+        assert_eq!("com.first.first", parsed_flag.group.as_ref().unwrap().fully_qualified_name());
     }
 
     #[test]

@@ -15,7 +15,7 @@
  */
 
 use aconfig_protos::{ParsedFlagExt, ProtoParsedFlags};
-use anyhow::{anyhow, Result};
+use anyhow::{Result, anyhow};
 use protobuf::Message;
 use regex::Regex;
 use std::{
