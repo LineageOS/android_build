@@ -124,7 +124,6 @@ cc_genrule {
         ":append2simg",
         ":avbtool",
         ":blk_alloc_to_base_fs",
-        ":brillo_update_payload",
         ":brotli",
         ":bsdiff",
         ":build_image",

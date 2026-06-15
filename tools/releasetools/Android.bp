@@ -169,7 +169,7 @@ python_defaults {
     ],
     required: [
         "apexd_host",
-        "brillo_update_payload",
+        "delta_generator",
         "checkvintf",
         "lz4",
         "toybox",
@@ -178,7 +178,7 @@ python_defaults {
     ],
     target: {
         darwin: {
-            // required module "brillo_update_payload" is disabled on darwin
+            // required module "delta_generator" is disabled on darwin
             enabled: false,
         },
     },

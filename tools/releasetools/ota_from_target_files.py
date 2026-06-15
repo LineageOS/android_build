@@ -555,7 +555,7 @@ def GetTargetFilesZipForSecondaryImages(input_file, skip_postinstall=False):
 def GetTargetFilesZipWithoutPostinstallConfig(input_file):
   """Returns a target-files.zip that's not containing postinstall_config.txt.
 
-  This allows brillo_update_payload script to skip writing all the postinstall
+  This allows delta_generator to skip writing all the postinstall
   hooks in the generated payload. The input target-files.zip file will be
   duplicated, with 'META/postinstall_config.txt' skipped. If input_file doesn't
   contain the postinstall_config.txt entry, the input file will be returned.
@@ -622,7 +622,7 @@ def GetTargetFilesZipForPartialUpdates(input_file, ab_partitions):
   """Returns a target-files.zip for partial ota update package generation.
 
   This function modifies ab_partitions list with the desired partitions before
-  calling the brillo_update_payload script. It also cleans up the reference to
+  calling delta_generator. It also cleans up the reference to
   the excluded partitions in the info file, e.g. misc_info.txt.
 
   Args:
@@ -1343,7 +1343,7 @@ def main(argv):
 
   # Load the build info dicts from the zip directly or the extracted input
   # directory. We don't need to unzip the entire target-files zips, because they
-  # won't be needed for A/B OTAs (brillo_update_payload does that on its own).
+  # won't be needed for A/B OTAs (PayloadGenerator does that on its own).
   # When loading the info dicts, we don't need to provide the second parameter
   # to common.LoadInfoDict(). Specifying the second parameter allows replacing
   # some properties with their actual paths, such as 'selinux_fc',
