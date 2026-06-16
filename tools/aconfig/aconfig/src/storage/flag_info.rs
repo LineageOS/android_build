@@ -122,21 +122,23 @@ pub fn create_flag_info(
 mod tests {
     use super::*;
     use crate::storage::{group_flags_by_package, tests::parse_all_test_flags};
-    use aconfig_storage_file::DEFAULT_FILE_VERSION;
+    use aconfig_storage_file::MAX_SUPPORTED_FILE_VERSION;
 
-    pub fn create_test_flag_info_list_from_source() -> Result<FlagInfoList> {
+    pub fn create_test_flag_info_list_from_source(version: u32) -> Result<FlagInfoList> {
         let caches = parse_all_test_flags();
-        let packages = group_flags_by_package(caches.iter(), DEFAULT_FILE_VERSION);
-        create_flag_info("mockup", &packages, DEFAULT_FILE_VERSION)
+        let packages = group_flags_by_package(caches.iter(), version);
+        create_flag_info("mockup", &packages, version)
     }
 
     #[test]
     // this test point locks down the flag info creation and each field
     fn test_list_contents() {
-        let flag_info_list = create_test_flag_info_list_from_source();
-        assert!(flag_info_list.is_ok());
-        let expected_flag_info_list =
-            aconfig_storage_file::test_utils::create_test_flag_info_list(DEFAULT_FILE_VERSION);
-        assert_eq!(flag_info_list.unwrap(), expected_flag_info_list);
+        for version in 1..=MAX_SUPPORTED_FILE_VERSION {
+            let flag_info_list = create_test_flag_info_list_from_source(version);
+            assert!(flag_info_list.is_ok());
+            let expected_flag_info_list =
+                aconfig_storage_file::test_utils::create_test_flag_info_list(version);
+            assert_eq!(flag_info_list.unwrap(), expected_flag_info_list);
+        }
     }
 }

@@ -177,24 +177,26 @@ pub fn create_flag_table(
 
 #[cfg(test)]
 mod tests {
-    use aconfig_storage_file::DEFAULT_FILE_VERSION;
+    use aconfig_storage_file::MAX_SUPPORTED_FILE_VERSION;
 
     use super::*;
     use crate::storage::{group_flags_by_package, tests::parse_all_test_flags};
 
-    fn create_test_flag_table_from_source() -> Result<FlagTable> {
+    fn create_test_flag_table_from_source(version: u32) -> Result<FlagTable> {
         let caches = parse_all_test_flags();
-        let packages = group_flags_by_package(caches.iter(), DEFAULT_FILE_VERSION);
-        create_flag_table("mockup", &packages, DEFAULT_FILE_VERSION)
+        let packages = group_flags_by_package(caches.iter(), version);
+        create_flag_table("mockup", &packages, version)
     }
 
     #[test]
     // this test point locks down the table creation and each field
     fn test_table_contents() {
-        let flag_table = create_test_flag_table_from_source();
-        assert!(flag_table.is_ok());
-        let expected_flag_table =
-            aconfig_storage_file::test_utils::create_test_flag_table(DEFAULT_FILE_VERSION);
-        assert_eq!(flag_table.unwrap(), expected_flag_table);
+        for version in 1..=MAX_SUPPORTED_FILE_VERSION {
+            let flag_table = create_test_flag_table_from_source(version);
+            assert!(flag_table.is_ok());
+            let expected_flag_table =
+                aconfig_storage_file::test_utils::create_test_flag_table(version);
+            assert_eq!(flag_table.unwrap(), expected_flag_table);
+        }
     }
 }

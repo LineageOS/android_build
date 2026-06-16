@@ -107,30 +107,32 @@ pub fn create_flag_value(
     }
     list.header.file_size = list.header.boolean_value_offset
         + num_boolean_flags
-        + num_int_flags * (size_of::<i64>() as u32);
+        + num_int_flags * (std::mem::size_of::<i64>() as u32);
 
     Ok(list)
 }
 #[cfg(test)]
 mod tests {
-    use aconfig_storage_file::DEFAULT_FILE_VERSION;
+    use aconfig_storage_file::MAX_SUPPORTED_FILE_VERSION;
 
     use super::*;
     use crate::storage::{group_flags_by_package, tests::parse_all_test_flags};
 
-    pub fn create_test_flag_value_list_from_source() -> Result<FlagValueList> {
+    pub fn create_test_flag_value_list_from_source(version: u32) -> Result<FlagValueList> {
         let caches = parse_all_test_flags();
-        let packages = group_flags_by_package(caches.iter(), DEFAULT_FILE_VERSION);
-        create_flag_value("mockup", &packages, DEFAULT_FILE_VERSION)
+        let packages = group_flags_by_package(caches.iter(), version);
+        create_flag_value("mockup", &packages, version)
     }
 
     #[test]
     // this test point locks down the flag value creation and each field
     fn test_list_contents() {
-        let flag_value_list = create_test_flag_value_list_from_source();
-        assert!(flag_value_list.is_ok());
-        let expected_flag_value_list =
-            aconfig_storage_file::test_utils::create_test_flag_value_list(DEFAULT_FILE_VERSION);
-        assert_eq!(flag_value_list.unwrap(), expected_flag_value_list);
+        for version in 1..=MAX_SUPPORTED_FILE_VERSION {
+            let flag_value_list = create_test_flag_value_list_from_source(version);
+            assert!(flag_value_list.is_ok());
+            let expected_flag_value_list =
+                aconfig_storage_file::test_utils::create_test_flag_value_list(version);
+            assert_eq!(flag_value_list.unwrap(), expected_flag_value_list);
+        }
     }
 }
