@@ -643,7 +643,7 @@ def GetTargetFilesZipForPartialUpdates(input_file, ab_partitions):
 
   logger.info("Generating partial updates for %s", ab_partitions)
   for subdir in ["IMAGES", "RADIO", "PREBUILT_IMAGES"]:
-    image_dir = os.path.join(subdir)
+    image_dir = os.path.join(input_file, subdir)
     if not os.path.exists(image_dir):
       continue
     for filename in os.listdir(image_dir):
