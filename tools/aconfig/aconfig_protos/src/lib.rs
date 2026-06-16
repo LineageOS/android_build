@@ -526,6 +526,34 @@ pub mod parsed_flags {
             super::parsed_flag::verify_fields(parsed_flag)?;
             previous = Some(parsed_flag);
         }
+
+        Ok(())
+    }
+
+    /// Verify group flags
+    pub fn verify_group_flags(pf: &ProtoParsedFlags) -> Result<()> {
+        for parsed_flag in pf.parsed_flag.iter() {
+            if let Some(grouped_by) = parsed_flag.grouped_by.as_ref() {
+                let group_flag = pf.parsed_flag.iter().find(|other| {
+                    other.package() == grouped_by.package() && other.name() == grouped_by.name()
+                });
+                let Some(group_flag) = group_flag else {
+                    bail!(
+                        "bad parsed flags: grouped flag {} is grouped by {}, but {} does not exist",
+                        parsed_flag.fully_qualified_name(),
+                        grouped_by.fully_qualified_name(),
+                        grouped_by.fully_qualified_name()
+                    );
+                };
+                ensure!(
+                    group_flag.metadata.purpose() == ProtoFlagPurpose::PURPOSE_FLAG_GROUP,
+                    "bad parsed flags: grouped flag {} is grouped by {}, but {} is not a group flag",
+                    parsed_flag.fully_qualified_name(),
+                    grouped_by.fully_qualified_name(),
+                    grouped_by.fully_qualified_name()
+                );
+            }
+        }
         Ok(())
     }
 
@@ -1615,6 +1643,26 @@ parsed_flag {
         // valid input: parsed_flag with grouped_by
         let text_proto = r#"
 parsed_flag {
+    package: "com.android.settings"
+    name: "my_group"
+    namespace: "settings_ns"
+    description: "This is a group flag."
+    bug: "SOME_BUG"
+    state: DISABLED
+    permission: READ_ONLY
+    trace {
+        source: "flags.declarations"
+        state: DISABLED
+        permission: READ_ONLY
+    }
+    container: "system"
+    metadata {
+        storage: NONE
+        purpose: PURPOSE_FLAG_GROUP
+    }
+    type: FLAG_TYPE_BOOLEAN
+}
+parsed_flag {
     package: "com.first"
     name: "first"
     namespace: "first_ns"
@@ -1640,7 +1688,7 @@ parsed_flag {
 "#;
         let parsed_flags = try_from_binary_proto_from_text_proto(text_proto).unwrap();
         assert_eq!(
-            parsed_flags.parsed_flag[0].grouped_by.as_ref().unwrap().fully_qualified_name(),
+            parsed_flags.parsed_flag[1].grouped_by.as_ref().unwrap().fully_qualified_name(),
             "com.android.settings.my_group"
         );
 
@@ -1768,6 +1816,143 @@ parsed_flag {
         assert!(
             format!("{error:?}").contains("bad parsed flag: grouped flag must be boolean flag")
         );
+    }
+
+    #[test]
+    fn test_parsed_flags_verify_group_flags() {
+        // bad input: parsed flag with grouped_by, but the group flag does not exist
+        let text_proto = r#"
+parsed_flag {
+    package: "com.first"
+    name: "first"
+    namespace: "first_ns"
+    description: "This is the description of the first flag."
+    bug: "SOME_BUG"
+    state: DISABLED
+    permission: READ_ONLY
+    trace {
+        source: "flags.declarations"
+        state: DISABLED
+        permission: READ_ONLY
+    }
+    container: "system"
+    metadata {
+        storage: NONE
+    }
+    type: FLAG_TYPE_BOOLEAN
+    grouped_by {
+        package: "com.android.settings"
+        name: "my_group"
+    }
+}
+"#;
+        let parsed_flags: ProtoParsedFlags = try_from_text_proto(text_proto).unwrap();
+        let error = parsed_flags::verify_group_flags(&parsed_flags).unwrap_err();
+        assert!(
+            format!("{error:?}")
+                .contains("grouped flag com.first.first is grouped by com.android.settings.my_group, but com.android.settings.my_group does not exist")
+        );
+
+        // bad input: parsed flag with grouped_by, but the referenced group flag is not actually a group flag
+        let text_proto = r#"
+parsed_flag {
+    package: "com.android.settings"
+    name: "my_group"
+    namespace: "settings_ns"
+    description: "This is a regular flag, not a group flag."
+    bug: "SOME_BUG"
+    state: DISABLED
+    permission: READ_ONLY
+    trace {
+        source: "flags.declarations"
+        state: DISABLED
+        permission: READ_ONLY
+    }
+    container: "system"
+    metadata {
+        storage: NONE
+    }
+    type: FLAG_TYPE_BOOLEAN
+}
+parsed_flag {
+    package: "com.first"
+    name: "first"
+    namespace: "first_ns"
+    description: "This is the description of the first flag."
+    bug: "SOME_BUG"
+    state: DISABLED
+    permission: READ_ONLY
+    trace {
+        source: "flags.declarations"
+        state: DISABLED
+        permission: READ_ONLY
+    }
+    container: "system"
+    metadata {
+        storage: NONE
+    }
+    type: FLAG_TYPE_BOOLEAN
+    grouped_by {
+        package: "com.android.settings"
+        name: "my_group"
+    }
+}
+"#;
+        let parsed_flags: ProtoParsedFlags = try_from_text_proto(text_proto).unwrap();
+        let error = parsed_flags::verify_group_flags(&parsed_flags).unwrap_err();
+        assert!(
+            format!("{error:?}")
+                .contains("grouped flag com.first.first is grouped by com.android.settings.my_group, but com.android.settings.my_group is not a group flag")
+        );
+
+        // valid input: parsed flag with grouped_by and the group flag exists
+        let text_proto = r#"
+parsed_flag {
+    package: "com.android.settings"
+    name: "my_group"
+    namespace: "settings_ns"
+    description: "This is a group flag."
+    bug: "SOME_BUG"
+    state: DISABLED
+    permission: READ_ONLY
+    trace {
+        source: "flags.declarations"
+        state: DISABLED
+        permission: READ_ONLY
+    }
+    container: "system"
+    metadata {
+        storage: NONE
+        purpose: PURPOSE_FLAG_GROUP
+    }
+    type: FLAG_TYPE_BOOLEAN
+}
+parsed_flag {
+    package: "com.first"
+    name: "first"
+    namespace: "first_ns"
+    description: "This is the description of the first flag."
+    bug: "SOME_BUG"
+    state: DISABLED
+    permission: READ_ONLY
+    trace {
+        source: "flags.declarations"
+        state: DISABLED
+        permission: READ_ONLY
+    }
+    container: "system"
+    metadata {
+        storage: NONE
+    }
+    type: FLAG_TYPE_BOOLEAN
+    grouped_by {
+        package: "com.android.settings"
+        name: "my_group"
+    }
+}
+"#;
+        let parsed_flags: ProtoParsedFlags = try_from_text_proto(text_proto).unwrap();
+        assert!(parsed_flags::verify_group_flags(&parsed_flags).is_ok());
     }
 
     #[test]
