@@ -23,6 +23,7 @@ package {
 java_library {
     name: "statslog_aconfig_java_stubs",
     srcs: ["stubs/**/*.java"],
+    visibility: ["//visibility:private"],
     sdk_version: "core_current",
     system_modules: "none",
     host_supported: true,
@@ -87,34 +88,22 @@ rust_library {
     min_sdk_version: "29",
 }
 
-genrule {
-    name: "statslog-aconfig-java-gen-platform",
-    tools: ["stats-log-api-gen"],
-    cmd: "$(location stats-log-api-gen) --java $(out) --module aconfig " +
-        "--javaPackage android.aconfig.statslog --javaClass AconfigStatsLog",
-    out: ["android/aconfig/statslog/AconfigStatsLog.java"],
-}
-
-java_library {
+java_stats_log_library {
     name: "libstatslog_aconfig_java_platform",
-    srcs: [":statslog-aconfig-java-gen-platform"],
+    module_name: "aconfig",
+    package_name: "android.aconfig.statslog",
+    class_name: "AconfigStatsLog",
     libs: ["statslog_aconfig_java_stubs"],
     sdk_version: "core_current",
     system_modules: "none",
     host_supported: true,
 }
 
-genrule {
-    name: "statslog-aconfig-java-gen-mainline",
-    tools: ["stats-log-api-gen"],
-    cmd: "$(location stats-log-api-gen) --java $(out) --module aconfig " +
-        "--javaPackage android.os.flagging.statslog --javaClass AconfigStatsLog",
-    out: ["android/os/flagging/statslog/AconfigStatsLog.java"],
-}
-
-java_library {
+java_stats_log_library {
     name: "libstatslog_aconfig_java_mainline",
-    srcs: [":statslog-aconfig-java-gen-mainline"],
+    module_name: "aconfig",
+    package_name: "android.os.flagging.statslog",
+    class_name: "AconfigStatsLog",
     libs: ["statslog_aconfig_java_stubs"],
     sdk_version: "core_current",
     system_modules: "none",
