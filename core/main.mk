@@ -1884,24 +1884,21 @@ $(SOONG_OUT_DIR)/compliance-metadata/$(TARGET_PRODUCT)/installed_files.stamp: $(
 # directory, which is typically where the module's actual LOCAL_PATH is defined.
 define add-make-module-to-json
   $(call add_json_map_anon) \
-    $(call add_json_str, name, $(1)) \
-    $(call add_json_str, type, $(sort $(ALL_MODULES.$(1).MAKE_MODULE_TYPE))) \
-    $(call add_json_str, path, $(lastword $(sort $(ALL_MODULES.$(1).PATH)))) \
+    $(call add_json_str, name, $(1))
+    $(call add_json_str, type, $(sort $(ALL_MODULES.$(1).MAKE_MODULE_TYPE)))
+    $(call add_json_str, path, $(lastword $(sort $(ALL_MODULES.$(1).PATH))))
     $(if $(strip $(ALL_MODULES.$(1).INSTALLED)), \
-      $(call add_json_list, install_files, $(sort $(ALL_MODULES.$(1).INSTALLED)))) \
-    $(call add_json_bool, is_make_module, true) \
+      $(call add_json_list, install_files, $(sort $(ALL_MODULES.$(1).INSTALLED))))
+    $(call add_json_bool, is_make_module, true)
+    $(call add_json_bool,is_prebuilt,$(ALL_MODULES.$(1).IS_PREBUILT_MAKE_MODULE))
     $(if $(strip $(ALL_MODULES.$(1).BUILT)), \
-      $(call add_json_list, built_files, $(sort $(ALL_MODULES.$(1).BUILT)))) \
+      $(call add_json_list, built_files, $(sort $(ALL_MODULES.$(1).BUILT))))
     $(if $(strip $(ALL_MODULES.$(1).STATIC_LIBS) $(ALL_MODULES.$(1).LOCAL_STATIC_LIBRARIES)), \
-      $(call add_json_list, static_libs, $(sort $(ALL_MODULES.$(1).STATIC_LIBS) $(ALL_MODULES.$(1).LOCAL_STATIC_LIBRARIES)))) \
+      $(call add_json_list, static_libs, $(sort $(ALL_MODULES.$(1).STATIC_LIBS) $(ALL_MODULES.$(1).LOCAL_STATIC_LIBRARIES))))
     $(if $(strip $(ALL_MODULES.$(1).WHOLE_STATIC_LIBS)), \
-      $(call add_json_list, whole_static_libs, $(sort $(ALL_MODULES.$(1).WHOLE_STATIC_LIBS)))) \
-    $(if $(strip $(ALL_MODULES.$(1).LICENSE_KINDS)), \
-      $(call add_json_list, license_kinds, $(sort $(ALL_MODULES.$(1).LICENSE_KINDS)))) \
-    $(if $(strip $(ALL_MODULES.$(1).LICENSE_CONDITIONS)), \
-      $(call add_json_list, license_kind_conditions, $(sort $(ALL_MODULES.$(1).LICENSE_CONDITIONS)))) \
+      $(call add_json_list, whole_static_libs, $(sort $(ALL_MODULES.$(1).WHOLE_STATIC_LIBS))))
     $(if $(strip $(ALL_MODULES.$(1).NOTICES)), \
-      $(call add_json_list, license_text, $(sort $(ALL_MODULES.$(1).NOTICES)))) \
+      $(call add_json_list, notice_files,  $(sort $(ALL_MODULES.$(1).NOTICES))))
   $(call end_json_map)
 endef
 
