@@ -16,13 +16,25 @@
 
 """
 Generate the SBOM of the current target product in SPDX format.
-Usage example:
-  gen_sbom.py --output_file out/soong/sbom/aosp_cf_x86_64_phone/sbom.spdx \
-              --metadata out/soong/metadata/aosp_cf_x86_64_phone/metadata.db \
-              --product_out out/target/vsoc_x86_64
-              --soong_out out/soong
-              --build_version $(cat out/target/product/vsoc_x86_64/build_fingerprint.txt) \
-              --product_mfr=Google
+Usage examples:
+  1. Using legacy metadata DB (compliance-metadata.db):
+  gen_sbom.py --output_file out/soong/sbom/aosp_cf_x86_64_phone/sbom.spdx.json \
+              --metadata out/soong/metadata/aosp_cf_x86_64_phone/compliance-metadata.db \
+              --product_out out/target/product/vsoc_x86_64 \
+              --soong_out out/soong \
+              --build_version "$(cat out/target/product/vsoc_x86_64/build_fingerprint.txt)" \
+              --product_mfr=Google \
+              --json
+
+  2. Using SNAPI database (soong_api.db):
+  gen_sbom.py --output_file out/soong/sbom/aosp_cf_x86_64_phone/sbom.spdx.json \
+              --metadata out/soong/soong_api/cf_x86_64_phone/soong_api.db \
+              --snapi \
+              --product_out out/target/product/vsoc_x86_64 \
+              --soong_out out/soong \
+              --build_version "$(cat out/target/product/vsoc_x86_64/build_fingerprint.txt)" \
+              --product_mfr=Google \
+              --json
 """
 
 import argparse
@@ -136,6 +148,7 @@ def get_args():
   parser.add_argument('-d', '--debug', action='store_true', default=False, help='Debug mode')
   parser.add_argument('--output_file', required=True, help='The generated SBOM file in SPDX format.')
   parser.add_argument('--metadata', required=True, help='The metadata DB file path.')
+  parser.add_argument('--snapi', action='store_true', default=False, help='Use Soong API database for SBOM generation.')
   parser.add_argument('--product_out', required=True, help='The path of PRODUCT_OUT, e.g. out/target/product/vsoc_x86_64.')
   parser.add_argument('--soong_out', required=True, help='The path of Soong output directory, e.g. out/soong')
   parser.add_argument('--build_version', required=True, help='The build version.')
@@ -653,7 +666,10 @@ def main():
   log('Args:', vars(args))
 
   global db
-  db = compliance_metadata.MetadataDb(args.metadata)
+  if args.snapi:
+    db = compliance_metadata.SoongApiMetadata(args.metadata)
+  else:
+    db = compliance_metadata.MetadataDb(args.metadata)
   if args.debug:
     db.dump_debug_db(os.path.dirname(args.output_file) + '/compliance-metadata-debug.db')
 
