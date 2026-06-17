@@ -110,7 +110,6 @@ $(call add_json_list, AAPTPrebuiltDPI,                   $(PRODUCT_AAPT_PREBUILT
 $(call add_json_str,  DefaultAppCertificate,             $(PRODUCT_DEFAULT_DEV_CERTIFICATE))
 $(call add_json_str,  DefaultSystemDevCertificate,       $(DEFAULT_SYSTEM_DEV_CERTIFICATE))
 $(call add_json_list, ExtraOtaKeys,                      $(PRODUCT_EXTRA_OTA_KEYS))
-$(call add_json_list, ExtraOtaRecoveryKeys,              $(PRODUCT_EXTRA_RECOVERY_KEYS))
 $(call add_json_str,  MainlineSepolicyDevCertificates,   $(MAINLINE_SEPOLICY_DEV_CERTIFICATES))
 $(call add_json_str,  MainlineBluetoothSepolicyDevCertificates,   $(MAINLINE_BLUETOOTH_SEPOLICY_DEV_CERTIFICATES))
 $(call add_json_str,  MainlineNfcSepolicyDevCertificates,   $(MAINLINE_NFC_SEPOLICY_DEV_CERTIFICATES))
@@ -201,6 +200,13 @@ $(call add_json_str,  OemPath,                           $(TARGET_COPY_OUT_OEM))
 $(call add_json_bool, MinimizeJavaDebugInfo,             $(filter true,$(PRODUCT_MINIMIZE_JAVA_DEBUG_INFO)))
 $(call add_json_str,  RecoveryPath,                      $(TARGET_COPY_OUT_RECOVERY))
 $(call add_json_bool, BuildingRecoveryImage,             $(BUILDING_RECOVERY_IMAGE))
+$(call add_json_bool, BuildingOtaRecoveryImage,          $(filter true,$(BOARD_OTA_RECOVERY_ENABLED)))
+$(call add_json_list, BoardOtaRecoveryKernelCmdline,       $(BOARD_OTA_RECOVERY_KERNEL_CMDLINE))
+$(call add_json_list, BoardOtaRecoveryRamdiskKernelLoadModules, $(BOARD_OTA_RECOVERY_RAMDISK_KERNEL_MODULES_LOAD))
+
+$(call add_json_list, BoardOtaRecoveryFirmwareList,        $(BOARD_OTA_RECOVERY_FIRMWARE_LIST))
+$(call add_json_list, BoardOtaRecoveryExtraFirmware,       $(BOARD_OTA_RECOVERY_EXTRA_FIRMWARE))
+$(call add_json_list, ExtraOtaRecoveryKeys,                $(PRODUCT_EXTRA_RECOVERY_KEYS))
 $(call add_json_str,  UserdataPath,                      $(TARGET_COPY_OUT_DATA))
 $(call add_json_bool, BuildingUserdataImage,             $(BUILDING_USERDATA_IMAGE))
 
@@ -528,9 +534,11 @@ $(call add_json_map, PartitionVarsForSoongMigrationOnlyDoNotUse)
   $(call add_json_bool, BoardSuperImageInUpdatePackage, $(filter true,$(BOARD_SUPER_IMAGE_IN_UPDATE_PACKAGE)))
 
   # Avb (android verified boot) stuff
+  BOARD_AVB_OTA_RECOVERY_KEY_PATH ?= $(BOARD_AVB_RECOVERY_MEDIA_KEY_PATH)
   $(call add_json_bool, BoardAvbEnable, $(filter true,$(BOARD_AVB_ENABLE)))
   $(call add_json_str, BoardAvbAlgorithm, $(BOARD_AVB_ALGORITHM))
   $(call add_json_str, BoardAvbKeyPath, $(BOARD_AVB_KEY_PATH))
+  $(call add_json_str, BoardAvbOtaRecoveryKeyPath, $(BOARD_AVB_OTA_RECOVERY_KEY_PATH))
   $(call add_json_str, BoardAvbRollbackIndex, $(BOARD_AVB_ROLLBACK_INDEX))
   $(call add_json_map, ChainedVbmetaPartitions)
   $(foreach partition,system vendor $(BOARD_AVB_VBMETA_CUSTOM_PARTITIONS),\
@@ -711,7 +719,6 @@ $(call end_json_map)
 ifdef TARGET_RECOVERY_UI_SCREEN_WIDTH
 $(call add_json_val, RecoveryUiScreenWidth, $(TARGET_RECOVERY_UI_SCREEN_WIDTH))
 endif
-
 # For converting vintf_data
 $(call add_json_list, DeviceMatrixFile, $(DEVICE_MATRIX_FILE))
 $(call add_json_list, ProductManifestFiles, $(PRODUCT_MANIFEST_FILES))
