@@ -1084,15 +1084,15 @@ class AbOtaPropertyFilesTest(PropertyFilesTestCase):
                      metadata_signature_proto_tail[-5:])
     metadata_signature = metadata_signature_proto_tail[:-5]
 
-    # Now we extract the metadata hash via brillo_update_payload script, which
+    # Now we extract the metadata hash via delta_generator, which
     # will serve as the oracle result.
     payload_sig_file = common.MakeTempFile(prefix="sig-", suffix=".bin")
     metadata_sig_file = common.MakeTempFile(prefix="sig-", suffix=".bin")
-    cmd = ['brillo_update_payload', 'hash',
-           '--unsigned_payload', payload.payload_file,
-           '--signature_size', str(self.SIGNATURE_SIZE),
-           '--metadata_hash_file', metadata_sig_file,
-           '--payload_hash_file', payload_sig_file]
+    cmd = ["delta_generator",
+           "--in_file=" + payload.payload_file,
+           "--signature_size=" + str(self.SIGNATURE_SIZE),
+           "--out_metadata_hash_file=" + metadata_sig_file,
+           "--out_hash_file=" + payload_sig_file]
     proc = common.Run(cmd)
     stdoutdata, _ = proc.communicate()
     self.assertEqual(

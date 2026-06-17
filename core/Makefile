@@ -6096,7 +6096,6 @@ INTERNAL_OTATOOLS_MODULES := \
   avbtool \
   blk_alloc_to_base_fs \
   boot_signer \
-  brillo_update_payload \
   brotli \
   bsdiff \
   build_image \
