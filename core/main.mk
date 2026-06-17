@@ -1663,6 +1663,7 @@ dest_files_without_source := $(addprefix $(PRODUCT_OUT)/,$(dest_files_without_so
 filter_out_files := \
   $(PRODUCT_OUT)/apex/% \
   $(PRODUCT_OUT)/fake_packages/% \
+  $(PRODUCT_OUT)/vendor_fake_packages/% \
   $(PRODUCT_OUT)/testcases/% \
   $(dest_files_without_source) \
   $(PRODUCT_OUT)/required_images
@@ -1826,7 +1827,7 @@ $(SOONG_OUT_DIR)/compliance-metadata/$(TARGET_PRODUCT)/make_metadata.csv:
 	  $(eval _module_path := $(sort $(ALL_MODULES.$(_module_name).PATH))) \
 	  $(eval _is_soong_module := $(ALL_MODULES.$(_module_name).IS_SOONG_MODULE)) \
 	  $(eval _is_prebuilt_make_module := $(ALL_MODULES.$(_module_name).IS_PREBUILT_MAKE_MODULE)) \
-	  $(eval _product_copy_files := $(sort $(filter %:$(_path_on_device),$(product_copy_files_without_owner)))) \
+	  $(eval _product_copy_files := $(word 1,$(filter %:$(_path_on_device),$(product_copy_files_without_owner)))) \
 	  $(eval _kernel_module_copy_files := $(sort $(filter %$(_path_on_device),$(KERNEL_MODULE_COPY_FILES)))) \
 	  $(eval _is_build_prop := $(call is-build-prop,$f)) \
 	  $(eval _is_product_system_other_avbkey := $(_is_product_system_other_avbkey.$(f))) \
@@ -1838,7 +1839,7 @@ $(SOONG_OUT_DIR)/compliance-metadata/$(TARGET_PRODUCT)/make_metadata.csv:
 	  $(eval _is_partition_compat_symlink := $(_is_partition_compat_symlink.$(f))) \
 	  $(eval _is_flags_file := $(_is_flags_file.$(f))) \
 	  $(eval _is_rootdir_symlink := $(_is_rootdir_symlink.$(f))) \
-	  $(eval _is_platform_generated := $(if $(_is_soong_module),,$(_is_build_prop)$(_is_product_system_other_avbkey)$(_is_event_log_tags_file)$(_is_system_other_odex_marker)$(_is_kernel_modules_blocklist)$(_is_fsverity_build_manifest_apk)$(_is_linker_config)$(_is_partition_compat_symlink)$(_is_flags_file)$(_is_rootdir_symlink))) \
+	  $(eval _is_platform_generated := $(if $(_is_soong_module),,$(patsubst Y%,Y,$(_is_build_prop)$(_is_product_system_other_avbkey)$(_is_event_log_tags_file)$(_is_system_other_odex_marker)$(_is_kernel_modules_blocklist)$(_is_fsverity_build_manifest_apk)$(_is_linker_config)$(_is_partition_compat_symlink)$(_is_flags_file)$(_is_rootdir_symlink)))) \
 	  $(eval _static_libs := $(if $(_is_soong_module),,$(ALL_INSTALLED_FILES.$f.STATIC_LIBRARIES))) \
 	  $(eval _whole_static_libs := $(if $(_is_soong_module),,$(ALL_INSTALLED_FILES.$f.WHOLE_STATIC_LIBRARIES))) \
 	  $(eval _license_text := $(if $(_is_non_module.$(_build_output_path)),$(ALL_NON_MODULES.$(_build_output_path).NOTICES),\

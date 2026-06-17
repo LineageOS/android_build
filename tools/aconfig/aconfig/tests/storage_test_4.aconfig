@@ -15,3 +15,12 @@ flag {
     bug: ""
     is_fixed_read_only: true
 }
+
+flag {
+    name: "fixed_ro_int"
+    namespace: "aconfig_test"
+    description: "This is a fixed READ_ONLY integer flag"
+    bug: "123"
+    is_fixed_read_only: true
+    type: FLAG_TYPE_INTEGER
+}
