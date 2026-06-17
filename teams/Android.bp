@@ -4505,5 +4505,12 @@ team {
     trendy_team_id: "4785329388486656",
 }
 
+team {
+    name: "trendy_team_atos",
+
+    // go/trendy/manage/engineers/6488704733773824
+    trendy_team_id: "6488704733773824",
+}
+
 // DON'T ADD NEW RULES HERE. For more details refer to
 // go/new-android-ownership-model
