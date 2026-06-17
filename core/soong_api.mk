@@ -1,6 +1,12 @@
 # Config for Soong API
 _sv_var_names := $(sort $(_product_single_value_vars))
-_lv_var_names := $(filter PRODUCT_COPY_FILES,$(sort $(_product_list_vars)))
+_lv_var_names := \
+$(sort $(filter \
+PRODUCT_COPY_FILES \
+PRODUCT_PACKAGES \
+PRODUCT_PACKAGES_DEBUG \
+PRODUCT_PACKAGES_ENG \
+PRODUCT_SOONG_NAMESPACES,$(_product_list_vars)))
 
 $(call json_start)
   $(call add_json_map,product)
