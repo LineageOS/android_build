@@ -8306,7 +8306,7 @@ ifeq ($(BOARD_OTA_RECOVERY_ENABLED),true)
 
   # Export ota_recovery images to the custom partition signing list so sign_target_files_apks
   # knows how to resign them during release signing.
-  BOARD_AVB_CUSTOM_IMAGES_PARTITION_LIST += ota_recovery_vbmeta ota_recovery_boot ota_recovery_vendor_boot
+  BOARD_AVB_CUSTOMIMAGES_PARTITION_LIST += ota_recovery_vbmeta ota_recovery_boot ota_recovery_vendor_boot
   BOARD_AVB_OTA_RECOVERY_VBMETA_KEY_PATH ?= $(BOARD_AVB_OTA_RECOVERY_KEY_PATH)
   BOARD_AVB_OTA_RECOVERY_VBMETA_ALGORITHM ?= SHA256_RSA8192
   BOARD_AVB_OTA_RECOVERY_BOOT_KEY_PATH ?= $(BOARD_AVB_KEY_PATH)
@@ -8315,7 +8315,7 @@ ifeq ($(BOARD_OTA_RECOVERY_ENABLED),true)
   BOARD_AVB_OTA_RECOVERY_VENDOR_BOOT_ALGORITHM ?= SHA256_RSA4096
 
   ifeq ($(SOONG_CONFIG_ota_recovery_build_init_boot),true)
-    BOARD_AVB_CUSTOM_IMAGES_PARTITION_LIST += ota_recovery_init_boot
+    BOARD_AVB_CUSTOMIMAGES_PARTITION_LIST += ota_recovery_init_boot
     BOARD_AVB_OTA_RECOVERY_INIT_BOOT_KEY_PATH ?= $(BOARD_AVB_KEY_PATH)
     BOARD_AVB_OTA_RECOVERY_INIT_BOOT_ALGORITHM ?= SHA256_RSA4096
   endif
