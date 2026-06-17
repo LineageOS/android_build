@@ -1921,6 +1921,7 @@ _make_modules_json := \
 _soong_api_config_2_var_names := \
   PRODUCT_OUT \
   SOONG_OUT_DIR \
+  TARGET_BUILD_VARIANT \
   INSTALLED_SYSTEM_OTHER_ODEX_MARKER
 
 $(call json_start)
@@ -1931,11 +1932,15 @@ $(call json_start)
     $(call add_json_str, BuildFingerprintFile, build_fingerprint-$(TARGET_PRODUCT).txt)
     $(call add_json_str_array,installed_files,$(installed_files))
     $(call add_json_str_array,KERNEL_MODULE_COPY_FILES,$(KERNEL_MODULE_COPY_FILES))
-    $(call add_json_str_array,KERNEL_MODULES_BLOCKLIST,$(ALL_KERNEL_MODULES_BLOCKLIST))
-    $(call add_json_str_array,INSTALLED_BUILD_PROP_FILES,$(ALL_INSTALLED_BUILD_PROP_FILES))
+    $(call add_json_str_array,ALL_KERNEL_MODULES_BLOCKLIST,$(ALL_KERNEL_MODULES_BLOCKLIST))
+    $(call add_json_str_array,ALL_INSTALLED_BUILD_PROP_FILES,$(ALL_INSTALLED_BUILD_PROP_FILES))
     $(call add_json_str_array,INSTALLED_PRODUCT_SYSTEM_OTHER_AVBKEY_TARGET,$(INSTALLED_PRODUCT_SYSTEM_OTHER_AVBKEY_TARGET))
     $(call add_json_str_array,ALL_FSVERITY_BUILD_MANIFEST_APK,$(ALL_FSVERITY_BUILD_MANIFEST_APK))
     $(call add_json_str_array,linker_config_files,$(SYSTEM_LINKER_CONFIG) $(product_linker_config_file) $(vendor_linker_config_file))
+    $(call add_json_str_array,event_log_tags_file,$(event_log_tags_file))
+    $(call add_json_str_array,PARTITION_COMPAT_SYMLINKS,$(PARTITION_COMPAT_SYMLINKS))
+    $(call add_json_str_array,ALL_FLAGS_FILES,$(ALL_FLAGS_FILES))
+    $(call add_json_str_array,ALL_ROOTDIR_SYMLINKS,$(ALL_ROOTDIR_SYMLINKS))
   $(call end_json_map)
 $(call json_end)
 
