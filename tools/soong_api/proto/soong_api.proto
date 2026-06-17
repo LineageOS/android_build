@@ -167,6 +167,12 @@ message Module {
   // True if the module is a legacy Make module.
   bool is_make_module = 24;
 
+  // True if the module is a prebuilt module.
+  bool is_prebuilt = 26;
+
+  // For make modules only, paths of LICENSE/NOTICE files.
+  repeated string notice_files = 27;
+
   // 4. Module-Specific Extended Info
   // Utilizing `oneof` to enforce strict boundaries between mutually exclusive
   // module properties (e.g. language-specific properties vs test configs).
@@ -179,7 +185,7 @@ message Module {
     PackageInfo package_info = 18;
     TeamInfo team_info = 19;
     CipdPackageInfo cipd_package_info = 22;
-    // Next ID: 26
+    // Next ID: 28
   }
 }
 
