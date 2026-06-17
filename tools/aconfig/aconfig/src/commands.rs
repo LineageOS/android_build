@@ -501,11 +501,15 @@ pub fn dump_parsed_flags(
     format: DumpFormat,
     filters: &[String],
     dedup: bool,
+    verify_groups: bool,
 ) -> Result<Vec<u8>> {
     let individually_parsed_flags: Result<Vec<ProtoParsedFlags>> =
         input.iter_mut().map(|i| i.try_parse_flags()).collect();
     let parsed_flags: ProtoParsedFlags =
         aconfig_protos::parsed_flags::merge(individually_parsed_flags?, dedup)?;
+    if verify_groups {
+        aconfig_protos::parsed_flags::verify_group_flags(&parsed_flags)?;
+    }
     let filters: Vec<Box<DumpPredicate>> = if filters.is_empty() {
         vec![Box::new(|_| true)]
     } else {
@@ -1897,6 +1901,7 @@ mod tests {
             DumpFormat::Custom("{fully_qualified_name}".to_string()),
             &[],
             false,
+            false,
         )
         .unwrap();
         let text = std::str::from_utf8(&bytes).unwrap();
@@ -1913,6 +1918,7 @@ mod tests {
                 "container:system+state:ENABLED".to_string(),
                 "container:system+permission:READ_WRITE".to_string(),
             ],
+            false,
             false,
         )
         .unwrap();
@@ -1935,8 +1941,8 @@ mod tests {
     fn test_dump_textproto_format_dedup() {
         let input = parse_test_flags_as_input();
         let input2 = parse_test_flags_as_input();
-        let bytes =
-            dump_parsed_flags(vec![input, input2], DumpFormat::Textproto, &[], true).unwrap();
+        let bytes = dump_parsed_flags(vec![input, input2], DumpFormat::Textproto, &[], true, false)
+            .unwrap();
         let text = std::str::from_utf8(&bytes).unwrap();
         assert_eq!(
             None,
@@ -1945,6 +1951,116 @@ mod tests {
                 text.trim()
             )
         );
+    }
+
+    #[test]
+    fn test_dump_verify_groups() {
+        let text_proto = r#"
+parsed_flag {
+    package: "com.first"
+    name: "first"
+    namespace: "first_ns"
+    description: "This is the description of the first flag."
+    bug: "SOME_BUG"
+    state: DISABLED
+    permission: READ_ONLY
+    trace {
+        source: "flags.declarations"
+        state: DISABLED
+        permission: READ_ONLY
+    }
+    container: "system"
+    metadata {
+        storage: NONE
+    }
+    type: FLAG_TYPE_BOOLEAN
+    grouped_by {
+        package: "com.android.settings"
+        name: "my_group"
+    }
+}
+"#;
+        let parsed_flags: ProtoParsedFlags =
+            aconfig_protos::parsed_flags::try_from_text_proto(text_proto).unwrap();
+        let binary_proto = parsed_flags.write_to_bytes().unwrap();
+        let input = Input {
+            source: "test_dump_verify_groups".to_string(),
+            reader: Box::new(std::io::Cursor::new(binary_proto)),
+        };
+        let error = dump_parsed_flags(
+            vec![input],
+            DumpFormat::Textproto,
+            &[],
+            false,
+            true, // verify_groups
+        )
+        .unwrap_err();
+        assert!(
+            format!("{error:?}")
+                .contains("grouped flag com.first.first is grouped by com.android.settings.my_group, but com.android.settings.my_group does not exist")
+        );
+
+        // valid input: parsed flag with grouped_by and the group flag exists
+        let text_proto = r#"
+parsed_flag {
+    package: "com.android.settings"
+    name: "my_group"
+    namespace: "settings_ns"
+    description: "This is a group flag."
+    bug: "SOME_BUG"
+    state: DISABLED
+    permission: READ_ONLY
+    trace {
+        source: "flags.declarations"
+        state: DISABLED
+        permission: READ_ONLY
+    }
+    container: "system"
+    metadata {
+        storage: NONE
+        purpose: PURPOSE_FLAG_GROUP
+    }
+    type: FLAG_TYPE_BOOLEAN
+}
+parsed_flag {
+    package: "com.first"
+    name: "first"
+    namespace: "first_ns"
+    description: "This is the description of the first flag."
+    bug: "SOME_BUG"
+    state: DISABLED
+    permission: READ_ONLY
+    trace {
+        source: "flags.declarations"
+        state: DISABLED
+        permission: READ_ONLY
+    }
+    container: "system"
+    metadata {
+        storage: NONE
+    }
+    type: FLAG_TYPE_BOOLEAN
+    grouped_by {
+        package: "com.android.settings"
+        name: "my_group"
+    }
+}
+"#;
+        let parsed_flags: ProtoParsedFlags =
+            aconfig_protos::parsed_flags::try_from_text_proto(text_proto).unwrap();
+        let binary_proto = parsed_flags.write_to_bytes().unwrap();
+        let input = Input {
+            source: "test_dump_verify_groups_success".to_string(),
+            reader: Box::new(std::io::Cursor::new(binary_proto)),
+        };
+        let result = dump_parsed_flags(
+            vec![input],
+            DumpFormat::Textproto,
+            &[],
+            false,
+            true, // verify_groups
+        );
+        assert!(result.is_ok());
     }
 
     fn parse_test_flags_as_input() -> Input {

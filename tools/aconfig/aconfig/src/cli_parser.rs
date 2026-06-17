@@ -1,9 +1,9 @@
 use crate::codegen::CodegenMode;
 use crate::dump::DumpFormat;
-use aconfig_storage_file::{StorageFileType, DEFAULT_FILE_VERSION, MAX_SUPPORTED_FILE_VERSION};
+use aconfig_storage_file::{DEFAULT_FILE_VERSION, MAX_SUPPORTED_FILE_VERSION, StorageFileType};
 
-use anyhow::{anyhow, bail, ensure, Context, Result};
-use clap::{builder::ArgAction, builder::EnumValueParser, Arg, ArgMatches, Command};
+use anyhow::{Context, Result, anyhow, bail, ensure};
+use clap::{Arg, ArgMatches, Command, builder::ArgAction, builder::EnumValueParser};
 use core::any::Any;
 use std::ffi::OsString;
 use std::io::BufRead;
@@ -158,6 +158,7 @@ pub enum ParsedCommand {
         format: DumpFormat,
         filters: Vec<String>,
         dedup: bool,
+        verify_groups: bool,
         out_path: String,
     },
     CreateStorage {
@@ -281,6 +282,13 @@ fn build_cli() -> Command {
                         .num_args(0)
                         .action(ArgAction::SetTrue)
                         .long_help(HELP_DUMP_DEDUP.trim()),
+                )
+                .arg(
+                    Arg::new("verify-groups")
+                        .long("verify-groups")
+                        .num_args(0)
+                        .action(ArgAction::SetTrue)
+                        .help("Verify group flags across all cached flags."),
                 )
                 .arg(Arg::new("out").long("out").default_value("-")),
         )
@@ -427,6 +435,7 @@ pub fn parse_args(
                 format: get_required_arg::<DumpFormat>(sub_matches, "format")?.clone(),
                 filters,
                 dedup: *get_required_arg::<bool>(sub_matches, "dedup")?,
+                verify_groups: *get_required_arg::<bool>(sub_matches, "verify-groups")?,
                 out_path: get_required_arg::<String>(sub_matches, "out")?.clone(),
             })
         }
@@ -612,7 +621,15 @@ mod tests {
         let parsed = parse_args(input_args)?;
 
         assert!(matches!(parsed, ParsedCommand::DumpCache { .. }));
-        if let ParsedCommand::DumpCache { cache_paths, format, filters, dedup, out_path } = parsed {
+        if let ParsedCommand::DumpCache {
+            cache_paths,
+            format,
+            filters,
+            dedup,
+            verify_groups,
+            out_path,
+        } = parsed
+        {
             assert_eq!(cache_paths.len(), 2);
             assert!(cache_paths.iter().any(|c| c == "cache1.pb"));
             assert!(cache_paths.iter().any(|c| c == "cache2.pb"));
@@ -621,6 +638,7 @@ mod tests {
             assert_eq!(filters[0], "package:com.foo");
             assert_eq!(filters[1], "state:ENABLED+type:FLAG_TYPE_BOOLEAN+value:ENABLED+name:bar");
             assert!(dedup);
+            assert!(!verify_groups);
             assert_eq!(out_path, "/tmp/dump.txt");
         }
         Ok(())

@@ -552,6 +552,14 @@ pub mod parsed_flags {
                     grouped_by.fully_qualified_name(),
                     grouped_by.fully_qualified_name()
                 );
+                ensure!(
+                    group_flag.container() == parsed_flag.container(),
+                    "bad parsed flags: grouped flag {} [{}] is grouped by {} [{}], but they belong to different containers",
+                    parsed_flag.fully_qualified_name(),
+                    parsed_flag.container(),
+                    grouped_by.fully_qualified_name(),
+                    group_flag.container()
+                );
             }
         }
         Ok(())
@@ -1903,6 +1911,59 @@ parsed_flag {
         assert!(
             format!("{error:?}")
                 .contains("grouped flag com.first.first is grouped by com.android.settings.my_group, but com.android.settings.my_group is not a group flag")
+        );
+
+        // bad input: parsed flag with grouped_by, but the group flag belongs to a different container
+        let text_proto = r#"
+parsed_flag {
+    package: "com.android.settings"
+    name: "my_group"
+    namespace: "settings_ns"
+    description: "This is a group flag."
+    bug: "SOME_BUG"
+    state: DISABLED
+    permission: READ_ONLY
+    trace {
+        source: "flags.declarations"
+        state: DISABLED
+        permission: READ_ONLY
+    }
+    container: "system"
+    metadata {
+        storage: NONE
+        purpose: PURPOSE_FLAG_GROUP
+    }
+    type: FLAG_TYPE_BOOLEAN
+}
+parsed_flag {
+    package: "com.first"
+    name: "first"
+    namespace: "first_ns"
+    description: "This is the description of the first flag."
+    bug: "SOME_BUG"
+    state: DISABLED
+    permission: READ_ONLY
+    trace {
+        source: "flags.declarations"
+        state: DISABLED
+        permission: READ_ONLY
+    }
+    container: "vendor"
+    metadata {
+        storage: NONE
+    }
+    type: FLAG_TYPE_BOOLEAN
+    grouped_by {
+        package: "com.android.settings"
+        name: "my_group"
+    }
+}
+"#;
+        let parsed_flags: ProtoParsedFlags = try_from_text_proto(text_proto).unwrap();
+        let error = parsed_flags::verify_group_flags(&parsed_flags).unwrap_err();
+        assert!(
+            format!("{error:?}")
+                .contains("grouped flag com.first.first [vendor] is grouped by com.android.settings.my_group [system], but they belong to different containers")
         );
 
         // valid input: parsed flag with grouped_by and the group flag exists

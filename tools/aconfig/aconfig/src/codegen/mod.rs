@@ -19,9 +19,9 @@ pub mod java;
 pub mod rust;
 
 use crate::commands::should_include_flag;
-use aconfig_protos::{is_valid_name_ident, is_valid_package_ident};
 use aconfig_protos::{ParsedFlagExt, ProtoParsedFlag};
-use anyhow::{ensure, Result};
+use aconfig_protos::{is_valid_name_ident, is_valid_package_ident};
+use anyhow::{Result, ensure};
 use clap::ValueEnum;
 use std::collections::HashMap;
 
