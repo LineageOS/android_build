@@ -52,10 +52,6 @@ public class FlagValueList {
         return mHeader;
     }
 
-    public int size() {
-        return mHeader.mNumBooleanFlags + mHeader.mNumInt64Flags;
-    }
-
     public static class Header {
 
         private int mVersion;
