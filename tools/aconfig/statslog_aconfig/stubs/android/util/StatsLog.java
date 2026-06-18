@@ -101,7 +101,6 @@ public final class StatsLog {
      *
      * @param buffer The encoded buffer of data to write.
      * @param size   The number of bytes from the buffer to write.
-     * @hide
      * @deprecated Use {@link write(final StatsEvent statsEvent)} instead.
      *
      */
@@ -116,7 +115,6 @@ public final class StatsLog {
      * No further action should be taken on the StatsEvent object following this call.
      *
      * @param statsEvent The StatsEvent object containing the encoded buffer of data to write.
-     * @hide
      */
     public static void write(final StatsEvent statsEvent) {
         throw new RuntimeException("Stub!");

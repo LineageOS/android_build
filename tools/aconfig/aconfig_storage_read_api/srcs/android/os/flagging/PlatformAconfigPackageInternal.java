@@ -36,7 +36,6 @@ import android.compat.annotation.UnsupportedAppUsage;
  * cache information related to one package. To read flags from a different package, a new instance
  * of this class should be {@link #load loaded}.
  *
- * @hide
  */
 public class PlatformAconfigPackageInternal {
 
@@ -59,7 +58,6 @@ public class PlatformAconfigPackageInternal {
      * @param packageFingerprint The expected fingerprint of the package.
      * @return An instance of {@link PlatformAconfigPackageInternal} representing the loaded
      *     package.
-     * @hide
      */
     @UnsupportedAppUsage
     public static PlatformAconfigPackageInternal load(String packageName, long packageFingerprint) {
@@ -92,7 +90,6 @@ public class PlatformAconfigPackageInternal {
      *
      * @param index The index of the flag within the package.
      * @return The boolean value of the flag.
-     * @hide
      */
     @UnsupportedAppUsage
     public boolean getBooleanFlagValue(int index) {
