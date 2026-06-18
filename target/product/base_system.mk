@@ -661,6 +661,12 @@ ifneq (,$(RELEASE_AISEAL_FRAMEWORK))
         AppSearchAiSealConfig
 endif
 
+ifeq ($(RELEASE_ZYGOTE_AWARE_PAGE_TABLE_SHARING),true)
+    PRODUCT_PACKAGES += \
+        libinit_bundle \
+        libzygote_bundle
+endif
+
 PRODUCT_PRODUCT_PROPERTIES +=  \
     android.transparency.roots_url=https://android.googleapis.com/attestation/root
 
