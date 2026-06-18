@@ -63,6 +63,9 @@ public class ModuleConverter {
     private static final String KEY_LICENSES = "licenses";
     private static final String KEY_INSTALL_FILES = "install_files";
     private static final String KEY_BUILT_FILES = "built_files";
+    private static final String KEY_IS_MAKE_MODULE = "is_make_module";
+    private static final String KEY_IS_PREBUILT = "is_prebuilt";
+    private static final String KEY_NOTICE_FILES = "notice_files";
 
     // Variant Info Constants
     private static final String KEY_OS = "os";
@@ -134,9 +137,12 @@ public class ModuleConverter {
         setBooleanIfPresent(obj, KEY_TEST_ONLY, builder::setTestOnly);
         setBooleanIfPresent(obj, KEY_TOP_LEVEL_TARGET, builder::setTopLevelTarget);
         setStringIfPresent(obj, KEY_TEAM, builder::setTeam);
+        setBooleanIfPresent(obj, KEY_IS_MAKE_MODULE, builder::setIsMakeModule);
+        setBooleanIfPresent(obj, KEY_IS_PREBUILT, builder::setIsPrebuilt);
 
         populateRepeatedString(obj, KEY_INSTALL_FILES, builder::addInstallFiles);
         populateRepeatedString(obj, KEY_BUILT_FILES, builder::addBuiltFiles);
+        populateRepeatedString(obj, KEY_NOTICE_FILES, builder::addNoticeFiles);
 
         // 2. Variant Info
         VariantInfo.Builder variantBuilder = builder.getVariantInfoBuilder();

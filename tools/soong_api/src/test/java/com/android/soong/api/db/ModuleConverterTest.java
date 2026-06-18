@@ -241,4 +241,27 @@ public class ModuleConverterTest {
         assertEquals("Browser2", module.getOverrideInfo().getOverridesModule());
         assertEquals("SomeOtherOverride", module.getOverrideInfo().getOverriddenBy());
     }
+
+    @Test
+    public void testConvertToProto_makeModule() {
+        String json = """
+                {
+                  "name": "my_make_module",
+                  "type": "EXECUTABLE",
+                  "is_make_module": true,
+                  "is_prebuilt": true,
+                  "notice_files": ["my_notice.txt"]
+                }
+                """;
+
+        Module module = ModuleConverter.convertToProto(json);
+
+        assertNotNull(module);
+        assertEquals("my_make_module", module.getName());
+        assertEquals("EXECUTABLE", module.getType());
+        assertEquals(true, module.getIsMakeModule());
+        assertEquals(true, module.getIsPrebuilt());
+        assertEquals(1, module.getNoticeFilesList().size());
+        assertEquals("my_notice.txt", module.getNoticeFiles(0));
+    }
 }

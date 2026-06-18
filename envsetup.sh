@@ -1103,7 +1103,7 @@ function source_vendorsetup() {
         else
             local found=
             for a in "${allowed_files[@]}"; do
-                if [[ "$T/$f" == *"$a"* ]]; then
+                if [[ "$f" == "$a" ]]; then
                     echo "including $f"
                     . "$T/$f"
                     found=y

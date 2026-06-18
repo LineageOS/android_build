@@ -1884,24 +1884,21 @@ $(SOONG_OUT_DIR)/compliance-metadata/$(TARGET_PRODUCT)/installed_files.stamp: $(
 # directory, which is typically where the module's actual LOCAL_PATH is defined.
 define add-make-module-to-json
   $(call add_json_map_anon) \
-    $(call add_json_str, name, $(1)) \
-    $(call add_json_str, type, $(sort $(ALL_MODULES.$(1).MAKE_MODULE_TYPE))) \
-    $(call add_json_str, path, $(lastword $(sort $(ALL_MODULES.$(1).PATH)))) \
+    $(call add_json_str, name, $(1))
+    $(call add_json_str, type, $(sort $(ALL_MODULES.$(1).MAKE_MODULE_TYPE)))
+    $(call add_json_str, path, $(lastword $(sort $(ALL_MODULES.$(1).PATH))))
     $(if $(strip $(ALL_MODULES.$(1).INSTALLED)), \
-      $(call add_json_list, install_files, $(sort $(ALL_MODULES.$(1).INSTALLED)))) \
-    $(call add_json_bool, is_make_module, true) \
+      $(call add_json_list, install_files, $(sort $(ALL_MODULES.$(1).INSTALLED))))
+    $(call add_json_bool, is_make_module, true)
+    $(call add_json_bool,is_prebuilt,$(ALL_MODULES.$(1).IS_PREBUILT_MAKE_MODULE))
     $(if $(strip $(ALL_MODULES.$(1).BUILT)), \
-      $(call add_json_list, built_files, $(sort $(ALL_MODULES.$(1).BUILT)))) \
+      $(call add_json_list, built_files, $(sort $(ALL_MODULES.$(1).BUILT))))
     $(if $(strip $(ALL_MODULES.$(1).STATIC_LIBS) $(ALL_MODULES.$(1).LOCAL_STATIC_LIBRARIES)), \
-      $(call add_json_list, static_libs, $(sort $(ALL_MODULES.$(1).STATIC_LIBS) $(ALL_MODULES.$(1).LOCAL_STATIC_LIBRARIES)))) \
+      $(call add_json_list, static_libs, $(sort $(ALL_MODULES.$(1).STATIC_LIBS) $(ALL_MODULES.$(1).LOCAL_STATIC_LIBRARIES))))
     $(if $(strip $(ALL_MODULES.$(1).WHOLE_STATIC_LIBS)), \
-      $(call add_json_list, whole_static_libs, $(sort $(ALL_MODULES.$(1).WHOLE_STATIC_LIBS)))) \
-    $(if $(strip $(ALL_MODULES.$(1).LICENSE_KINDS)), \
-      $(call add_json_list, license_kinds, $(sort $(ALL_MODULES.$(1).LICENSE_KINDS)))) \
-    $(if $(strip $(ALL_MODULES.$(1).LICENSE_CONDITIONS)), \
-      $(call add_json_list, license_kind_conditions, $(sort $(ALL_MODULES.$(1).LICENSE_CONDITIONS)))) \
+      $(call add_json_list, whole_static_libs, $(sort $(ALL_MODULES.$(1).WHOLE_STATIC_LIBS))))
     $(if $(strip $(ALL_MODULES.$(1).NOTICES)), \
-      $(call add_json_list, license_text, $(sort $(ALL_MODULES.$(1).NOTICES)))) \
+      $(call add_json_list, notice_files,  $(sort $(ALL_MODULES.$(1).NOTICES))))
   $(call end_json_map)
 endef
 
@@ -1924,6 +1921,7 @@ _make_modules_json := \
 _soong_api_config_2_var_names := \
   PRODUCT_OUT \
   SOONG_OUT_DIR \
+  TARGET_BUILD_VARIANT \
   INSTALLED_SYSTEM_OTHER_ODEX_MARKER
 
 $(call json_start)
@@ -1934,11 +1932,15 @@ $(call json_start)
     $(call add_json_str, BuildFingerprintFile, build_fingerprint-$(TARGET_PRODUCT).txt)
     $(call add_json_str_array,installed_files,$(installed_files))
     $(call add_json_str_array,KERNEL_MODULE_COPY_FILES,$(KERNEL_MODULE_COPY_FILES))
-    $(call add_json_str_array,KERNEL_MODULES_BLOCKLIST,$(ALL_KERNEL_MODULES_BLOCKLIST))
-    $(call add_json_str_array,INSTALLED_BUILD_PROP_FILES,$(ALL_INSTALLED_BUILD_PROP_FILES))
+    $(call add_json_str_array,ALL_KERNEL_MODULES_BLOCKLIST,$(ALL_KERNEL_MODULES_BLOCKLIST))
+    $(call add_json_str_array,ALL_INSTALLED_BUILD_PROP_FILES,$(ALL_INSTALLED_BUILD_PROP_FILES))
     $(call add_json_str_array,INSTALLED_PRODUCT_SYSTEM_OTHER_AVBKEY_TARGET,$(INSTALLED_PRODUCT_SYSTEM_OTHER_AVBKEY_TARGET))
     $(call add_json_str_array,ALL_FSVERITY_BUILD_MANIFEST_APK,$(ALL_FSVERITY_BUILD_MANIFEST_APK))
     $(call add_json_str_array,linker_config_files,$(SYSTEM_LINKER_CONFIG) $(product_linker_config_file) $(vendor_linker_config_file))
+    $(call add_json_str_array,event_log_tags_file,$(event_log_tags_file))
+    $(call add_json_str_array,PARTITION_COMPAT_SYMLINKS,$(PARTITION_COMPAT_SYMLINKS))
+    $(call add_json_str_array,ALL_FLAGS_FILES,$(ALL_FLAGS_FILES))
+    $(call add_json_str_array,ALL_ROOTDIR_SYMLINKS,$(ALL_ROOTDIR_SYMLINKS))
   $(call end_json_map)
 $(call json_end)
 

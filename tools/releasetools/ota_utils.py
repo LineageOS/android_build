@@ -841,7 +841,7 @@ class PayloadGenerator(object):
 
   def _Run(self, cmd, **kwargs):  # pylint: disable=no-self-use
     # Don't pipe (buffer) the output if verbose is set. Let
-    # brillo_update_payload write to stdout/stderr directly, so its progress can
+    # delta_generator write to stdout/stderr directly, so its progress can
     # be monitored.
     if OPTIONS.verbose:
       common.RunAndCheckOutput(cmd, stdout=None, stderr=None, **kwargs)
@@ -925,7 +925,7 @@ class PayloadGenerator(object):
       payload_signer: A PayloadSigner() instance that serves the signing work.
 
     Raises:
-      AssertionError: On any failure when calling brillo_update_payload script.
+      AssertionError: On any failure when calling delta_generator.
     """
     assert isinstance(payload_signer, PayloadSigner)
 
