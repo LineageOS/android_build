@@ -92,6 +92,7 @@ PRODUCT_PACKAGES += \
     com.android.wifi \
     ContactsProvider \
     content \
+    cpustatsd \
     CtsShimPrebuilt \
     CtsShimPrivPrebuilt \
     debuggerd\

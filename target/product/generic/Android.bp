@@ -573,6 +573,7 @@ system_image_defaults {
         "cmd",
         "content",
         "cppreopts.sh", // generic_system
+        "cpustatsd",
         "credstore",
         "debuggerd",
         "device_config",
