@@ -33,7 +33,6 @@ import java.lang.annotation.Target;
  * expresses that this is a requirement on the caller, rather than being used to "suppress" warnings
  * within the method that exceed the {@code minSdkVersion}.
  *
- * @hide
  */
 @Documented
 @Retention(CLASS)

@@ -279,6 +279,7 @@ TARGET_COPY_OUT_VENDOR_DEBUG_RAMDISK := vendor_debug_ramdisk
 TARGET_COPY_OUT_TEST_HARNESS_RAMDISK := test_harness_ramdisk
 TARGET_COPY_OUT_ROOT := root
 TARGET_COPY_OUT_RECOVERY := recovery
+TARGET_COPY_OUT_OTA_RECOVERY := ota_recovery_ramdisk
 # The directory used for optional partitions depend on the BoardConfig, so
 # they're defined to placeholder values here and swapped after reading the
 # BoardConfig, to be either the partition dir, or a subdir within 'system'.
@@ -1037,6 +1038,11 @@ TARGET_RECOVERY_ROOT_OUT := $(TARGET_RECOVERY_OUT)/root
 .KATI_READONLY := \
   TARGET_RECOVERY_OUT \
   TARGET_RECOVERY_ROOT_OUT
+
+TARGET_OTA_RECOVERY_OUT := $(PRODUCT_OUT)/$(TARGET_COPY_OUT_OTA_RECOVERY)
+.KATI_READONLY := \
+  TARGET_OTA_RECOVERY_OUT \
+
 
 TARGET_SYSLOADER_OUT := $(PRODUCT_OUT)/sysloader
 TARGET_SYSLOADER_ROOT_OUT := $(TARGET_SYSLOADER_OUT)/root
