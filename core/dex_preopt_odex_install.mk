@@ -445,7 +445,20 @@ ifneq (true, $(PRODUCT_BROKEN_DEPRECATED_MK_SYSTEM_SERVER_JARS))
   endif
 endif
 
+my_run_dexpreopt :=
 ifdef LOCAL_DEX_PREOPT
+  ifeq (true,$(USE_BUILD_TIME_DEXOPT))
+    ifeq (APPS,$(LOCAL_MODULE_CLASS))
+      # Defer to build-time dexopt
+    else
+      my_run_dexpreopt := true
+    endif
+  else
+    my_run_dexpreopt := true
+  endif
+endif
+
+ifeq (true,$(my_run_dexpreopt))
   # System server jars must be copied into predefined locations expected by
   # dexpreopt. Copy rule must be exposed to Ninja (as it uses these files as
   # inputs), so it cannot go in dexpreopt.sh.
@@ -573,7 +586,8 @@ $(newline)	unzip -qoDD -d $(PRODUCT_OUT) $(my_dexpreopt_zip) $(installed_dex_fil
   my_dexpreopt_script :=
   my_dexpreopt_zip :=
   my_dexpreopt_zip_contents :=
-endif # LOCAL_DEX_PREOPT
+endif # my_run_dexpreopt
 endif # my_create_dexpreopt_config
 
 my_dexpreopt_libs_all :=
+my_run_dexpreopt :=

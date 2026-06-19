@@ -46,7 +46,7 @@ $(foreach m,$(ALL_MODULES),\
 # $(1): partition mount point (e.g., $(TARGET_OUT))
 # $(2): list of absolute file paths for the partition (e.g., $(INTERNAL_SYSTEMIMAGE_FILES))
 define get-dexopt-source-relative-files
-$(filter app/%.apk priv-app/%.apk %.jar %.prof %.vdex %.oat %.art %.prop apex/%.apex apex/%.capex etc/permissions/%.xml etc/classpaths/%.pb,$(patsubst $(1)/%,%,$(2) $(filter $(1)/%,$(ALL_INSTALLED_BUILD_PROP_FILES))))
+$(filter app/%.apk priv-app/%.apk %.jar %.prof %.vdex %.oat %.art %.prop apex/%.apex apex/%.capex etc/permissions/%.xml etc/classpaths/%.pb,$(patsubst $(1)/%,%,$(sort $(2) $(filter $(1)/%,$(ALL_INSTALLED_BUILD_PROP_FILES)))))
 endef
 
 # create dexopt_source.zip and etc/dexpreopt_config.json for a partition
@@ -59,12 +59,25 @@ $(1)_dexopt_arg_file := $$($(1)_dexopt_intermediates)/dexopt_source_args.lst
 $(1)_dexopt_config_json := $$($(1)_dexopt_intermediates)/dexpreopt_config.json
 
 $(1)_installed_file_list := $$(filter $(2)/%,$$(ALL_DEFAULT_INSTALLED_MODULES))
+$(1)_dexopt_source_zip_files := $$(call get-dexopt-source-relative-files,$(2),$$($(1)_installed_file_list))
 
-$$($(1)_dexopt_arg_file):
+$$($(1)_dexopt_arg_file): PRIVATE_SOURCE_RELATIVE_FILES := $$($(1)_dexopt_source_zip_files)
+$$($(1)_dexopt_arg_file): $$(foreach f,$$($(1)_dexopt_source_zip_files),$(2)/$$(f))
 	@mkdir -p $$(dir $$@)
-	@rm -f $$@
-	$$(foreach f,$$(call get-dexopt-source-relative-files,$(2),$$($(1)_installed_file_list)),echo "-e $$(f) -f $(2)/$$(f)" >> $$@ ;)
-	@echo "-e etc/dexpreopt_config.json -f $$($(1)_dexopt_config_json)" >> $$@
+	@rm -f $$@.tmp
+	$$(foreach f,$$(PRIVATE_SOURCE_RELATIVE_FILES),\
+	  if [ -L "$(2)/$$(f)" ]; then \
+	    target=$$$$(readlink "$(2)/$$(f)"); \
+	    if [[ $$$$target == /* ]]; then \
+	      echo "WARNING: skipping absolute symlink $(2)/$$(f) -> $$$$target"; \
+	    else \
+	      echo "-e $$(f) -f $(2)/$$(f)" >> $$@.tmp; \
+	    fi; \
+	  else \
+	    echo "-e $$(f) -f $(2)/$$(f)" >> $$@.tmp; \
+	  fi;)
+	@echo "-e etc/dexpreopt_config.json -f $$($(1)_dexopt_config_json)" >> $$@.tmp
+	@if ! cmp -s $$@.tmp $$@; then mv $$@.tmp $$@; else rm -f $$@.tmp; fi
 
 $(1)_dexopt_files := $$(filter $$(dexopt_app_patterns),$$(call get-dexopt-source-relative-files,$(2),$$($(1)_installed_file_list)))
 
