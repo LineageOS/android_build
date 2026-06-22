@@ -1736,6 +1736,7 @@ class InstallRecoveryScriptFormatTest(test_utils.ReleaseToolsTestCase):
                                                         self._info)
 
   @test_utils.SkipIfExternalToolsUnavailable()
+  @unittest.skip("deprecated non-ab (needs imgdiff)")
   def test_recovery_from_boot(self):
     recovery_image = common.File("recovery.img", self.recovery_data)
     self._out_tmp_sink("recovery.img", recovery_image.data, "IMAGES")

@@ -602,6 +602,7 @@ python_defaults {
         "ota_package_parser.py",
         "sign_apex.py",
         "sign_target_files_apks.py",
+        "ota_from_raw_img.py",
         "validate_target_files.py",
         "merge_ota.py",
         ":releasetools_merge_sources",
@@ -627,6 +628,7 @@ python_defaults {
     ],
     device_common_data: [
         ":com.android.apex.compressed.v1",
+        ":com.android.apex.compressed.v1{.apex}",
         ":com.android.apex.vendor.foo.with_vintf",
     ],
     target: {
@@ -638,6 +640,16 @@ python_defaults {
     required: [
         "apexd_host",
         "deapexer",
+        "care_map_generator",
+        "checkvintf",
+        "delta_generator",
+        "mkuserimg_mke2fs",
+        "img2simg",
+        "simg2img",
+        "tune2fs",
+        "e2fsck",
+        "mkbootimg",
+        "boot_signer",
     ],
 }
 

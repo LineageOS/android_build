@@ -137,8 +137,6 @@ from common import ExternalError
 logger = logging.getLogger(__name__)
 
 OPTIONS = common.OPTIONS
-# Always turn on verbose logging.
-OPTIONS.verbose = True
 OPTIONS.framework_target_files = None
 OPTIONS.framework_item_list = []
 OPTIONS.framework_misc_info_keys = []
@@ -519,6 +517,7 @@ def main():
   perform the heavy lifting.
   """
 
+  OPTIONS.verbose = True
   common.InitLogging()
 
   def option_handler(o, a):
