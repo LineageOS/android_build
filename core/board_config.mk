@@ -1123,3 +1123,10 @@ ifeq (true,$(BOARD_MOVE_RECOVERY_RESOURCES_TO_VENDOR_BOOT))
       both true. Recovery resources should be installed to either boot or vendor_boot, but not both)
   endif
 endif
+
+# Default EROFS compressor
+ifeq ($(BOARD_EROFS_USE_LEGACY_COMPRESSION),true)
+  BOARD_EROFS_COMPRESSOR ?= lz4
+else
+  BOARD_EROFS_COMPRESSOR ?= lz4hc,9
+endif
