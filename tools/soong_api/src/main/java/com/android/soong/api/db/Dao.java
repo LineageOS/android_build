@@ -64,6 +64,11 @@ public interface Dao {
     List<Module> getModulesByTypes(List<String> types) throws Exception;
 
     /**
+     * Retrieves modules by a list of database IDs.
+     */
+    List<Module> getModulesByIds(List<String> ids) throws Exception;
+
+    /**
      * Retrieves configuration of a build.
      */
     public Config getConfig() throws SQLException;

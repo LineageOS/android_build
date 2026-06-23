@@ -20,6 +20,8 @@ import com.android.soong.api.proto.GetAllModulesRequest;
 import com.android.soong.api.proto.GetModulesByBuiltFilesRequest;
 import com.android.soong.api.proto.GetModulesByInstallPathsRequest;
 import com.android.soong.api.proto.GetModulesByTypesRequest;
+import com.android.soong.api.proto.GetModulesByIdsRequest;
+import com.android.soong.api.proto.GetModulesByIdsResponse;
 import com.android.soong.api.proto.GetModulesRequest;
 import com.android.soong.api.proto.Module;
 import com.android.soong.api.proto.Config;
@@ -171,6 +173,18 @@ public class SoongApiClient implements AutoCloseable {
         GetModulesByTypesRequest request =
                 GetModulesByTypesRequest.newBuilder().addAllTypes(types).build();
         return blockingStub.getModulesByTypes(request);
+    }
+
+    /**
+     * Query modules by a list of database IDs.
+     *
+     * @param ids A list of database IDs.
+     * @return A list of modules matching the IDs.
+     */
+    public List<Module> getModulesByIds(List<String> ids) {
+        GetModulesByIdsRequest request =
+                GetModulesByIdsRequest.newBuilder().addAllIds(ids).build();
+        return blockingStub.getModulesByIds(request).getModulesList();
     }
 
     /**

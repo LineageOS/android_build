@@ -99,6 +99,7 @@ def main():
             for mod in modules[:5]:
                 print_module(mod)
 
+            # ==========================================
             # Example 4: Query configuration
             # ==========================================
             print(f"\n[4] Calling GetConfig()")
@@ -109,6 +110,17 @@ def main():
             print('PRODUCT_OUT =', config.groups['build'].properties['PRODUCT_OUT'].single_value)
             print('SOONG_OUT_DIR = ', config.groups['build'].properties['SOONG_OUT_DIR'].single_value)
             print('linker_config_files = ', config.groups['build'].properties['linker_config_files'].list_value)
+
+            # ==========================================
+            # Example 5: Query by Database IDs
+            # ==========================================
+            query_ids = [1, 2]
+            print(f"\n[5] Querying GetModulesByIds (IDs: {query_ids})")
+            print("-" * 50)
+
+            modules = client.GetModulesByIds(query_ids)
+            for mod in modules:
+                print_module(mod)
 
             print("-" * 50)
             print("Done.")
