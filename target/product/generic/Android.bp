@@ -640,7 +640,6 @@ system_image_defaults {
         "lpdump", // base_system
         "lshal", // base_system
         "make_f2fs", // media_system
-        "mdnsd", // base_system
         "media_profiles_V1_0.dtd", // base_system
         "mediacodec.policy", // base_system
         "mediacodeclist_generator", // base_system
