@@ -76,7 +76,6 @@ fn decide_what_to_unpack<P: AsRef<Path>>(
         File::open(&module_info_path).with_context(|| format!("open {module_info_path:?}"))?;
     let module_info = mainline_modules_info::parse_mainline_module_info_json(file)?;
 
-    let mut modified_projects: Vec<String> = vec![];
     let regex = Regex::new(r"/mainline-sdks/for-next-build/current/(.*?)/sdk/.*\.zip").unwrap();
     for zip_path in glob(&format!(
         "{}/mainline-sdks/for-next-build/current/*/sdk/*.zip",
@@ -87,32 +86,21 @@ fn decide_what_to_unpack<P: AsRef<Path>>(
         let caps = regex
             .captures(&zip_str)
             .ok_or_else(|| anyhow!("regex does not match string {zip_str:?}"))?;
-        let project = module_info.get(&caps[1]).ok_or_else(|| {
+        let _ = module_info.get(&caps[1]).ok_or_else(|| {
             anyhow!(
                 "{} found in module SDK dir but not listed in mainline-modules-info.json",
                 &caps[1]
             )
         })?;
-        modified_projects.push(project.to_owned());
-
         let zip_file = File::open(&zip_path)?;
-
-        let dest_dir = android_top.join(project).join(sdk_ext_version.to_string());
-        let mut unpack_ops: HashSet<(String, String)> = zip::process_module_sdk(&zip_file)?
-            .into_iter()
-            .map(|(src, dest)| (src, dest_dir.join(dest).to_string_lossy().to_string()))
-            .collect();
-
         let dest_dir =
             android_top.join("prebuilts/sdk/extensions").join(sdk_ext_version.to_string());
-        unpack_ops.extend(
+        let unpack_ops: HashSet<(String, String)> =
             zip::process_platform_sdk_extensions(&zip_file)?
                 .into_iter()
-                .map(|(src, dest)| (src, dest_dir.join(dest).to_string_lossy().to_string())),
-        );
-
+                .map(|(src, dest)| (src, dest_dir.join(dest).to_string_lossy().to_string()))
+                .collect();
         ops.zip_archives.insert(zip_path, unpack_ops);
-        ops.projects.insert(project.into());
     }
 
     Ok(ops)
