@@ -1127,7 +1127,7 @@ class AbOtaPropertyFilesTest(PropertyFilesTestCase):
     stdoutdata, _ = proc.communicate()
     self.assertEqual(
         0, proc.returncode,
-        'Failed to run brillo_update_payload:\n{}'.format(stdoutdata))
+        'Failed to run delta_generator:\n{}'.format(stdoutdata))
 
     signed_metadata_sig_file = payload_signer.SignHashFile(metadata_sig_file)
 
