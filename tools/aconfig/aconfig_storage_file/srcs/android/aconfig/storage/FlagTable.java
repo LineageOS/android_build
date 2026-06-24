@@ -187,5 +187,17 @@ public class FlagTable {
         public int getNextOffset() {
             return mNextOffset;
         }
+
+        public boolean isBooleanType() {
+            return mFlagType == FlagType.ReadWriteBoolean
+                    || mFlagType == FlagType.ReadOnlyBoolean
+                    || mFlagType == FlagType.FixedReadOnlyBoolean;
+        }
+
+        public boolean isInt64Type() {
+            return mFlagType == FlagType.ReadWriteInt64
+                    || mFlagType == FlagType.ReadOnlyInt64
+                    || mFlagType == FlagType.FixedReadOnlyInt64;
+        }
     }
 }

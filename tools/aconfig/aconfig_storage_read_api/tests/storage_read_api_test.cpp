@@ -30,6 +30,13 @@ using namespace android::base;
 namespace api = aconfig_storage;
 namespace private_api = aconfig_storage::private_internal_api;
 
+#ifdef RELEASE_ACONFIG_PARSE_V4
+constexpr bool parse_v4_enabled = true;
+#else
+constexpr bool parse_v4_enabled = false;
+#endif
+
+
 class AconfigStorageTest : public ::testing::Test {
  protected:
   Result<void> copy_file(std::string const& src_file,
@@ -293,3 +300,178 @@ TEST_F(AconfigStorageTest, test_invalid_boolean_flag_info_query) {
   ASSERT_EQ(attribute.error(),
             std::string("InvalidStorageFileOffset(Flag info offset goes beyond the end of the file.)"));
 }
+
+/// Test package context query on version 4 files
+TEST_F(AconfigStorageTest, test_package_context_query_v4) {
+  setup_files_for_version("4");
+  auto mapped_file_result = private_api::get_mapped_file_impl(
+      storage_dir, "mockup", api::StorageFileType::package_map);
+  ASSERT_TRUE(mapped_file_result.ok());
+  auto mapped_file = std::unique_ptr<api::MappedStorageFile>(*mapped_file_result);
+
+  auto context = api::get_package_read_context(
+      *mapped_file, "com.android.aconfig.storage.test_1");
+  if (parse_v4_enabled) {
+    ASSERT_TRUE(context.ok());
+    ASSERT_TRUE(context->package_exists);
+    ASSERT_EQ(context->package_id, 0);
+    ASSERT_EQ(context->boolean_start_index, 0);
+    ASSERT_EQ(context->int_start_index, 0);
+    ASSERT_EQ(context->fingerprint, 15248948510590158086ULL);
+
+    context = api::get_package_read_context(
+        *mapped_file, "com.android.aconfig.storage.test_2");
+    ASSERT_TRUE(context.ok());
+    ASSERT_TRUE(context->package_exists);
+    ASSERT_EQ(context->package_id, 1);
+    ASSERT_EQ(context->boolean_start_index, 3);
+    ASSERT_EQ(context->int_start_index, 0);
+    ASSERT_EQ(context->fingerprint, 16866824318612615213ULL);
+
+    context = api::get_package_read_context(
+        *mapped_file, "com.android.aconfig.storage.test_4");
+    ASSERT_TRUE(context.ok());
+    ASSERT_TRUE(context->package_exists);
+    ASSERT_EQ(context->package_id, 2);
+    ASSERT_EQ(context->boolean_start_index, 6);
+    ASSERT_EQ(context->int_start_index, 1);
+    ASSERT_EQ(context->fingerprint, 2866845680295358604ULL);
+
+    context = api::get_package_read_context(
+        *mapped_file, "com.android.aconfig.storage.test_int");
+    ASSERT_TRUE(context.ok());
+    ASSERT_TRUE(context->package_exists);
+    ASSERT_EQ(context->package_id, 3);
+    ASSERT_EQ(context->boolean_start_index, 8);
+    ASSERT_EQ(context->int_start_index, 2);
+    ASSERT_EQ(context->fingerprint, 1285075473159618136ULL);
+  } else {
+    ASSERT_FALSE(context.ok());
+    // When flag RELEASE_ACONFIG_PARSE_V4 is off, v4 files return HigherStorageFileVersion.
+    ASSERT_NE(context.error().find("HigherStorageFileVersion"), std::string::npos);
+  }
+}
+
+/// Test flag context query on version 4 files
+TEST_F(AconfigStorageTest, test_flag_context_query_v4) {
+  setup_files_for_version("4");
+  auto mapped_file_result = private_api::get_mapped_file_impl(
+      storage_dir, "mockup", api::StorageFileType::flag_map);
+  ASSERT_TRUE(mapped_file_result.ok());
+  auto mapped_file = std::unique_ptr<api::MappedStorageFile>(*mapped_file_result);
+
+  auto baseline = std::vector<std::tuple<int, std::string, api::StoredFlagType, int>>{
+    {0, "disabled_rw", api::StoredFlagType::ReadWriteBoolean, 0},
+    {2, "fixed_ro_int", api::StoredFlagType::FixedReadOnlyInt64, 0},
+    {1, "enabled_fixed_ro", api::StoredFlagType::FixedReadOnlyBoolean, 1},
+    {3, "ro_int", api::StoredFlagType::ReadOnlyInt64, 0},
+    {0, "enabled_rw", api::StoredFlagType::ReadWriteBoolean, 2},
+    {1, "enabled_ro", api::StoredFlagType::ReadOnlyBoolean, 2},
+    {1, "rw_int", api::StoredFlagType::ReadWriteInt64, 0},
+    {2, "enabled_fixed_ro", api::StoredFlagType::FixedReadOnlyBoolean, 0},
+    {0, "enabled_ro", api::StoredFlagType::ReadOnlyBoolean, 1},
+    {2, "enabled_rw", api::StoredFlagType::ReadWriteBoolean, 1},
+    {3, "rw_int", api::StoredFlagType::ReadWriteInt64, 1},
+    {1, "disabled_rw", api::StoredFlagType::ReadWriteBoolean, 0},
+  };
+  for (auto const&[package_id, flag_name, flag_type, flag_index] : baseline) {
+    auto context = api::get_flag_read_context(*mapped_file, package_id, flag_name);
+    if (parse_v4_enabled) {
+      ASSERT_TRUE(context.ok());
+      ASSERT_TRUE(context->flag_exists);
+      ASSERT_EQ(context->flag_type, flag_type);
+      ASSERT_EQ(context->flag_index, flag_index);
+    } else {
+      ASSERT_FALSE(context.ok());
+      // When flag RELEASE_ACONFIG_PARSE_V4 is off, v4 files return HigherStorageFileVersion.
+      ASSERT_NE(context.error().find("HigherStorageFileVersion"), std::string::npos);
+    }
+  }
+}
+
+/// Test int64 flag value query on version 4 files
+TEST_F(AconfigStorageTest, test_int64_flag_value_query) {
+  setup_files_for_version("4");
+  auto mapped_file_result = private_api::get_mapped_file_impl(
+      storage_dir, "mockup", api::StorageFileType::flag_val);
+  ASSERT_TRUE(mapped_file_result.ok());
+  auto mapped_file = std::unique_ptr<api::MappedStorageFile>(*mapped_file_result);
+
+  auto expected_value = std::vector<int64_t>{42, 0, -100, 12345};
+  for (int index = 0; index < 4; ++index) {
+    auto value = api::get_int64_flag_value(*mapped_file, index);
+    if (parse_v4_enabled) {
+      ASSERT_TRUE(value.ok());
+      ASSERT_EQ(*value, expected_value[index]);
+    } else {
+      ASSERT_FALSE(value.ok());
+      // When flag RELEASE_ACONFIG_PARSE_V4 is off, v4 files return HigherStorageFileVersion.
+      ASSERT_NE(value.error().find("HigherStorageFileVersion"), std::string::npos);
+    }
+  }
+}
+
+/// Negative test for int64 query out of bounds on version 4 files
+TEST_F(AconfigStorageTest, test_invalid_int64_flag_value_query) {
+  setup_files_for_version("4");
+  auto mapped_file_result = private_api::get_mapped_file_impl(
+      storage_dir, "mockup", api::StorageFileType::flag_val);
+  ASSERT_TRUE(mapped_file_result.ok());
+  auto mapped_file = std::unique_ptr<api::MappedStorageFile>(*mapped_file_result);
+
+  auto value = api::get_int64_flag_value(*mapped_file, 4);
+  ASSERT_FALSE(value.ok());
+  if (parse_v4_enabled) {
+    ASSERT_EQ(value.error(),
+              std::string("InvalidStorageFileOffset(Flag value offset goes beyond the end of the file.)"));
+  } else {
+    ASSERT_NE(value.error().find("HigherStorageFileVersion"), std::string::npos);
+  }
+}
+
+/// Test int64 flag info query on version 4 files
+TEST_F(AconfigStorageTest, test_int64_flag_info_query) {
+  setup_files_for_version("4");
+  auto mapped_file_result = private_api::get_mapped_file_impl(
+      storage_dir, "mockup", api::StorageFileType::flag_info);
+  ASSERT_TRUE(mapped_file_result.ok());
+  auto mapped_file = std::unique_ptr<api::MappedStorageFile>(*mapped_file_result);
+
+  auto expected_value = std::vector<bool>{true, false, false, true};
+  for (int index = 0; index < 4; ++index) {
+    auto attribute = api::get_flag_attribute(*mapped_file, api::FlagValueType::Int64, index);
+    if (parse_v4_enabled) {
+      ASSERT_TRUE(attribute.ok());
+      ASSERT_EQ(*attribute & static_cast<uint8_t>(api::FlagInfoBit::HasServerOverride), 0);
+      ASSERT_EQ((*attribute & static_cast<uint8_t>(api::FlagInfoBit::IsReadWrite)) != 0,
+                expected_value[index]);
+      ASSERT_EQ(*attribute & static_cast<uint8_t>(api::FlagInfoBit::HasLocalOverride), 0);
+    } else {
+      ASSERT_FALSE(attribute.ok());
+      // When flag RELEASE_ACONFIG_PARSE_V4 is off, v4 files return HigherStorageFileVersion or
+      // InvalidFlagValueType
+      ASSERT_TRUE(attribute.error().find("InvalidFlagValueType") != std::string::npos ||
+                  attribute.error().find("HigherStorageFileVersion") != std::string::npos);
+    }
+  }
+}
+
+/// Negative test for int64 info query out of bounds on version 4 files
+TEST_F(AconfigStorageTest, test_invalid_int64_flag_info_query) {
+  setup_files_for_version("4");
+  auto mapped_file_result = private_api::get_mapped_file_impl(
+      storage_dir, "mockup", api::StorageFileType::flag_info);
+  ASSERT_TRUE(mapped_file_result.ok());
+  auto mapped_file = std::unique_ptr<api::MappedStorageFile>(*mapped_file_result);
+
+  auto attribute = api::get_flag_attribute(*mapped_file, api::FlagValueType::Int64, 4);
+  ASSERT_FALSE(attribute.ok());
+  if (parse_v4_enabled) {
+    ASSERT_EQ(attribute.error(),
+              std::string("InvalidStorageFileOffset(Flag info offset goes beyond the end of the file.)"));
+  } else {
+    ASSERT_TRUE(attribute.error().find("InvalidFlagValueType") != std::string::npos ||
+                attribute.error().find("HigherStorageFileVersion") != std::string::npos);
+  }
+}
+

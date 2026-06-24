@@ -1816,6 +1816,7 @@ $(foreach f,$(ALL_ROOTDIR_SYMLINKS),\
 	$(eval _is_rootdir_symlink.$(f):=Y) \
 )
 $(foreach m,$(ALL_NON_MODULES),$(eval _is_non_module.$(m):=Y))
+$(foreach f,$(INSTALLED_VENDOR_BUILD_PROP_TARGET),$(eval _is_vendor_build_prop.$(f):=Y))
 
 $(SOONG_OUT_DIR)/compliance-metadata/$(TARGET_PRODUCT)/make_metadata.csv:
 	rm -f $@
@@ -1824,12 +1825,12 @@ $(SOONG_OUT_DIR)/compliance-metadata/$(TARGET_PRODUCT)/make_metadata.csv:
 	  $(eval _module_name := $(ALL_INSTALLED_FILES.$f)) \
 	  $(eval _path_on_device := $(patsubst $(PRODUCT_OUT)/%,%,$f)) \
 	  $(eval _build_output_path := $(PRODUCT_OUT)/$(_path_on_device)) \
-	  $(eval _module_path := $(sort $(ALL_MODULES.$(_module_name).PATH))) \
-	  $(eval _is_soong_module := $(ALL_MODULES.$(_module_name).IS_SOONG_MODULE)) \
-	  $(eval _is_prebuilt_make_module := $(ALL_MODULES.$(_module_name).IS_PREBUILT_MAKE_MODULE)) \
 	  $(eval _product_copy_files := $(word 1,$(filter %:$(_path_on_device),$(product_copy_files_without_owner)))) \
 	  $(eval _kernel_module_copy_files := $(sort $(filter %$(_path_on_device),$(KERNEL_MODULE_COPY_FILES)))) \
-	  $(eval _is_build_prop := $(call is-build-prop,$f)) \
+	  $(eval _module_path := $(if $(_product_copy_files)$(_kernel_module_copy_files),,$(sort $(ALL_MODULES.$(_module_name).PATH)))) \
+	  $(eval _is_soong_module := $(if $(_product_copy_files)$(_kernel_module_copy_files),,$(ALL_MODULES.$(_module_name).IS_SOONG_MODULE))) \
+	  $(eval _is_prebuilt_make_module := $(if $(_product_copy_files)$(_kernel_module_copy_files),,$(ALL_MODULES.$(_module_name).IS_PREBUILT_MAKE_MODULE))) \
+	  $(eval _is_vendor_build_prop := $(_is_vendor_build_prop.$(f))) \
 	  $(eval _is_product_system_other_avbkey := $(_is_product_system_other_avbkey.$(f))) \
 	  $(eval _is_event_log_tags_file := $(_is_event_log_tags_file.$(f))) \
 	  $(eval _is_system_other_odex_marker := $(_is_system_other_odex_marker.$(f))) \
@@ -1839,11 +1840,11 @@ $(SOONG_OUT_DIR)/compliance-metadata/$(TARGET_PRODUCT)/make_metadata.csv:
 	  $(eval _is_partition_compat_symlink := $(_is_partition_compat_symlink.$(f))) \
 	  $(eval _is_flags_file := $(_is_flags_file.$(f))) \
 	  $(eval _is_rootdir_symlink := $(_is_rootdir_symlink.$(f))) \
-	  $(eval _is_platform_generated := $(if $(_is_soong_module),,$(patsubst Y%,Y,$(_is_build_prop)$(_is_product_system_other_avbkey)$(_is_event_log_tags_file)$(_is_system_other_odex_marker)$(_is_kernel_modules_blocklist)$(_is_fsverity_build_manifest_apk)$(_is_linker_config)$(_is_partition_compat_symlink)$(_is_flags_file)$(_is_rootdir_symlink)))) \
+	  $(eval _is_platform_generated := $(if $(_is_soong_module),,$(patsubst Y%,Y,$(_is_vendor_build_prop)$(_is_product_system_other_avbkey)$(_is_event_log_tags_file)$(_is_system_other_odex_marker)$(_is_kernel_modules_blocklist)$(_is_fsverity_build_manifest_apk)$(_is_linker_config)$(_is_partition_compat_symlink)$(_is_flags_file)$(_is_rootdir_symlink)))) \
 	  $(eval _static_libs := $(if $(_is_soong_module),,$(ALL_INSTALLED_FILES.$f.STATIC_LIBRARIES))) \
 	  $(eval _whole_static_libs := $(if $(_is_soong_module),,$(ALL_INSTALLED_FILES.$f.WHOLE_STATIC_LIBRARIES))) \
 	  $(eval _license_text := $(if $(_is_non_module.$(_build_output_path)),$(ALL_NON_MODULES.$(_build_output_path).NOTICES),\
-	                          $(if $(_is_partition_compat_symlink),build/soong/licenses/LICENSE,$(ALL_MODULES.$(_module_name).NOTICES)))) \
+	                          $(if $(_is_platform_generated),build/soong/licenses/LICENSE,$(ALL_MODULES.$(_module_name).NOTICES)))) \
 	  echo '$(_build_output_path),$(_module_path),$(_is_soong_module),$(_is_prebuilt_make_module),$(_product_copy_files),$(_kernel_module_copy_files),$(_is_platform_generated),$(_static_libs),$(_whole_static_libs),$(_license_text)' >> $@; \
 	)
 

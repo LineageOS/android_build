@@ -61,6 +61,23 @@ public class FlagValueListTest {
     }
 
     @Test
+    public void testFlagValueList_v4() throws Exception {
+        FlagValueList flagValueList =
+                FlagValueList.fromBytes(TestDataUtils.getTestFlagValByteBuffer(4));
+
+        boolean[] expectedBool = new boolean[] {false, true, true, false, true, true, true, true};
+        for (int i = 0; i < expectedBool.length; i++) {
+            assertEquals(expectedBool[i], flagValueList.getBoolean(i));
+        }
+
+        long[] expectedInt = new long[] {42, 0, -100, 12345};
+        assertEquals(expectedBool.length + expectedInt.length, flagValueList.size());
+        for (int i = 0; i < expectedInt.length; i++) {
+            assertEquals(expectedInt[i], flagValueList.getInt64(i));
+        }
+    }
+
+    @Test
     public void testFlagValueList_getValue() throws Exception {
         PackageTable packageTable =
                 PackageTable.fromBytes(TestDataUtils.getTestPackageMapByteBuffer(1));
