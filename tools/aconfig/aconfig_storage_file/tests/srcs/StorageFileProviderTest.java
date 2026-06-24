@@ -42,7 +42,7 @@ public class StorageFileProviderTest {
         List<String> containers = p.listContainers(excludes);
 
         // Each directory ("mock.v#") is considered its own container.
-        assertEquals(3, containers.size());
+        assertEquals(4, containers.size());
         int originalSize = containers.size();
 
         excludes = new String[] {"mock.v1"};

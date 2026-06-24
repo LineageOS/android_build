@@ -74,7 +74,8 @@ public class PackageTable {
         reader.position(mHeader.mNodeOffset);
         int fingerprintBytes = mHeader.mVersion == 1 ? 0 : FINGERPRINT_BYTES;
         int redactionBytes = mHeader.mVersion >= 3 ? 1 : 0;
-        int skipBytes = fingerprintBytes + redactionBytes + NODE_SKIP_BYTES;
+        int int64StartIndexBytes = mHeader.mVersion >= 4 ? 4 : 0;
+        int skipBytes = fingerprintBytes + redactionBytes + int64StartIndexBytes + NODE_SKIP_BYTES;
         for (int i = 0; i < mHeader.mNumPackages; i++) {
             list.add(reader.readString());
             reader.position(reader.position() + skipBytes);
@@ -149,6 +150,7 @@ public class PackageTable {
         private long mPackageFingerprint;
         private boolean mRedactExportedReads;
         private int mBooleanStartIndex;
+        private int mInt64StartIndex;
         private int mNextOffset;
         private boolean mHasPackageFingerprint;
         private boolean mHasRedactExportedReads;
@@ -161,6 +163,8 @@ public class PackageTable {
                     return fromBytesV2(reader);
                 case 3:
                     return fromBytesV3(reader);
+                case 4:
+                    return fromBytesV4(reader);
                 default:
                     throw new AconfigStorageException("Unknown version: " + version);
             }
@@ -202,9 +206,24 @@ public class PackageTable {
             return node;
         }
 
+        private static Node fromBytesV4(ByteBufferReader reader) {
+            Node node = new Node();
+            node.mPackageName = reader.readString();
+            node.mPackageId = reader.readInt();
+            node.mPackageFingerprint = reader.readLong();
+            node.mRedactExportedReads = reader.readBoolean();
+            node.mHasRedactExportedReads = true;
+            node.mBooleanStartIndex = reader.readInt();
+            node.mInt64StartIndex = reader.readInt();
+            node.mNextOffset = reader.readInt();
+            node.mNextOffset = node.mNextOffset == 0 ? -1 : node.mNextOffset;
+            node.mHasPackageFingerprint = true;
+            return node;
+        }
+
         @Override
         public int hashCode() {
-            return Objects.hash(mPackageName, mPackageId, mBooleanStartIndex, mNextOffset);
+            return Objects.hash(mPackageName, mPackageId, mBooleanStartIndex, mInt64StartIndex, mNextOffset);
         }
 
         @Override
@@ -221,6 +240,7 @@ public class PackageTable {
             return Objects.equals(mPackageName, other.mPackageName)
                     && mPackageId == other.mPackageId
                     && mBooleanStartIndex == other.mBooleanStartIndex
+                    && mInt64StartIndex == other.mInt64StartIndex
                     && mNextOffset == other.mNextOffset;
         }
 
@@ -242,6 +262,10 @@ public class PackageTable {
 
         public int getBooleanStartIndex() {
             return mBooleanStartIndex;
+        }
+
+        public int getInt64StartIndex() {
+            return mInt64StartIndex;
         }
 
         public int getNextOffset() {

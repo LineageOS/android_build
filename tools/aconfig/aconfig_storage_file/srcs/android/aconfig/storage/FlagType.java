@@ -20,7 +20,10 @@ package android.aconfig.storage;
 public enum FlagType {
     ReadWriteBoolean (0),
     ReadOnlyBoolean(1),
-    FixedReadOnlyBoolean(2);
+    FixedReadOnlyBoolean(2),
+    ReadWriteInt64(3),
+    ReadOnlyInt64(4),
+    FixedReadOnlyInt64(5);
 
     public final int type;
 
@@ -36,6 +39,12 @@ public enum FlagType {
                 return ReadOnlyBoolean;
             case 2:
                 return FixedReadOnlyBoolean;
+            case 3:
+                return ReadWriteInt64;
+            case 4:
+                return ReadOnlyInt64;
+            case 5:
+                return FixedReadOnlyInt64;
             default:
                 return null;
         }
