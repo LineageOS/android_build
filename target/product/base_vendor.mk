@@ -23,8 +23,6 @@ PRODUCT_PACKAGES += \
     init_second_stage.recovery \
     ld.config.recovery.txt \
     linker.recovery \
-    modprobe_vendor \
-    modprobe_vendor_ramdisk \
     otacerts.recovery \
     recovery \
     servicemanager.recovery \
