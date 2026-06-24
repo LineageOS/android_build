@@ -1310,6 +1310,15 @@ ifeq ($(RELEASE_ART_ENABLE_BUILD_TIME_DEXOPT),true)
 USE_BUILD_TIME_DEXOPT := true
 endif
 
+# Without dexpreopt, don't need to build-time dexopt
+ifneq ($(WITH_DEXPREOPT),true)
+  USE_BUILD_TIME_DEXOPT := false
+endif
+
+ifeq ($(WITH_DEXPREOPT_ART_BOOT_IMG_ONLY),true)
+  USE_BUILD_TIME_DEXOPT := false
+endif
+
 # Forcefully disable build time dexopt if USE_SOONG_DEFINED_SYSTEM_IMAGE and not SOONG_ONLY.
 # Supporting such configuration is really tricky, because it's ambiguous to decide where to put system dexopt rules.
 # TODO(b/521336985): do either:
