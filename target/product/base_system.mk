@@ -98,7 +98,6 @@ PRODUCT_PACKAGES += \
     device_config \
     dmctl \
     dnsmasq \
-    dmesgd \
     DownloadProvider \
     dpm \
     dump.erofs \
@@ -658,6 +657,12 @@ ifneq (,$(RELEASE_AISEAL_FRAMEWORK))
     PRODUCT_PACKAGES += \
         aisealhostservice \
         AppSearchAiSealConfig
+endif
+
+ifeq ($(RELEASE_DMESGD_RUST_BACKEND),true)
+    PRODUCT_PACKAGES += dmesgd_rust
+else
+    PRODUCT_PACKAGES += dmesgd
 endif
 
 ifeq ($(RELEASE_ZYGOTE_AWARE_PAGE_TABLE_SHARING),true)
