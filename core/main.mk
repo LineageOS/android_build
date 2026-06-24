@@ -1945,14 +1945,29 @@ $(call json_start)
   $(call end_json_map)
 $(call json_end)
 
+_CONFIG_1_JSON := $(SOONG_OUT_DIR)/soong_api/$(TARGET_PRODUCT)/config-1.json
 _CONFIG_2_JSON := $(SOONG_OUT_DIR)/soong_api/$(TARGET_PRODUCT)/config-2.json
 _config_2_json := \
   $(shell mkdir -p $(dir $(_CONFIG_2_JSON))) \
   $(file >$(_CONFIG_2_JSON),$(json_contents))
 
-# Update soong_api.zip with make-modules.json, config-*.json
+# Update soong_api.zip with make-modules.json, config-*.json only if contents changed
 _SOONG_API_ZIP := $(SOONG_OUT_DIR)/soong_api/$(TARGET_PRODUCT)/soong_api.zip
-_update_soong_api_zip := $(shell zip -1 -qj $(_SOONG_API_ZIP) $(_MAKE_MODULES_JSON) $(dir $(_CONFIG_2_JSON))/config-*.json && rm $(_MAKE_MODULES_JSON) $(dir $(_CONFIG_2_JSON))/config-*.json)
+_update_soong_api_zip := $(shell \
+  TMP_DIR=$$(mktemp -d) && \
+  unzip -qj $(_SOONG_API_ZIP) make-modules.json config-1.json config-2.json -d $$TMP_DIR 2>/dev/null; \
+  if [ $$? -eq 0 ] && \
+     cmp -s $$TMP_DIR/make-modules.json $(_MAKE_MODULES_JSON) && \
+     cmp -s $$TMP_DIR/config-1.json $(_CONFIG_1_JSON) && \
+     cmp -s $$TMP_DIR/config-2.json $(_CONFIG_2_JSON); then \
+       STATUS=0; \
+  else \
+       zip -1 -qj $(_SOONG_API_ZIP) $(_MAKE_MODULES_JSON) $(dir $(_CONFIG_2_JSON))/config-*.json; \
+       STATUS=$$?; \
+  fi; \
+  rm -rf $(_MAKE_MODULES_JSON) $(dir $(_CONFIG_2_JSON))/config-*.json $$TMP_DIR; \
+  exit $$STATUS \
+)
 
 ifneq ($(.SHELLSTATUS),0)
   $(error $(_update_soong_api_zip))
