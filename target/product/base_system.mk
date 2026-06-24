@@ -231,7 +231,6 @@ PRODUCT_PACKAGES += \
     logd \
     lpdump \
     lshal \
-    mdnsd \
     mediacodec.policy \
     mediacodeclist_generator \
     mediaextractor \
