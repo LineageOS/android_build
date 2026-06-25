@@ -667,7 +667,6 @@ endif
 
 ifeq ($(RELEASE_ZYGOTE_AWARE_PAGE_TABLE_SHARING),true)
     PRODUCT_PACKAGES += \
-        libinit_bundle \
         libzygote_bundle
 endif
 

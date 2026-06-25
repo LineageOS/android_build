@@ -1154,7 +1154,6 @@ system_image_defaults {
                 default: [],
             }) + select(release_flag("RELEASE_ZYGOTE_AWARE_PAGE_TABLE_SHARING"), {
                 true: [
-                    "libinit_bundle",
                     "libzygote_bundle",
                 ],
                 default: [],
