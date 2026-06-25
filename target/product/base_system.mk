@@ -98,7 +98,6 @@ PRODUCT_PACKAGES += \
     device_config \
     dmctl \
     dnsmasq \
-    dmesgd \
     DownloadProvider \
     dpm \
     dump.erofs \
@@ -204,7 +203,6 @@ PRODUCT_PACKAGES += \
     librtp_jni \
     libsensorservice \
     libsfplugin_ccodec \
-    libskia \
     libsonic \
     libsonivox \
     libsoundpool \
@@ -231,7 +229,6 @@ PRODUCT_PACKAGES += \
     logd \
     lpdump \
     lshal \
-    mdnsd \
     mediacodec.policy \
     mediacodeclist_generator \
     mediaextractor \
@@ -661,9 +658,14 @@ ifneq (,$(RELEASE_AISEAL_FRAMEWORK))
         AppSearchAiSealConfig
 endif
 
+ifeq ($(RELEASE_DMESGD_RUST_BACKEND),true)
+    PRODUCT_PACKAGES += dmesgd_rust
+else
+    PRODUCT_PACKAGES += dmesgd
+endif
+
 ifeq ($(RELEASE_ZYGOTE_AWARE_PAGE_TABLE_SHARING),true)
     PRODUCT_PACKAGES += \
-        libinit_bundle \
         libzygote_bundle
 endif
 

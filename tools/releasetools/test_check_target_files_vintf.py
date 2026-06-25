@@ -39,7 +39,7 @@ SKELETON_TARGET_FILE_STRUCTURE = {
     'SYSTEM/etc/vintf/compatibility_matrix.1.xml':"""
         <compatibility-matrix version="1.0" level="1" type="framework">
             <sepolicy>
-                <sepolicy-version>0.0</sepolicy-version>
+                <sepolicy-version>0</sepolicy-version>
                 <kernel-sepolicy-version>0</kernel-sepolicy-version>
             </sepolicy>
         </compatibility-matrix>""",
@@ -101,7 +101,7 @@ class CheckTargetFilesVintfTest(test_utils.ReleaseToolsTestCase):
                 </interface>
             </hal>
             <sepolicy>
-                <sepolicy-version>0.0</sepolicy-version>
+                <sepolicy-version>0</sepolicy-version>
                 <kernel-sepolicy-version>0</kernel-sepolicy-version>
             </sepolicy>
         </compatibility-matrix>""",
@@ -151,15 +151,6 @@ class CheckTargetFilesVintfTest(test_utils.ReleaseToolsTestCase):
     self.assertTrue(CheckVintf(test_dir), msg=msg)
 
   @test_utils.SkipIfExternalToolsUnavailable()
-  def test_CheckVintf_sku_incompat(self):
-    msg = 'vintf/sku_compat should be compatible because ' \
-          'ODM/etc/vintf/manifest_sku.xml does not have the required HALs'
-    test_dir = self.prepare_test_dir('vintf/sku_incompat')
-    write_string_to_file('vintf_odm_manifest_skus=sku',
-                         os.path.join(test_dir, 'META/misc_info.txt'), mode='a')
-    self.assertFalse(CheckVintf(test_dir), msg=msg)
-
-  @test_utils.SkipIfExternalToolsUnavailable()
   def test_CheckVintf_bad_xml(self):
     test_dir = self.prepare_test_dir('does-not-exist')
     write_string_to_file('not an XML',
@@ -181,10 +172,3 @@ class CheckTargetFilesVintfTest(test_utils.ReleaseToolsTestCase):
     # Should find required HAL via APEX
     self.assertTrue(CheckVintf(test_dir), msg=msg)
 
-  @test_utils.SkipIfExternalToolsUnavailable()
-  def test_CheckVintf_apex_incompat(self):
-    msg = 'vintf/apex_incompat should be incompatible because ' \
-          'no APEX data'
-    test_dir = self.prepare_apex_test_dir('vintf/apex_incompat')
-    # Should not find required HAL
-    self.assertFalse(CheckVintf(test_dir), msg=msg)

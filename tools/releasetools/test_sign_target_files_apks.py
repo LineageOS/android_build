@@ -232,14 +232,12 @@ name="apex.apexd_test_different_app.apex" public_key="system/apex/apexd/apexd_te
         os.path.join(self.testdata_dir, 'testkey.x509.pem'),
     ]
     entry_name = 'SYSTEM/etc/security/otacerts.zip'
-    output_file = common.MakeTempFile(suffix='.zip')
-    with zipfile.ZipFile(output_file, 'w', allowZip64=True) as output_zip:
-      WriteOtacerts(output_zip, entry_name, certs)
-    with zipfile.ZipFile(output_file) as input_zip:
-      self.assertIn(entry_name, input_zip.namelist())
-      otacerts_file = io.BytesIO(input_zip.read(entry_name))
-      with zipfile.ZipFile(otacerts_file) as otacerts_zip:
-        self.assertEqual(3, len(otacerts_zip.namelist()))
+    output_dir = common.MakeTempDir()
+    WriteOtacerts(output_dir, entry_name, certs)
+    otacerts_path = os.path.join(output_dir, entry_name)
+    self.assertTrue(os.path.exists(otacerts_path))
+    with zipfile.ZipFile(otacerts_path) as otacerts_zip:
+      self.assertEqual(3, len(otacerts_zip.namelist()))
 
   def test_CheckApkAndApexKeysAvailable(self):
     input_file = common.MakeTempFile(suffix='.zip')

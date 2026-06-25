@@ -122,7 +122,14 @@ public class ModuleConverter {
         } catch (Exception e) {
             throw new IllegalArgumentException("Failed to parse JSON into JsonObject: " + e.getMessage(), e);
         }
+        return convertToProto(obj);
+    }
 
+
+    /**
+     * Converts a JsonObject into a Protobuf Module object explicitly.
+     */
+    public static Module convertToProto(JsonObject obj) {
         Module.Builder builder = Module.newBuilder();
 
         // 1. Core Identity & Status

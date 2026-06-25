@@ -1036,6 +1036,13 @@ team {
 }
 
 team {
+    name: "trendy_team_aaos_e2e_tests",
+
+    // go/trendy/manage/engineers/5540316246802432
+    trendy_team_id: "5540316246802432",
+}
+
+team {
     name: "trendy_team_clockwork",
 
     // go/trendy/manage/engineers/4908781678755840

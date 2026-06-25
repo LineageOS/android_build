@@ -49,7 +49,7 @@ public class SQLiteDao implements Dao {
      */
     @Override
     public List<Module> getAllModules() throws SQLException {
-        String sql = "SELECT metadata FROM modules";
+        String sql = "SELECT id, metadata FROM modules";
         return executeQuery(sql, null);
     }
 
@@ -61,7 +61,7 @@ public class SQLiteDao implements Dao {
         if (queries.isEmpty()) {
             return Collections.emptyList();
         }
-        StringBuilder sqlBuilder = new StringBuilder("SELECT metadata FROM modules WHERE ");
+        StringBuilder sqlBuilder = new StringBuilder("SELECT id, metadata FROM modules WHERE ");
         List<String> params = new ArrayList<>();
         for (int i = 0; i < queries.size(); i++) {
             if (i > 0) {
@@ -98,7 +98,7 @@ public class SQLiteDao implements Dao {
     @Override
     public List<Module> getModulesByInstallPaths(List<String> installPaths) throws SQLException {
         String placeholders = String.join(",", Collections.nCopies(installPaths.size(), "?"));
-        String sql = "SELECT metadata FROM modules WHERE EXISTS (" +
+        String sql = "SELECT id, metadata FROM modules WHERE EXISTS (" +
                      "  SELECT 1 FROM json_each(modules.metadata, '$.install_files') " +
                      "  WHERE value IN (" + placeholders + ")" +
                      ")";
@@ -112,7 +112,7 @@ public class SQLiteDao implements Dao {
     @Override
     public List<Module> getModulesByBuiltFiles(List<String> builtFiles) throws SQLException {
         String placeholders = String.join(",", Collections.nCopies(builtFiles.size(), "?"));
-        String sql = "SELECT metadata FROM modules WHERE EXISTS (" +
+        String sql = "SELECT id, metadata FROM modules WHERE EXISTS (" +
                      "  SELECT 1 FROM json_each(modules.metadata, '$.built_files') " +
                      "  WHERE value IN (" + placeholders + ")" +
                      ")";
@@ -126,13 +126,23 @@ public class SQLiteDao implements Dao {
     @Override
     public List<Module> getModulesByTypes(List<String> types) throws SQLException {
         String placeholders = String.join(",", Collections.nCopies(types.size(), "?"));
-        String sql = "SELECT metadata FROM modules WHERE type IN (" + placeholders + ") " +
+        String sql = "SELECT id, metadata FROM modules WHERE type IN (" + placeholders + ") " +
                      "OR json_extract(metadata, '$.base_type') IN (" + placeholders + ")";
 
         List<String> params = new ArrayList<>(types);
         params.addAll(types);
 
         return executeQuery(sql, params);
+    }
+
+    /**
+     * Retrieves modules by a list of database IDs.
+     */
+    @Override
+    public List<Module> getModulesByIds(List<String> ids) throws SQLException {
+        String placeholders = String.join(",", Collections.nCopies(ids.size(), "?"));
+        String sql = "SELECT id, metadata FROM modules WHERE id IN (" + placeholders + ")";
+        return executeQuery(sql, ids);
     }
 
     public Config getConfig() throws SQLException {
@@ -165,6 +175,7 @@ public class SQLiteDao implements Dao {
 
             try (ResultSet rs = pstmt.executeQuery()) {
                 while (rs.next()) {
+                    String id = rs.getString("id");
                     String rawJsonStr = rs.getString("metadata");
 
                     if (rawJsonStr == null || rawJsonStr.trim().isEmpty()) {
@@ -176,7 +187,7 @@ public class SQLiteDao implements Dao {
                     if (module == null) {
                         throw new SQLException("Failed to convert metadata to Proto for JSON: " + rawJsonStr);
                     }
-                    results.add(module);
+                    results.add(module.toBuilder().setId(id).build());
                 }
             }
         }

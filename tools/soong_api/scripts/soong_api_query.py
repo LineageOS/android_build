@@ -133,6 +133,10 @@ Usage Examples:
             def GetModulesByTypes(self, types=None, **kwargs):
                 import soong_api_pb2
                 return self.stub.GetModulesByTypes(soong_api_pb2.GetModulesByTypesRequest(types=types))
+            def GetModulesByIds(self, ids=None, **kwargs):
+                import soong_api_pb2
+                response = self.stub.GetModulesByIds(soong_api_pb2.GetModulesByIdsRequest(ids=ids))
+                return response.modules
 
         remote_client = RemoteClient(stub)
         self._execute_query(remote_client, method_name, raw_params)
@@ -155,10 +159,15 @@ Usage Examples:
                     current_key = "built_files"
                 elif current_key == "type":
                     current_key = "types"
+                elif current_key == "id":
+                    current_key = "ids"
 
                 params[current_key] = []
             elif current_key:
-                params[current_key].append(arg)
+                val = arg
+                if current_key == "ids":
+                    val = arg
+                params[current_key].append(val)
 
         if not hasattr(client, method_name):
             print(f"Error: Unknown method '{method_name}'.")

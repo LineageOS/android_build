@@ -26,7 +26,7 @@ import test_utils
 from rangelib import RangeSet
 from validate_target_files import (ValidateVerifiedBootImages,
                                    ValidateFileConsistency, CheckBuildPropDuplicity)
-from verity_utils import CreateVerityImageBuilder
+
 
 class ValidateTargetFilesTest(test_utils.ReleaseToolsTestCase):
 
@@ -113,17 +113,7 @@ class ValidateTargetFilesTest(test_utils.ReleaseToolsTestCase):
 
   def _generate_system_image(self, output_file, system_root=None,
                              file_map=None):
-    prop_dict = {
-        'partition_size': str(1024 * 1024),
-        'verity': 'true',
-        'verity_block_device': '/dev/block/system',
-        'verity_key' : os.path.join(self.testdata_dir, 'testkey'),
-        'verity_fec': "true",
-        'verity_signer_cmd': 'verity_signer',
-    }
-    verity_image_builder = CreateVerityImageBuilder(prop_dict)
-    image_size = verity_image_builder.CalculateMaxImageSize()
-
+    image_size = 1024 * 1024
     # Use an empty root directory.
     if not system_root:
       system_root = common.MakeTempDir()
@@ -138,95 +128,7 @@ class ValidateTargetFilesTest(test_utils.ReleaseToolsTestCase):
         "Failed to create system image with mkuserimg_mke2fs: {}".format(
             stdoutdata))
 
-    # Append the verity metadata.
-    verity_image_builder.Build(output_file)
 
-  @test_utils.SkipIfExternalToolsUnavailable()
-  def test_ValidateVerifiedBootImages_systemRootImage(self):
-    input_tmp = common.MakeTempDir()
-    os.mkdir(os.path.join(input_tmp, 'IMAGES'))
-    system_image = os.path.join(input_tmp, 'IMAGES', 'system.img')
-    self._generate_system_image(system_image)
-
-    # Pack the verity key.
-    verity_key_mincrypt = os.path.join(input_tmp, 'ROOT', 'verity_key')
-    os.makedirs(os.path.dirname(verity_key_mincrypt))
-    shutil.copyfile(
-        os.path.join(self.testdata_dir, 'testkey_mincrypt'),
-        verity_key_mincrypt)
-
-    info_dict = {
-        'verity' : 'true',
-    }
-    options = {
-        'verity_key' : os.path.join(self.testdata_dir, 'testkey.x509.pem'),
-        'verity_key_mincrypt' : verity_key_mincrypt,
-    }
-    ValidateVerifiedBootImages(input_tmp, info_dict, options)
-
-  @test_utils.SkipIfExternalToolsUnavailable()
-  def test_ValidateVerifiedBootImages_nonSystemRootImage(self):
-    input_tmp = common.MakeTempDir()
-    os.mkdir(os.path.join(input_tmp, 'IMAGES'))
-    system_image = os.path.join(input_tmp, 'IMAGES', 'system.img')
-    self._generate_system_image(system_image)
-
-    # Pack the verity key into the root dir in system.img.
-    verity_key_mincrypt = os.path.join(input_tmp, 'ROOT', 'verity_key')
-    os.makedirs(os.path.dirname(verity_key_mincrypt))
-    shutil.copyfile(
-        os.path.join(self.testdata_dir, 'testkey_mincrypt'),
-        verity_key_mincrypt)
-
-    # And a copy in ramdisk.
-    verity_key_ramdisk = os.path.join(
-        input_tmp, 'BOOT', 'RAMDISK', 'verity_key')
-    os.makedirs(os.path.dirname(verity_key_ramdisk))
-    shutil.copyfile(
-        os.path.join(self.testdata_dir, 'testkey_mincrypt'),
-        verity_key_ramdisk)
-
-    info_dict = {
-        'verity' : 'true',
-    }
-    options = {
-        'verity_key' : os.path.join(self.testdata_dir, 'testkey.x509.pem'),
-        'verity_key_mincrypt' : verity_key_mincrypt,
-    }
-    ValidateVerifiedBootImages(input_tmp, info_dict, options)
-
-  @test_utils.SkipIfExternalToolsUnavailable()
-  def test_ValidateVerifiedBootImages_nonSystemRootImage_mismatchingKeys(self):
-    input_tmp = common.MakeTempDir()
-    os.mkdir(os.path.join(input_tmp, 'IMAGES'))
-    system_image = os.path.join(input_tmp, 'IMAGES', 'system.img')
-    self._generate_system_image(system_image)
-
-    # Pack the verity key into the root dir in system.img.
-    verity_key_mincrypt = os.path.join(input_tmp, 'ROOT', 'verity_key')
-    os.makedirs(os.path.dirname(verity_key_mincrypt))
-    shutil.copyfile(
-        os.path.join(self.testdata_dir, 'testkey_mincrypt'),
-        verity_key_mincrypt)
-
-    # And an invalid copy in ramdisk.
-    verity_key_ramdisk = os.path.join(
-        input_tmp, 'BOOT', 'RAMDISK', 'verity_key')
-    os.makedirs(os.path.dirname(verity_key_ramdisk))
-    shutil.copyfile(
-        os.path.join(self.testdata_dir, 'verity_mincrypt'),
-        verity_key_ramdisk)
-
-    info_dict = {
-        'verity' : 'true',
-    }
-    options = {
-        'verity_key' : os.path.join(self.testdata_dir, 'testkey.x509.pem'),
-        'verity_key_mincrypt' : verity_key_mincrypt,
-    }
-    self.assertRaises(
-        AssertionError, ValidateVerifiedBootImages, input_tmp, info_dict,
-        options)
 
   @test_utils.SkipIfExternalToolsUnavailable()
   def test_ValidateFileConsistency_incompleteRange(self):

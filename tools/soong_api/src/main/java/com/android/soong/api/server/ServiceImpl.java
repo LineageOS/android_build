@@ -24,6 +24,8 @@ import com.android.soong.api.proto.GetConfigRequest;
 import com.android.soong.api.proto.GetConfigResponse;
 import com.android.soong.api.proto.GetModulesByInstallPathsRequest;
 import com.android.soong.api.proto.GetModulesByTypesRequest;
+import com.android.soong.api.proto.GetModulesByIdsRequest;
+import com.android.soong.api.proto.GetModulesByIdsResponse;
 import com.android.soong.api.proto.GetModulesRequest;
 import com.android.soong.api.proto.SoongApiServiceGrpc;
 import com.android.soong.api.proto.Module;
@@ -173,6 +175,32 @@ public class ServiceImpl extends SoongApiServiceGrpc.SoongApiServiceImplBase {
         } catch (Exception e) {
             responseObserver.onError(Status.INTERNAL
                 .withDescription("Database error during getModulesByTypes: " + e.getMessage())
+                .asRuntimeException());
+        }
+    }
+
+    /**
+     * Retrieves modules that match the specified database IDs.
+     */
+    @Override
+    public void getModulesByIds(GetModulesByIdsRequest request, StreamObserver<GetModulesByIdsResponse> responseObserver) {
+        List<String> ids = request.getIdsList();
+        if (ids.isEmpty()) {
+            responseObserver.onNext(GetModulesByIdsResponse.getDefaultInstance());
+            responseObserver.onCompleted();
+            return;
+        }
+
+        try {
+            List<Module> modules = dao.getModulesByIds(ids);
+            GetModulesByIdsResponse response = GetModulesByIdsResponse.newBuilder()
+                    .addAllModules(modules)
+                    .build();
+            responseObserver.onNext(response);
+            responseObserver.onCompleted();
+        } catch (Exception e) {
+            responseObserver.onError(Status.INTERNAL
+                .withDescription("Database error during getModulesByIds: " + e.getMessage())
                 .asRuntimeException());
         }
     }

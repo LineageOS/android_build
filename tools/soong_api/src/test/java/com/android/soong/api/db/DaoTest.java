@@ -17,6 +17,7 @@
 package com.android.soong.api.db;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
@@ -217,6 +218,23 @@ public class DaoTest {
         assertContainsModule(modules, "bar");
         assertContainsModule(modules, "//src/bar");
         assertContainsModule(modules, "my_ns_module");
+    }
+
+    @Test
+    public void testGetModulesByIds_batchQuery() throws Exception {
+        // First get some modules to find their auto-assigned IDs
+        List<Module> allModules = dao.getAllModules();
+        assertTrue(allModules.size() >= 2);
+
+        // Let's get the IDs of the first two modules
+        String id1 = allModules.get(0).getId();
+        String id2 = allModules.get(1).getId();
+
+        List<Module> modules = dao.getModulesByIds(Arrays.asList(id1, id2));
+        assertEquals(2, modules.size());
+
+        assertEquals(id1, modules.get(0).getId());
+        assertEquals(id2, modules.get(1).getId());
     }
 
     private void assertContainsModule(List<Module> modules, String expectedName) {

@@ -33,8 +33,8 @@ use crate::codegen::rust::generate_rust_code;
 use crate::dump::{DumpFormat, DumpPredicate};
 use crate::storage::generate_storage_file;
 use aconfig_protos::{
-    ParsedFlagExt, ProtoFlagMetadata, ProtoFlagPermission, ProtoFlagState, ProtoFlagStorageBackend,
-    ProtoFlagType, ProtoParsedFlag, ProtoParsedFlags, ProtoTracepoint,
+    ParsedFlagExt, ProtoFlagMetadata, ProtoFlagPermission, ProtoFlagPurpose, ProtoFlagState,
+    ProtoFlagStorageBackend, ProtoFlagType, ProtoParsedFlag, ProtoParsedFlags, ProtoTracepoint,
 };
 use aconfig_storage_file::StorageFileType;
 use aconfig_storage_file::sip_hasher13::SipHasher13;
@@ -182,12 +182,14 @@ pub struct ExtendedPermissionsOptions {
     pub force_read_only: bool,
 }
 
+#[allow(clippy::too_many_arguments)]
 pub fn parse_flags(
     package: &str,
     container: &str,
     declarations: Vec<Input>,
     values: Vec<Input>,
     mainline_beta_namespace_config: Option<Input>,
+    group_caches: Vec<Input>,
     extended_permissions_options: ExtendedPermissionsOptions,
     allow_int: bool,
 ) -> Result<Vec<u8>> {
@@ -378,6 +380,29 @@ pub fn parse_flags(
         }
     }
 
+    for mut input in group_caches {
+        let group_parsed_flags = input.try_parse_flags()?;
+        for parsed_flag in group_parsed_flags.parsed_flag.into_iter() {
+            if parsed_flag.metadata.purpose() == ProtoFlagPurpose::PURPOSE_FLAG_GROUP {
+                let is_referenced = parsed_flags.parsed_flag.iter().any(|member| {
+                    if let Some(gb) = member.grouped_by.as_ref() {
+                        gb.package() == parsed_flag.package() && gb.name() == parsed_flag.name()
+                    } else {
+                        false
+                    }
+                });
+
+                if is_referenced {
+                    if !parsed_flags.parsed_flag.iter().any(|other| {
+                        other.fully_qualified_name() == parsed_flag.fully_qualified_name()
+                    }) {
+                        parsed_flags.parsed_flag.push(parsed_flag);
+                    }
+                }
+            }
+        }
+    }
+
     if !extended_permissions_options.allow_read_write {
         if let Some(pf) = parsed_flags
             .parsed_flag
@@ -391,6 +416,7 @@ pub fn parse_flags(
     // Create a sorted parsed_flags
     aconfig_protos::parsed_flags::sort_parsed_flags(&mut parsed_flags);
     aconfig_protos::parsed_flags::verify_fields(&parsed_flags)?;
+    aconfig_protos::parsed_flags::verify_group_flags(&parsed_flags)?;
     let mut output = Vec::new();
     parsed_flags.write_to_vec(&mut output)?;
     Ok(output)
@@ -814,6 +840,7 @@ mod tests {
             declaration,
             value,
             None,
+            vec![],
             extended_permissions_options,
             /*allow_int= */ true,
         )
@@ -854,6 +881,38 @@ mod tests {
         }];
         let value =
             vec![Input { source: "value".to_string(), reader: Box::new(flag_values.as_bytes()) }];
+
+        let group_parsed_flags = aconfig_protos::parsed_flags::try_from_text_proto(
+            r#"
+            parsed_flag {
+                package: "com.android.settings"
+                name: "my_group"
+                namespace: "settings_ns"
+                description: "Group flag"
+                bug: "456"
+                state: DISABLED
+                permission: READ_ONLY
+                type: FLAG_TYPE_BOOLEAN
+                container: "test"
+                metadata {
+                    storage: NONE
+                    purpose: PURPOSE_FLAG_GROUP
+                }
+                trace {
+                    source: "group.aconfig"
+                    state: DISABLED
+                    permission: READ_ONLY
+                }
+            }
+            "#,
+        )
+        .unwrap();
+
+        let group_caches = vec![Input {
+            source: "group_cache".to_string(),
+            reader: Box::new(std::io::Cursor::new(group_parsed_flags.write_to_bytes().unwrap())),
+        }];
+
         let extended_permissions_options = ExtendedPermissionsOptions {
             default_permission: ProtoFlagPermission::READ_WRITE,
             allow_read_write: true,
@@ -866,20 +925,69 @@ mod tests {
             declaration,
             value,
             None,
+            group_caches,
             extended_permissions_options,
             /*allow_int= */ true,
         )
         .unwrap();
         let parsed_flags =
             aconfig_protos::parsed_flags::try_from_binary_proto(&flags_bytes).unwrap();
-        assert_eq!(1, parsed_flags.parsed_flag.len());
-        let parsed_flag = parsed_flags.parsed_flag.first().unwrap();
+        assert_eq!(2, parsed_flags.parsed_flag.len());
+        let parsed_flag = parsed_flags.parsed_flag.iter().find(|pf| pf.name() == "first").unwrap();
         assert_eq!(
             "com.android.settings.my_group",
             parsed_flag.grouped_by.as_ref().unwrap().fully_qualified_name()
         );
         assert_eq!(ProtoFlagState::DISABLED, parsed_flag.state());
         assert_eq!(ProtoFlagPermission::READ_WRITE, parsed_flag.permission());
+    }
+
+    #[test]
+    fn test_parse_flags_missing_group() {
+        let flag_declarations = r#"
+        package: "com.first"
+        container: "test"
+        flag {
+            name: "first"
+            namespace: "first_ns"
+            description: "This is the description of the first flag."
+            bug: "123"
+        }
+        "#;
+        let flag_values = r#"
+        flag_value {
+            package: "com.first"
+            name: "first"
+            grouped_by {
+                package: "com.android.settings"
+                name: "my_group"
+            }
+        }
+        "#;
+        let declaration = vec![Input {
+            source: "declaration".to_string(),
+            reader: Box::new(flag_declarations.as_bytes()),
+        }];
+        let value =
+            vec![Input { source: "value".to_string(), reader: Box::new(flag_values.as_bytes()) }];
+        let extended_permissions_options = ExtendedPermissionsOptions {
+            default_permission: ProtoFlagPermission::READ_WRITE,
+            allow_read_write: true,
+            force_read_only: false,
+        };
+
+        let error = crate::commands::parse_flags(
+            "com.first",
+            "test",
+            declaration,
+            value,
+            None,
+            vec![],
+            extended_permissions_options,
+            /*allow_int= */ true,
+        )
+        .unwrap_err();
+        assert!(format!("{:?}", error).contains("does not exist"));
     }
 
     #[test]
@@ -922,6 +1030,7 @@ mod tests {
             declaration,
             value,
             None,
+            vec![],
             extended_permissions_options,
             /*allow_int= */ true,
         )
@@ -972,6 +1081,7 @@ mod tests {
             declaration,
             value,
             None,
+            vec![],
             extended_permissions_options,
             /*allow_int= */ true,
         )
@@ -1033,6 +1143,7 @@ mod tests {
             declarations,
             values,
             None,
+            vec![],
             extended_permissions_options,
             /*allow_int= */ true,
         );
@@ -1050,6 +1161,7 @@ mod tests {
             declarations,
             values,
             None,
+            vec![],
             extended_permissions_options,
             /*allow_int= */ false,
         );
@@ -1088,6 +1200,7 @@ mod tests {
             declaration,
             value,
             None,
+            vec![],
             extended_permissions_options,
             /*allow_int= */ true,
         )
@@ -1126,6 +1239,7 @@ mod tests {
             declaration,
             value,
             None,
+            vec![],
             extended_permissions_options,
             /*allow_int= */ true,
         )
@@ -1161,6 +1275,7 @@ mod tests {
             declaration,
             vec![],
             None,
+            vec![],
             extended_permissions_options,
             /*allow_int= */ true,
         )
@@ -1209,6 +1324,7 @@ mod tests {
             declaration,
             value,
             None,
+            vec![],
             extended_permissions_options,
             /*allow_int= */ true,
         )
@@ -1257,6 +1373,7 @@ mod tests {
             declaration,
             value,
             None,
+            vec![],
             extended_permissions_options,
             /*allow_int= */ true,
         )
@@ -1307,6 +1424,7 @@ mod tests {
             declaration,
             value,
             None,
+            vec![],
             extended_permissions_options,
             /*allow_int= */ true,
         )
@@ -1357,6 +1475,7 @@ mod tests {
             declaration,
             value,
             None,
+            vec![],
             extended_permissions_options,
             /*allow_int= */ true,
         )
@@ -1408,6 +1527,7 @@ mod tests {
             declaration,
             value,
             None,
+            vec![],
             extended_permissions_options,
             /*allow_int= */ true,
         )
@@ -1449,6 +1569,7 @@ mod tests {
             declaration,
             value,
             None,
+            vec![],
             extended_permissions_options,
             /*allow_int= */ true,
         )
@@ -1491,6 +1612,7 @@ mod tests {
             declaration,
             value,
             None,
+            vec![],
             extended_permissions_options,
             /*allow_int= */ true,
         )
@@ -1532,6 +1654,7 @@ mod tests {
             declaration,
             value,
             None,
+            vec![],
             extended_permissions_options,
             /*allow_int= */ true,
         )
@@ -1583,6 +1706,7 @@ mod tests {
             declaration,
             value,
             None,
+            vec![],
             extended_permissions_options,
             /*allow_int= */ true,
         )
@@ -1629,6 +1753,7 @@ mod tests {
             declaration,
             value,
             beta_config,
+            vec![],
             extended_permissions_options,
             /*allow_int= */ true,
         )?;
@@ -2173,5 +2298,112 @@ parsed_flag {
         let error = modify_parsed_flags_based_on_mode(parsed_flags, CodegenMode::ForceReadOnly)
             .unwrap_err();
         assert_eq!(error.to_string(), "force-read-only library contains no force-read-only flags",);
+    }
+
+    #[test]
+    fn test_parse_flags_group_cache() {
+        let flag_declarations = r#"
+        package: "com.first"
+        container: "test"
+        flag {
+            name: "first"
+            namespace: "first_ns"
+            description: "This is the description of the first flag."
+            bug: "123"
+        }
+        "#;
+        let flag_values = r#"
+        flag_value {
+            package: "com.first"
+            name: "first"
+            grouped_by {
+                package: "com.group.cache"
+                name: "group_flag"
+            }
+        }
+        "#;
+        let declaration = vec![Input {
+            source: "declaration".to_string(),
+            reader: Box::new(flag_declarations.as_bytes()),
+        }];
+        let value =
+            vec![Input { source: "value".to_string(), reader: Box::new(flag_values.as_bytes()) }];
+
+        let group_parsed_flags = aconfig_protos::parsed_flags::try_from_text_proto(
+            r#"
+            parsed_flag {
+                package: "com.group.cache"
+                name: "group_flag"
+                namespace: "group_ns"
+                description: "Group flag"
+                bug: "456"
+                state: DISABLED
+                permission: READ_ONLY
+                type: FLAG_TYPE_BOOLEAN
+                container: "test"
+                metadata {
+                    storage: NONE
+                    purpose: PURPOSE_FLAG_GROUP
+                }
+                trace {
+                    source: "group.aconfig"
+                    state: DISABLED
+                    permission: READ_ONLY
+                }
+            }
+            parsed_flag {
+                package: "com.group.cache"
+                name: "regular_flag"
+                namespace: "group_ns"
+                description: "Regular flag"
+                bug: "123"
+                state: DISABLED
+                permission: READ_ONLY
+                type: FLAG_TYPE_BOOLEAN
+                container: "test"
+                metadata {
+                    storage: NONE
+                    purpose: PURPOSE_FEATURE
+                }
+                trace {
+                    source: "group.aconfig"
+                    state: DISABLED
+                    permission: READ_ONLY
+                }
+            }
+            "#,
+        )
+        .unwrap();
+
+        let group_caches = vec![Input {
+            source: "group_cache".to_string(),
+            reader: Box::new(std::io::Cursor::new(group_parsed_flags.write_to_bytes().unwrap())),
+        }];
+
+        let extended_permissions_options = ExtendedPermissionsOptions {
+            default_permission: ProtoFlagPermission::READ_WRITE,
+            allow_read_write: true,
+            force_read_only: false,
+        };
+
+        let flags_bytes = crate::commands::parse_flags(
+            "com.first",
+            "test",
+            declaration,
+            value,
+            None,
+            group_caches,
+            extended_permissions_options,
+            /*allow_int= */ true,
+        )
+        .unwrap();
+
+        let parsed_flags =
+            aconfig_protos::parsed_flags::try_from_binary_proto(&flags_bytes).unwrap();
+
+        assert_eq!(2, parsed_flags.parsed_flag.len());
+        assert!(parsed_flags.parsed_flag.iter().any(|f| f.name() == "first"));
+        assert!(parsed_flags.parsed_flag.iter().any(|f| f.name() == "group_flag"));
+        assert!(!parsed_flags.parsed_flag.iter().any(|f| f.name() == "regular_flag"));
     }
 }

@@ -38,6 +38,9 @@ service SoongApiService {
   // Returns a stream of modules that match the specified module types.
   rpc GetModulesByTypes(GetModulesByTypesRequest) returns (stream Module);
 
+  // Returns modules that match the specified IDs.
+  rpc GetModulesByIds(GetModulesByIdsRequest) returns (GetModulesByIdsResponse);
+
   // Returns some configs of a build
   rpc GetConfig(GetConfigRequest) returns (GetConfigResponse);
 }
@@ -67,6 +70,16 @@ message GetModulesByBuiltFilesRequest {
 message GetModulesByTypesRequest {
   // The types of the modules to filter by (e.g., "cc_library_shared", "rust_library").
   repeated string types = 1;
+}
+
+// Request for GetModulesByIds.
+message GetModulesByIdsRequest {
+  repeated string ids = 1;
+}
+
+// Response for GetModulesByIds.
+message GetModulesByIdsResponse {
+  repeated Module modules = 1;
 }
 
 // Request for GetConfig

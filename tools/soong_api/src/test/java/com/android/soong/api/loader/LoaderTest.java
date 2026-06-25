@@ -55,24 +55,26 @@ public class LoaderTest {
     private Loader loader;
 
     // Mock Soong JSON content
-    private final String jsonContentSoong = "[\n" +
-            "  {\n" +
-            "    \"name\": \"moduleSoong\", \n" +
-            "    \"type\": \"java_library\", \n" +
-            "    \"path\": \"frameworks/base\", \n" +
-            "    \"install_files\": [\"/system/lib/a.jar\"]\n" +
-            "  }\n" +
-            "]";
+    private final String jsonContentSoong = """
+            [
+              {
+                "name": "moduleSoong",
+                "type": "java_library",
+                "path": "frameworks/base",
+                "install_files": ["/system/lib/a.jar"]
+              }
+            ]""";
 
     // Mock Make JSON content
-    private final String jsonContentMake = "[\n" +
-            "  {\n" +
-            "    \"name\": \"moduleMake\", \n" +
-            "    \"type\": \"cc_binary\", \n" +
-            "    \"path\": \"vendor/foo\", \n" +
-            "    \"install_files\": [\"/vendor/bin/foo\"]\n" +
-            "  }\n" +
-            "]";
+    private final String jsonContentMake = """
+            [
+              {
+                "name": "moduleMake",
+                "type": "cc_binary",
+                "path": "vendor/foo",
+                "install_files": ["/vendor/bin/foo"]
+              }
+            ]""";
 
     // Mock Config JSON content
     private final String jsonContentConfig = """

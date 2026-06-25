@@ -95,6 +95,9 @@ class PayloadSigner(object):
     if payload_signer_maximum_signature_size is None:
       payload_signer_maximum_signature_size = OPTIONS.payload_signer_maximum_signature_size
 
+    if pw is None and package_key:
+      pw = OPTIONS.key_passwords.get(package_key)
+
     if payload_signer is None:
       # Prepare the payload signing key.
       private_key = package_key + private_key_suffix
@@ -136,7 +139,7 @@ class PayloadSigner(object):
 
   @staticmethod
   def _Run(cmd):
-    common.RunAndCheckOutput(cmd, stdout=None, stderr=None)
+    common.RunAndCheckOutput(cmd)
 
   def SignPayload(self, unsigned_payload):
 

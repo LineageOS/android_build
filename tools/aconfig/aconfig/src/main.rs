@@ -120,6 +120,7 @@ fn main() -> Result<()> {
             cache_out_path,
             mainline_beta_namespace_config,
             force_read_only,
+            group_caches,
         } => {
             let extended_permissions_options = commands::ExtendedPermissionsOptions {
                 default_permission,
@@ -136,6 +137,7 @@ fn main() -> Result<()> {
                 open_zero_or_more_files(&declarations)?, // declarations
                 open_zero_or_more_files(&values)?,       // values
                 config_input,
+                open_zero_or_more_files(&group_caches)?, // group_caches
                 extended_permissions_options,
                 cfg!(enable_int_flag),
             )

@@ -169,6 +169,28 @@ class SoongApiClient:
         request = soong_api_pb2.GetModulesByTypesRequest(types=types)
         return self.stub.GetModulesByTypes(request)
 
+    def GetModulesByIds(self, ids=None, **kwargs):
+        """
+        Query modules by their database IDs.
+        Args:
+            ids (int, str or list of int/str): The database ID(s).
+        Returns:
+            list of Module: A list of Module protobuf messages.
+        """
+        if not ids:
+            raise ValueError("The 'ids' argument is required for GetModulesByIds.")
+
+        # Auto-convert single ID to list for batch query support
+        if isinstance(ids, (int, str)):
+            ids = [ids]
+
+        # Convert all IDs to string to match proto schema
+        ids = [str(x) for x in ids]
+
+        request = soong_api_pb2.GetModulesByIdsRequest(ids=ids)
+        response = self.stub.GetModulesByIds(request)
+        return response.modules
+
     def GetConfig(self):
         """Returns configurations of a build."""
         request = soong_api_pb2.GetConfigRequest()

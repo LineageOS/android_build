@@ -25,6 +25,8 @@ import com.android.soong.api.db.SQLiteDao;
 import com.android.soong.api.proto.GetAllModulesRequest;
 import com.android.soong.api.proto.GetModulesByBuiltFilesRequest;
 import com.android.soong.api.proto.GetModulesByInstallPathsRequest;
+import com.android.soong.api.proto.GetModulesByIdsRequest;
+import com.android.soong.api.proto.GetModulesByIdsResponse;
 import com.android.soong.api.proto.GetModulesRequest;
 import com.android.soong.api.proto.SoongApiServiceGrpc;
 import com.android.soong.api.proto.Module;
@@ -150,5 +152,28 @@ public class ServerTest {
         Iterator<Module> iterator = blockingStub.getModulesByBuiltFiles(request);
         assertTrue(iterator.hasNext());
         assertEquals("libfoo", iterator.next().getName());
+    }
+
+    @Test
+    public void testGetModulesByIds_returnsCorrectModule() {
+        // First get all modules to retrieve their assigned database IDs
+        Iterator<Module> allModulesIterator = blockingStub.getAllModules(GetAllModulesRequest.getDefaultInstance());
+        List<Module> allModules = new ArrayList<>();
+        allModulesIterator.forEachRemaining(allModules::add);
+        assertTrue(allModules.size() >= 2);
+
+        String id1 = allModules.get(0).getId();
+        String id2 = allModules.get(1).getId();
+
+        GetModulesByIdsRequest request = GetModulesByIdsRequest.newBuilder()
+                .addAllIds(List.of(id1, id2))
+                .build();
+
+        GetModulesByIdsResponse response = blockingStub.getModulesByIds(request);
+        List<Module> results = response.getModulesList();
+
+        assertEquals(2, results.size());
+        assertEquals(id1, results.get(0).getId());
+        assertEquals(id2, results.get(1).getId());
     }
 }

@@ -138,6 +138,18 @@ public class SoongApiClientExample {
             String listStr = linkerConfigFiles.hasListValue() ? linkerConfigFiles.getListValue().getValuesList().toString() : "";
             System.out.println("linker_config_files = " + listStr);
 
+            // ==========================================
+            // Example 5: Query by Database IDs
+            // ==========================================
+            List<String> queryIds = Arrays.asList("1", "2");
+            System.out.println("\n[5] Querying GetModulesByIds (IDs: " + queryIds + ")");
+            System.out.println("--------------------------------------------------");
+
+            List<Module> idResponses = client.getModulesByIds(queryIds);
+            for (Module m : idResponses) {
+                printModule(jsonPrinter, m);
+            }
+
             System.out.println("--------------------------------------------------");
             System.out.println("Done.");
 
