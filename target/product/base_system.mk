@@ -203,7 +203,6 @@ PRODUCT_PACKAGES += \
     librtp_jni \
     libsensorservice \
     libsfplugin_ccodec \
-    libskia \
     libsonic \
     libsonivox \
     libsoundpool \
