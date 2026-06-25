@@ -1103,7 +1103,6 @@ system_image_defaults {
                 "librtp_jni", // base_system
                 "libsensorservice", // base_system
                 "libsfplugin_ccodec", // base_system
-                "libskia", // base_system
                 "libsonic", // base_system
                 "libsonivox", // base_system
                 "libsoundpool", // base_system
