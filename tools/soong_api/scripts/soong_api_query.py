@@ -111,7 +111,13 @@ Usage Examples:
 
     def _execute_remote_query(self, port, method_name, raw_params):
         """Connects to an existing port and executes a query."""
-        channel = grpc.insecure_channel(f'localhost:{port}')
+        # Allow up to 1GB messages to accommodate large Android target metadata
+        MAX_MESSAGE_LENGTH = 1024 * 1024 * 1024
+        options = [
+            ('grpc.max_receive_message_length', MAX_MESSAGE_LENGTH),
+            ('grpc.max_send_message_length', MAX_MESSAGE_LENGTH),
+        ]
+        channel = grpc.insecure_channel(f'localhost:{port}', options=options)
         stub = soong_api_pb2_grpc.SoongApiServiceStub(channel)
 
         # We need a dummy client object that has the stub but didn't start a server
@@ -120,19 +126,19 @@ Usage Examples:
                 self.stub = stub
             def GetAllModules(self):
                 import soong_api_pb2
-                return self.stub.GetAllModules(soong_api_pb2.GetAllModulesRequest())
+                return self.stub.GetAllModules(soong_api_pb2.GetAllModulesRequest()).modules
             def GetModules(self, names=None, **kwargs):
                 import soong_api_pb2
-                return self.stub.GetModules(soong_api_pb2.GetModulesRequest(names=names))
+                return self.stub.GetModules(soong_api_pb2.GetModulesRequest(names=names)).modules
             def GetModulesByInstallPaths(self, install_paths=None, **kwargs):
                 import soong_api_pb2
-                return self.stub.GetModulesByInstallPaths(soong_api_pb2.GetModulesByInstallPathsRequest(install_paths=install_paths))
+                return self.stub.GetModulesByInstallPaths(soong_api_pb2.GetModulesByInstallPathsRequest(install_paths=install_paths)).modules
             def GetModulesByBuiltFiles(self, built_files=None, **kwargs):
                 import soong_api_pb2
-                return self.stub.GetModulesByBuiltFiles(soong_api_pb2.GetModulesByBuiltFilesRequest(built_files=built_files))
+                return self.stub.GetModulesByBuiltFiles(soong_api_pb2.GetModulesByBuiltFilesRequest(built_files=built_files)).modules
             def GetModulesByTypes(self, types=None, **kwargs):
                 import soong_api_pb2
-                return self.stub.GetModulesByTypes(soong_api_pb2.GetModulesByTypesRequest(types=types))
+                return self.stub.GetModulesByTypes(soong_api_pb2.GetModulesByTypesRequest(types=types)).modules
             def GetModulesByIds(self, ids=None, **kwargs):
                 import soong_api_pb2
                 response = self.stub.GetModulesByIds(soong_api_pb2.GetModulesByIdsRequest(ids=ids))

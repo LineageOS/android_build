@@ -23,11 +23,15 @@ import static org.junit.Assert.assertFalse;
 import com.android.soong.api.db.Dao;
 import com.android.soong.api.db.SQLiteDao;
 import com.android.soong.api.proto.GetAllModulesRequest;
+import com.android.soong.api.proto.GetAllModulesResponse;
 import com.android.soong.api.proto.GetModulesByBuiltFilesRequest;
+import com.android.soong.api.proto.GetModulesByBuiltFilesResponse;
 import com.android.soong.api.proto.GetModulesByInstallPathsRequest;
+import com.android.soong.api.proto.GetModulesByInstallPathsResponse;
 import com.android.soong.api.proto.GetModulesByIdsRequest;
 import com.android.soong.api.proto.GetModulesByIdsResponse;
 import com.android.soong.api.proto.GetModulesRequest;
+import com.android.soong.api.proto.GetModulesResponse;
 import com.android.soong.api.proto.SoongApiServiceGrpc;
 import com.android.soong.api.proto.Module;
 
@@ -46,8 +50,6 @@ import org.junit.runners.JUnit4;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.Statement;
-import java.util.Iterator;
-import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -110,24 +112,24 @@ public class ServerTest {
     @Test
     public void testGetAllModules_returnsAllData() {
         GetAllModulesRequest request = GetAllModulesRequest.newBuilder().build();
-        Iterator<Module> iterator = blockingStub.getAllModules(request);
+        GetAllModulesResponse response = blockingStub.getAllModules(request);
 
-        List<Module> modules = new ArrayList<>();
-        iterator.forEachRemaining(modules::add);
+        List<Module> modules = response.getModulesList();
 
         assertEquals(2, modules.size());
         assertTrue(modules.stream().anyMatch(m -> m.getName().equals("libfoo")));
     }
 
-@Test
+    @Test
     public void testGetModules_returnsSpecificData() {
         GetModulesRequest request = GetModulesRequest.newBuilder()
                 .addAllNames(List.of("libfoo"))
                 .build();
-        Iterator<Module> iterator = blockingStub.getModules(request);
+        GetModulesResponse response = blockingStub.getModules(request);
 
-        assertTrue(iterator.hasNext());
-        Module module = iterator.next();
+        List<Module> modules = response.getModulesList();
+        assertEquals(1, modules.size());
+        Module module = modules.get(0);
         assertEquals("libfoo", module.getName());
         assertEquals("cc_library", module.getType());
     }
@@ -138,9 +140,10 @@ public class ServerTest {
                 .addAllInstallPaths(List.of("/system/app/Bar.apk"))
                 .build();
 
-        Iterator<Module> iterator = blockingStub.getModulesByInstallPaths(request);
-        assertTrue(iterator.hasNext());
-        assertEquals("app_bar", iterator.next().getName());
+        GetModulesByInstallPathsResponse response = blockingStub.getModulesByInstallPaths(request);
+        List<Module> modules = response.getModulesList();
+        assertEquals(1, modules.size());
+        assertEquals("app_bar", modules.get(0).getName());
     }
 
     @Test
@@ -149,17 +152,17 @@ public class ServerTest {
                 .addAllBuiltFiles(List.of("out/soong/.intermediates/libfoo.so"))
                 .build();
 
-        Iterator<Module> iterator = blockingStub.getModulesByBuiltFiles(request);
-        assertTrue(iterator.hasNext());
-        assertEquals("libfoo", iterator.next().getName());
+        GetModulesByBuiltFilesResponse response = blockingStub.getModulesByBuiltFiles(request);
+        List<Module> modules = response.getModulesList();
+        assertEquals(1, modules.size());
+        assertEquals("libfoo", modules.get(0).getName());
     }
 
     @Test
     public void testGetModulesByIds_returnsCorrectModule() {
         // First get all modules to retrieve their assigned database IDs
-        Iterator<Module> allModulesIterator = blockingStub.getAllModules(GetAllModulesRequest.getDefaultInstance());
-        List<Module> allModules = new ArrayList<>();
-        allModulesIterator.forEachRemaining(allModules::add);
+        GetAllModulesResponse allModulesResponse = blockingStub.getAllModules(GetAllModulesRequest.getDefaultInstance());
+        List<Module> allModules = allModulesResponse.getModulesList();
         assertTrue(allModules.size() >= 2);
 
         String id1 = allModules.get(0).getId();

@@ -23,20 +23,20 @@ option java_outer_classname = "SoongApiProto";
 // Provides access to build metadata collected from the Android platform build system.
 // It allows querying information about modules, for example their types, where they are installed on devices, etc.
 service SoongApiService {
-  // Returns a stream of all modules that are available in a build.
-  rpc GetAllModules(GetAllModulesRequest) returns (stream Module);
+  // Returns all modules that are available in a build.
+  rpc GetAllModules(GetAllModulesRequest) returns (GetAllModulesResponse);
 
-  // Returns a stream of modules matching the specified names.
-  rpc GetModules(GetModulesRequest) returns (stream Module);
+  // Returns modules matching the specified names.
+  rpc GetModules(GetModulesRequest) returns (GetModulesResponse);
 
-  // Returns a stream of modules that contribute to the specified installation paths.
-  rpc GetModulesByInstallPaths(GetModulesByInstallPathsRequest) returns (stream Module);
+  // Returns modules that contribute to the specified installation paths.
+  rpc GetModulesByInstallPaths(GetModulesByInstallPathsRequest) returns (GetModulesByInstallPathsResponse);
 
-  // Returns a stream of modules that match the specified built files.
-  rpc GetModulesByBuiltFiles(GetModulesByBuiltFilesRequest) returns (stream Module);
+  // Returns modules that match the specified built files.
+  rpc GetModulesByBuiltFiles(GetModulesByBuiltFilesRequest) returns (GetModulesByBuiltFilesResponse);
 
-  // Returns a stream of modules that match the specified module types.
-  rpc GetModulesByTypes(GetModulesByTypesRequest) returns (stream Module);
+  // Returns modules that match the specified module types.
+  rpc GetModulesByTypes(GetModulesByTypesRequest) returns (GetModulesByTypesResponse);
 
   // Returns modules that match the specified IDs.
   rpc GetModulesByIds(GetModulesByIdsRequest) returns (GetModulesByIdsResponse);
@@ -89,6 +89,26 @@ message GetConfigRequest {
 // Response for GetConfig
 message GetConfigResponse {
   Config config = 1;
+}
+
+message GetAllModulesResponse {
+  repeated Module modules = 1;
+}
+
+message GetModulesResponse {
+  repeated Module modules = 1;
+}
+
+message GetModulesByInstallPathsResponse {
+  repeated Module modules = 1;
+}
+
+message GetModulesByBuiltFilesResponse {
+  repeated Module modules = 1;
+}
+
+message GetModulesByTypesResponse {
+  repeated Module modules = 1;
 }
 
 // Configurations of a build.

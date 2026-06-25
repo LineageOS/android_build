@@ -19,14 +19,19 @@ package com.android.soong.api.server;
 import com.android.soong.api.common.NormalizedModuleName;
 import com.android.soong.api.db.Dao;
 import com.android.soong.api.proto.GetAllModulesRequest;
+import com.android.soong.api.proto.GetAllModulesResponse;
 import com.android.soong.api.proto.GetModulesByBuiltFilesRequest;
+import com.android.soong.api.proto.GetModulesByBuiltFilesResponse;
 import com.android.soong.api.proto.GetConfigRequest;
 import com.android.soong.api.proto.GetConfigResponse;
 import com.android.soong.api.proto.GetModulesByInstallPathsRequest;
+import com.android.soong.api.proto.GetModulesByInstallPathsResponse;
 import com.android.soong.api.proto.GetModulesByTypesRequest;
+import com.android.soong.api.proto.GetModulesByTypesResponse;
 import com.android.soong.api.proto.GetModulesByIdsRequest;
 import com.android.soong.api.proto.GetModulesByIdsResponse;
 import com.android.soong.api.proto.GetModulesRequest;
+import com.android.soong.api.proto.GetModulesResponse;
 import com.android.soong.api.proto.SoongApiServiceGrpc;
 import com.android.soong.api.proto.Module;
 
@@ -48,15 +53,16 @@ public class ServiceImpl extends SoongApiServiceGrpc.SoongApiServiceImplBase {
     }
 
     /**
-     * Streams <b>all</b> modules found in the database.
+     * Returns <b>all</b> modules found in the database.
      */
     @Override
-    public void getAllModules(GetAllModulesRequest request, StreamObserver<Module> responseObserver) {
+    public void getAllModules(GetAllModulesRequest request, StreamObserver<GetAllModulesResponse> responseObserver) {
         try {
             List<Module> modules = dao.getAllModules();
-            for (Module module : modules) {
-                responseObserver.onNext(module);
-            }
+            GetAllModulesResponse response = GetAllModulesResponse.newBuilder()
+                    .addAllModules(modules)
+                    .build();
+            responseObserver.onNext(response);
             responseObserver.onCompleted();
         } catch (Exception e) {
             responseObserver.onError(Status.INTERNAL
@@ -66,16 +72,17 @@ public class ServiceImpl extends SoongApiServiceGrpc.SoongApiServiceImplBase {
     }
 
     /**
-     * Streams modules matching the given list of names.
+     * Returns modules matching the given list of names.
      * <p>
-     * Supports batch querying. Returns a stream because a single name (e.g., "Videos")
+     * Supports batch querying. Returns a list because a single name (e.g., "Videos")
      * might map to multiple distinct module definitions (e.g., different source paths,
      * variants, or architectures).
      */
     @Override
-    public void getModules(GetModulesRequest request, StreamObserver<Module> responseObserver) {
+    public void getModules(GetModulesRequest request, StreamObserver<GetModulesResponse> responseObserver) {
         List<String> names = request.getNamesList();
         if (names.isEmpty()) {
+            responseObserver.onNext(GetModulesResponse.getDefaultInstance());
             responseObserver.onCompleted();
             return;
         }
@@ -87,9 +94,10 @@ public class ServiceImpl extends SoongApiServiceGrpc.SoongApiServiceImplBase {
             }
             // Batch Query: fetch by a list of parsed queries
             List<Module> modules = dao.getModules(queries);
-            for (Module module : modules) {
-                responseObserver.onNext(module);
-            }
+            GetModulesResponse response = GetModulesResponse.newBuilder()
+                    .addAllModules(modules)
+                    .build();
+            responseObserver.onNext(response);
             responseObserver.onCompleted();
         } catch (IllegalArgumentException e) {
             responseObserver.onError(Status.INVALID_ARGUMENT
@@ -103,16 +111,17 @@ public class ServiceImpl extends SoongApiServiceGrpc.SoongApiServiceImplBase {
     }
 
     /**
-     * Streams modules that install the specified files.
+     * Returns modules that install the specified files.
      * <p>
-     * Supports batch querying by taking a list of installation paths. Returns a stream
+     * Supports batch querying by taking a list of installation paths. Returns a list
      * because multiple modules may claim to install the same file, or multiple paths
      * were requested.
      */
     @Override
-    public void getModulesByInstallPaths(GetModulesByInstallPathsRequest request, StreamObserver<Module> responseObserver) {
+    public void getModulesByInstallPaths(GetModulesByInstallPathsRequest request, StreamObserver<GetModulesByInstallPathsResponse> responseObserver) {
         List<String> installPaths = request.getInstallPathsList();
         if (installPaths.isEmpty()) {
+            responseObserver.onNext(GetModulesByInstallPathsResponse.getDefaultInstance());
             responseObserver.onCompleted();
             return;
         }
@@ -120,9 +129,10 @@ public class ServiceImpl extends SoongApiServiceGrpc.SoongApiServiceImplBase {
         try {
             // Batch Query: fetch by a list of install paths
             List<Module> modules = dao.getModulesByInstallPaths(request.getInstallPathsList());
-            for (Module module : modules) {
-                responseObserver.onNext(module);
-            }
+            GetModulesByInstallPathsResponse response = GetModulesByInstallPathsResponse.newBuilder()
+                    .addAllModules(modules)
+                    .build();
+            responseObserver.onNext(response);
             responseObserver.onCompleted();
         } catch (Exception e) {
             responseObserver.onError(Status.INTERNAL
@@ -132,21 +142,23 @@ public class ServiceImpl extends SoongApiServiceGrpc.SoongApiServiceImplBase {
     }
 
     /**
-     * Streams modules that match the specified built files.
+     * Returns modules that match the specified built files.
      */
     @Override
-    public void getModulesByBuiltFiles(GetModulesByBuiltFilesRequest request, StreamObserver<Module> responseObserver) {
+    public void getModulesByBuiltFiles(GetModulesByBuiltFilesRequest request, StreamObserver<GetModulesByBuiltFilesResponse> responseObserver) {
         List<String> builtFiles = request.getBuiltFilesList();
         if (builtFiles.isEmpty()) {
+            responseObserver.onNext(GetModulesByBuiltFilesResponse.getDefaultInstance());
             responseObserver.onCompleted();
             return;
         }
 
         try {
             List<Module> modules = dao.getModulesByBuiltFiles(builtFiles);
-            for (Module module : modules) {
-                responseObserver.onNext(module);
-            }
+            GetModulesByBuiltFilesResponse response = GetModulesByBuiltFilesResponse.newBuilder()
+                    .addAllModules(modules)
+                    .build();
+            responseObserver.onNext(response);
             responseObserver.onCompleted();
         } catch (Exception e) {
             responseObserver.onError(Status.INTERNAL
@@ -156,21 +168,23 @@ public class ServiceImpl extends SoongApiServiceGrpc.SoongApiServiceImplBase {
     }
 
     /**
-     * Streams modules that match the specified module types.
+     * Returns modules that match the specified module types.
      */
     @Override
-    public void getModulesByTypes(GetModulesByTypesRequest request, StreamObserver<Module> responseObserver) {
+    public void getModulesByTypes(GetModulesByTypesRequest request, StreamObserver<GetModulesByTypesResponse> responseObserver) {
         List<String> types = request.getTypesList();
         if (types.isEmpty()) {
+            responseObserver.onNext(GetModulesByTypesResponse.getDefaultInstance());
             responseObserver.onCompleted();
             return;
         }
 
         try {
             List<Module> modules = dao.getModulesByTypes(types);
-            for (Module module : modules) {
-                responseObserver.onNext(module);
-            }
+            GetModulesByTypesResponse response = GetModulesByTypesResponse.newBuilder()
+                    .addAllModules(modules)
+                    .build();
+            responseObserver.onNext(response);
             responseObserver.onCompleted();
         } catch (Exception e) {
             responseObserver.onError(Status.INTERNAL
