@@ -388,6 +388,18 @@ endif
 
 include $(BUILD_SYSTEM)/product_validation_checks.mk
 
+# If the host is linux-arm64 (which is implicitly linux_musl-arm64) and
+# the cross host is also linux_musl-arm64 (which can happen if the product
+# explicitly configures it) then clear out the cross host to avoid a
+# conflict.
+ifeq ($(HOST_OS)-$(HOST_ARCH),linux-arm64)
+  ifeq ($(HOST_CROSS_OS)-$(HOST_CROSS_ARCH),linux_musl-arm64)
+    HOST_CROSS_OS :=
+    HOST_CROSS_ARCH :=
+    HOST_CROSS_2ND_ARCH :=
+  endif
+endif
+
 # ---------------------------------------------------------------
 # figure out the output directories
 
