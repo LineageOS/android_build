@@ -55,6 +55,7 @@ public class Server {
         server = ServerBuilder.forPort(port)
                 .addService(service)
                 .addService(ProtoReflectionService.newInstance())
+                .maxInboundMessageSize(1024 * 1024 * 1024) // 1GB limit for large metadata
                 .build()
                 .start();
 

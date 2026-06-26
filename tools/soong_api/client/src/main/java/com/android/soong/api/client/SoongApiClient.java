@@ -17,12 +17,17 @@
 package com.android.soong.api.client;
 
 import com.android.soong.api.proto.GetAllModulesRequest;
+import com.android.soong.api.proto.GetAllModulesResponse;
 import com.android.soong.api.proto.GetModulesByBuiltFilesRequest;
+import com.android.soong.api.proto.GetModulesByBuiltFilesResponse;
 import com.android.soong.api.proto.GetModulesByInstallPathsRequest;
+import com.android.soong.api.proto.GetModulesByInstallPathsResponse;
 import com.android.soong.api.proto.GetModulesByTypesRequest;
+import com.android.soong.api.proto.GetModulesByTypesResponse;
 import com.android.soong.api.proto.GetModulesByIdsRequest;
 import com.android.soong.api.proto.GetModulesByIdsResponse;
 import com.android.soong.api.proto.GetModulesRequest;
+import com.android.soong.api.proto.GetModulesResponse;
 import com.android.soong.api.proto.Module;
 import com.android.soong.api.proto.Config;
 import com.android.soong.api.proto.GetConfigRequest;
@@ -37,7 +42,6 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
-import java.util.Iterator;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 
@@ -122,57 +126,57 @@ public class SoongApiClient implements AutoCloseable {
     // --- Public API Methods ---
 
     /**
-     * Returns a stream of all modules defined in the build system.
+     * Returns a list of all modules defined in the build system.
      */
-    public Iterator<Module> getAllModules() {
-        return blockingStub.getAllModules(GetAllModulesRequest.getDefaultInstance());
+    public List<Module> getAllModules() {
+        return blockingStub.getAllModules(GetAllModulesRequest.getDefaultInstance()).getModulesList();
     }
 
     /**
      * Query modules by a list of names.
      *
      * @param names A list of module names (e.g., ["libc", "Settings"]).
-     * @return A stream of modules matching the names.
+     * @return A list of modules matching the names.
      */
-    public Iterator<Module> getModules(List<String> names) {
+    public List<Module> getModules(List<String> names) {
         GetModulesRequest request = GetModulesRequest.newBuilder().addAllNames(names).build();
-        return blockingStub.getModules(request);
+        return blockingStub.getModules(request).getModulesList();
     }
 
     /**
      * Query modules by their installation paths.
      *
      * @param installPaths A list of installation paths.
-     * @return A stream of modules contributing to those paths.
+     * @return A list of modules contributing to those paths.
      */
-    public Iterator<Module> getModulesByInstallPaths(List<String> installPaths) {
+    public List<Module> getModulesByInstallPaths(List<String> installPaths) {
         GetModulesByInstallPathsRequest request =
                 GetModulesByInstallPathsRequest.newBuilder().addAllInstallPaths(installPaths).build();
-        return blockingStub.getModulesByInstallPaths(request);
+        return blockingStub.getModulesByInstallPaths(request).getModulesList();
     }
 
     /**
      * Query modules by their built files.
      *
      * @param builtFiles A list of built files.
-     * @return A stream of modules matching the built files.
+     * @return A list of modules matching the built files.
      */
-    public Iterator<Module> getModulesByBuiltFiles(List<String> builtFiles) {
+    public List<Module> getModulesByBuiltFiles(List<String> builtFiles) {
         GetModulesByBuiltFilesRequest request =
                 GetModulesByBuiltFilesRequest.newBuilder().addAllBuiltFiles(builtFiles).build();
-        return blockingStub.getModulesByBuiltFiles(request);
+        return blockingStub.getModulesByBuiltFiles(request).getModulesList();
     }
 
     /**
      * Query modules by a list of types.
      *
      * @param types A list of module types.
-     * @return A stream of modules matching the types.
+     * @return A list of modules matching the types.
      */
-    public Iterator<Module> getModulesByTypes(List<String> types) {
+    public List<Module> getModulesByTypes(List<String> types) {
         GetModulesByTypesRequest request =
                 GetModulesByTypesRequest.newBuilder().addAllTypes(types).build();
-        return blockingStub.getModulesByTypes(request);
+        return blockingStub.getModulesByTypes(request).getModulesList();
     }
 
     /**
@@ -348,6 +352,7 @@ public class SoongApiClient implements AutoCloseable {
     private void createChannel(int port) {
         this.channel = ManagedChannelBuilder.forAddress("localhost", port)
                 .usePlaintext()
+                .maxInboundMessageSize(1024 * 1024 * 1024) // 1GB limit for large metadata
                 .build();
         this.blockingStub = SoongApiServiceGrpc.newBlockingStub(channel);
     }
