@@ -123,6 +123,24 @@ def main():
                 print_module(mod)
 
             print("-" * 50)
+
+            # ==================================================================
+            # Example 6: GetAllModules and calculate payload size
+            # ==================================================================
+            print(f"\n[6] Calling GetAllModules and calculating payload size...")
+            print("-" * 50)
+
+            # 6A. Query via the high-level client API (returns a list-like container)
+            all_modules = client.GetAllModules()
+            print(f"Total modules retrieved via client API: {len(all_modules):,}")
+
+            # 6B. Access the underlying stub to measure the exact serialized binary payload size
+            import soong_api_pb2
+            stub_response = client.stub.GetAllModules(soong_api_pb2.GetAllModulesRequest())
+            serialized_payload = stub_response.SerializeToString()
+            print(f"Exact serialized gRPC payload size: {len(serialized_payload):,} bytes ({len(serialized_payload) / 1024 / 1024:.2f} MB)")
+
+            print("-" * 50)
             print("Done.")
 
     except Exception as e:

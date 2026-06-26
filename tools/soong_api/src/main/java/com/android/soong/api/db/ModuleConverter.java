@@ -24,6 +24,7 @@ import com.android.soong.api.proto.LicenseInfo;
 import com.android.soong.api.proto.OverrideInfo;
 import com.android.soong.api.proto.TeamInfo;
 import com.android.soong.api.proto.CipdPackageInfo;
+import com.android.soong.api.proto.SourceInfo;
 import com.android.soong.api.proto.TestConfig;
 import com.android.soong.api.proto.TestTrigger;
 import com.android.soong.api.proto.TestWorkflow;
@@ -66,6 +67,9 @@ public class ModuleConverter {
     private static final String KEY_IS_MAKE_MODULE = "is_make_module";
     private static final String KEY_IS_PREBUILT = "is_prebuilt";
     private static final String KEY_NOTICE_FILES = "notice_files";
+    private static final String KEY_SRC_FILES = "src_files";
+    private static final String KEY_SRC_MODULE_DEPS = "src_module_deps";
+    private static final String KEY_KOTLIN_COMMON_SRC_FILES = "kotlin_common_src_files";
 
     // Variant Info Constants
     private static final String KEY_OS = "os";
@@ -150,6 +154,11 @@ public class ModuleConverter {
         populateRepeatedString(obj, KEY_INSTALL_FILES, builder::addInstallFiles);
         populateRepeatedString(obj, KEY_BUILT_FILES, builder::addBuiltFiles);
         populateRepeatedString(obj, KEY_NOTICE_FILES, builder::addNoticeFiles);
+
+        // Source Info (src_files, src_module_deps, kotlin_common_src_files)
+        populateRepeatedString(obj, KEY_SRC_FILES, val -> builder.getSourceInfoBuilder().addSrcFiles(val));
+        populateRepeatedString(obj, KEY_SRC_MODULE_DEPS, val -> builder.getSourceInfoBuilder().addSrcModuleDeps(val));
+        populateRepeatedString(obj, KEY_KOTLIN_COMMON_SRC_FILES, val -> builder.getSourceInfoBuilder().addKotlinCommonSrcFiles(val));
 
         // 2. Variant Info
         VariantInfo.Builder variantBuilder = builder.getVariantInfoBuilder();

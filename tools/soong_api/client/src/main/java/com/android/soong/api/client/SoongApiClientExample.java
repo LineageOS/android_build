@@ -21,7 +21,6 @@ import com.android.soong.api.proto.Config;
 import com.google.protobuf.util.JsonFormat;
 import java.util.Arrays;
 import java.util.Collections;
-import java.util.Iterator;
 import java.util.List;
 
 public class SoongApiClientExample {
@@ -50,10 +49,10 @@ public class SoongApiClientExample {
             System.out.println("--------------------------------------------------");
 
             // Use the convenience method directly
-            Iterator<Module> nameResponses = client.getModules(queryNames);
+            List<Module> nameResponses = client.getModules(queryNames);
 
-            while (nameResponses.hasNext()) {
-                printModule(jsonPrinter, nameResponses.next());
+            for (Module mod : nameResponses) {
+                printModule(jsonPrinter, mod);
             }
 
             // ==================================================================
@@ -63,10 +62,10 @@ public class SoongApiClientExample {
             System.out.println("\n[1B] Querying GetModules by Fully-qualified Namespace Module (FQNM: " + fqnmName + ")");
             System.out.println("--------------------------------------------------------------------------------");
 
-            Iterator<Module> fqnmResponses = client.getModules(Collections.singletonList(fqnmName));
+            List<Module> fqnmResponses = client.getModules(Collections.singletonList(fqnmName));
 
-            while (fqnmResponses.hasNext()) {
-                printModule(jsonPrinter, fqnmResponses.next());
+            for (Module mod : fqnmResponses) {
+                printModule(jsonPrinter, mod);
             }
 
             // ==================================================================
@@ -76,10 +75,10 @@ public class SoongApiClientExample {
             System.out.println("\n[1C] Querying GetModules by Fully-qualified Package Module (FQPM: " + fqpmName + ")");
             System.out.println("--------------------------------------------------------------------------------");
 
-            Iterator<Module> fqpmResponses = client.getModules(Collections.singletonList(fqpmName));
+            List<Module> fqpmResponses = client.getModules(Collections.singletonList(fqpmName));
 
-            while (fqpmResponses.hasNext()) {
-                printModule(jsonPrinter, fqpmResponses.next());
+            for (Module mod : fqpmResponses) {
+                printModule(jsonPrinter, mod);
             }
 
             // ==========================================
@@ -91,10 +90,10 @@ public class SoongApiClientExample {
             System.out.println("--------------------------------------------------");
 
             // Use the convenience method directly
-            Iterator<Module> pathResponses = client.getModulesByInstallPaths(Collections.singletonList(installPath));
+            List<Module> pathResponses = client.getModulesByInstallPaths(Collections.singletonList(installPath));
 
-            while (pathResponses.hasNext()) {
-                printModule(jsonPrinter, pathResponses.next());
+            for (Module mod : pathResponses) {
+                printModule(jsonPrinter, mod);
             }
 
             // ==========================================
@@ -105,11 +104,11 @@ public class SoongApiClientExample {
             System.out.println("\n[3] Querying GetModulesByTypes (Type: " + queryType + ")");
             System.out.println("--------------------------------------------------");
 
-            Iterator<Module> typeResponses = client.getModulesByTypes(Collections.singletonList(queryType));
+            List<Module> typeResponses = client.getModulesByTypes(Collections.singletonList(queryType));
 
             int count = 0;
-            while (typeResponses.hasNext()) {
-                printModule(jsonPrinter, typeResponses.next());
+            for (Module mod : typeResponses) {
+                printModule(jsonPrinter, mod);
                 count++;
                 if (count >= 5) {
                     break;

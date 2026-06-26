@@ -101,15 +101,15 @@ class SoongApiClient:
     # --- Public API Methods ---
 
     def GetAllModules(self):
-        """Returns an iterator of all modules defined in the build system."""
+        """Returns a list of all modules defined in the build system."""
         request = soong_api_pb2.GetAllModulesRequest()
-        return self.stub.GetAllModules(request)
+        return self.stub.GetAllModules(request).modules
 
     def GetModules(self, names=None, **kwargs):
         """
         Query modules by name.
         Args:
-            names (str or list of str): The name(s) of the module(s) (e.g., "libc" or["libc", "libm"]).
+            names (str or list of str): The name(s) of the module(s) (e.g., "libc" or ["libc", "libm"]).
         """
         if not names:
             raise ValueError("The 'names' argument is required for GetModules.")
@@ -119,7 +119,7 @@ class SoongApiClient:
             names = [names]
 
         request = soong_api_pb2.GetModulesRequest(names=names)
-        return self.stub.GetModules(request)
+        return self.stub.GetModules(request).modules
 
     def GetModulesByInstallPaths(self, install_paths=None, **kwargs):
         """
@@ -135,7 +135,7 @@ class SoongApiClient:
             install_paths = [install_paths]
 
         request = soong_api_pb2.GetModulesByInstallPathsRequest(install_paths=install_paths)
-        return self.stub.GetModulesByInstallPaths(request)
+        return self.stub.GetModulesByInstallPaths(request).modules
 
     def GetModulesByBuiltFiles(self, built_files=None, **kwargs):
         """
@@ -151,7 +151,7 @@ class SoongApiClient:
             built_files = [built_files]
 
         request = soong_api_pb2.GetModulesByBuiltFilesRequest(built_files=built_files)
-        return self.stub.GetModulesByBuiltFiles(request)
+        return self.stub.GetModulesByBuiltFiles(request).modules
 
     def GetModulesByTypes(self, types=None, **kwargs):
         """
@@ -167,7 +167,7 @@ class SoongApiClient:
             types = [types]
 
         request = soong_api_pb2.GetModulesByTypesRequest(types=types)
-        return self.stub.GetModulesByTypes(request)
+        return self.stub.GetModulesByTypes(request).modules
 
     def GetModulesByIds(self, ids=None, **kwargs):
         """
@@ -321,5 +321,11 @@ class SoongApiClient:
         raise TimeoutError(f"Timed out waiting for port file: {timestamp_file}")
 
     def _create_channel(self, port):
-        self.channel = grpc.insecure_channel(f'localhost:{port}')
+        # Allow up to 1GB messages to accommodate large Android target metadata
+        MAX_MESSAGE_LENGTH = 1024 * 1024 * 1024
+        options = [
+            ('grpc.max_receive_message_length', MAX_MESSAGE_LENGTH),
+            ('grpc.max_send_message_length', MAX_MESSAGE_LENGTH),
+        ]
+        self.channel = grpc.insecure_channel(f'localhost:{port}', options=options)
         self.stub = soong_api_pb2_grpc.SoongApiServiceStub(self.channel)

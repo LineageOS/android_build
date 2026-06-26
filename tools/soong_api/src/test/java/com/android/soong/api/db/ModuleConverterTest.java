@@ -17,6 +17,7 @@
 package com.android.soong.api.db;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 
@@ -219,6 +220,7 @@ public class ModuleConverterTest {
         assertEquals("", module.getBaseType());
         assertEquals(false, module.getDisabled());
         assertEquals("", module.getTeam());
+        assertFalse(module.hasSourceInfo());
     }
 
     @Test
@@ -263,5 +265,29 @@ public class ModuleConverterTest {
         assertEquals(true, module.getIsPrebuilt());
         assertEquals(1, module.getNoticeFilesList().size());
         assertEquals("my_notice.txt", module.getNoticeFiles(0));
+    }
+
+    @Test
+    public void testConvertToProto_sourceInfoMapping() {
+        String json = """
+                {
+                  "name": "my_src_module",
+                  "type": "java_library",
+                  "src_files": ["src/Foo.java"],
+                  "src_module_deps": [":filegroup1"],
+                  "kotlin_common_src_files": ["src/Common.kt"]
+                }
+                """;
+
+        Module module = ModuleConverter.convertToProto(json);
+
+        assertNotNull(module);
+        assertTrue(module.hasSourceInfo());
+        assertEquals(1, module.getSourceInfo().getSrcFilesList().size());
+        assertEquals("src/Foo.java", module.getSourceInfo().getSrcFiles(0));
+        assertEquals(1, module.getSourceInfo().getSrcModuleDepsList().size());
+        assertEquals(":filegroup1", module.getSourceInfo().getSrcModuleDeps(0));
+        assertEquals(1, module.getSourceInfo().getKotlinCommonSrcFilesList().size());
+        assertEquals("src/Common.kt", module.getSourceInfo().getKotlinCommonSrcFiles(0));
     }
 }
