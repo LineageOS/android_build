@@ -26,6 +26,8 @@ import com.android.soong.api.proto.TeamInfo;
 import com.android.soong.api.proto.CipdPackageInfo;
 import com.android.soong.api.proto.SourceInfo;
 import com.android.soong.api.proto.TestConfig;
+import com.android.soong.api.proto.TestOwnershipInfo;
+import com.android.soong.api.proto.ClassOwner;
 import com.android.soong.api.proto.TestTrigger;
 import com.android.soong.api.proto.TestWorkflow;
 import com.android.soong.api.proto.TestExecutionPlan;
@@ -95,6 +97,13 @@ public class ModuleConverter {
     private static final String TYPE_LICENSE = "license";
     private static final String TYPE_TEAM = "team";
     private static final String TYPE_CIPD_PACKAGE = "cipd_package";
+    private static final String TYPE_TEST_OWNERSHIP = "test_ownership";
+
+    private static final String KEY_TEST_OWNERSHIP = "test_ownership";
+    private static final String KEY_TEST_MODULE = "test_module";
+    private static final String KEY_COMPONENT_ID = "component_id";
+    private static final String KEY_CLASS_OWNERS = "class_owners";
+    private static final String KEY_CLASS_PATTERN = "class_pattern";
 
     // Test Config Constants
     private static final String TYPE_TEST_TRIGGER = "test_trigger";
@@ -201,6 +210,30 @@ public class ModuleConverter {
             case TYPE_TEST_EXECUTION_PLAN:
             case TYPE_TEST_SCHEDULING_PLAN:
                 buildTestConfig(obj, moduleType, builder.getTestConfigBuilder());
+                break;
+
+            case TYPE_TEST_OWNERSHIP:
+                if (obj.has(KEY_TEST_OWNERSHIP)) {
+                    JsonObject toObj = obj.getAsJsonObject(KEY_TEST_OWNERSHIP);
+                    TestOwnershipInfo.Builder toBuilder = builder.getTestOwnershipInfoBuilder();
+                    setStringIfPresent(toObj, KEY_TEST_MODULE, toBuilder::setTestModule);
+                    setLongIfPresent(toObj, KEY_COMPONENT_ID, toBuilder::setComponentId);
+                    setStringIfPresent(toObj, KEY_TEAM, toBuilder::setTeam);
+
+                    if (toObj.has(KEY_CLASS_OWNERS)) {
+                        if (!toObj.get(KEY_CLASS_OWNERS).isJsonArray()) {
+                            throw new IllegalArgumentException("Expected JSON array for key: " + KEY_CLASS_OWNERS);
+                        }
+                        JsonArray classOwners = toObj.getAsJsonArray(KEY_CLASS_OWNERS);
+                        for (JsonElement e : classOwners) {
+                            JsonObject coObj = e.getAsJsonObject();
+                            ClassOwner.Builder coBuilder = toBuilder.addClassOwnersBuilder();
+                            setStringIfPresent(coObj, KEY_CLASS_PATTERN, coBuilder::setClassPattern);
+                            setStringIfPresent(coObj, KEY_TEAM, coBuilder::setTeam);
+                            setLongIfPresent(coObj, KEY_COMPONENT_ID, coBuilder::setComponentId);
+                        }
+                    }
+                }
                 break;
         }
         return builder.build();
@@ -381,6 +414,15 @@ public class ModuleConverter {
     private static void setBooleanIfPresent(JsonObject obj, String key, Consumer<Boolean> setter) {
         if (obj.has(key) && !obj.get(key).isJsonNull()) {
             setter.accept(obj.get(key).getAsBoolean());
+        }
+    }
+
+    /**
+     * Extracts a long field from a JsonObject and applies it via a setter if present.
+     */
+    private static void setLongIfPresent(JsonObject obj, String key, Consumer<Long> setter) {
+        if (obj.has(key) && !obj.get(key).isJsonNull()) {
+            setter.accept(obj.get(key).getAsLong());
         }
     }
 }
