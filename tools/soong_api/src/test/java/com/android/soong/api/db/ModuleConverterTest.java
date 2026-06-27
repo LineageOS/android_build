@@ -23,6 +23,8 @@ import static org.junit.Assert.assertTrue;
 
 import com.android.soong.api.proto.Module;
 import com.android.soong.api.proto.TestConfig;
+import com.android.soong.api.proto.TestOwnershipInfo;
+import com.android.soong.api.proto.ClassOwner;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.JUnit4;
@@ -289,5 +291,43 @@ public class ModuleConverterTest {
         assertEquals(":filegroup1", module.getSourceInfo().getSrcModuleDeps(0));
         assertEquals(1, module.getSourceInfo().getKotlinCommonSrcFilesList().size());
         assertEquals("src/Common.kt", module.getSourceInfo().getKotlinCommonSrcFiles(0));
+    }
+
+    @Test
+    public void testConvertToProto_testOwnershipMapping() {
+        String json = """
+                {
+                  "name": "my_test_ownership",
+                  "type": "test_ownership",
+                  "test_ownership": {
+                    "test_module": "MyTestModule",
+                    "component_id": 12345,
+                    "team": "my_team",
+                    "class_owners": [
+                      {
+                        "class_pattern": "com.example.TestClass",
+                        "team": "class_team",
+                        "component_id": 67890
+                      }
+                    ]
+                  }
+                }
+                """;
+
+        Module module = ModuleConverter.convertToProto(json);
+
+        assertNotNull(module);
+        assertEquals("my_test_ownership", module.getName());
+        assertEquals("test_ownership", module.getType());
+        assertTrue(module.hasTestOwnershipInfo());
+        assertEquals("MyTestModule", module.getTestOwnershipInfo().getTestModule());
+        assertEquals(12345L, module.getTestOwnershipInfo().getComponentId());
+        assertEquals("my_team", module.getTestOwnershipInfo().getTeam());
+
+        assertEquals(1, module.getTestOwnershipInfo().getClassOwnersList().size());
+        ClassOwner co = module.getTestOwnershipInfo().getClassOwners(0);
+        assertEquals("com.example.TestClass", co.getClassPattern());
+        assertEquals("class_team", co.getTeam());
+        assertEquals(67890L, co.getComponentId());
     }
 }
