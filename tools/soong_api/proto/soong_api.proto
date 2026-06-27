@@ -218,7 +218,8 @@ message Module {
     PackageInfo package_info = 18;
     TeamInfo team_info = 19;
     CipdPackageInfo cipd_package_info = 22;
-    // Next ID: 28
+    TestOwnershipInfo test_ownership_info = 28;
+    // Next ID: 29
   }
 }
 
@@ -344,6 +345,33 @@ message CipdPackageInfo {
 
   // the full name of the CIPD package
   string package_name = 2;
+}
+
+// Details of a test_ownership module.
+message TestOwnershipInfo {
+  // The test module name.
+  string test_module = 1;
+
+  // The Buganizer component ID.
+  int64 component_id = 2;
+
+  // The team name/ID.
+  string team = 3;
+
+  // Granular class-level ownership routing rules.
+  repeated ClassOwner class_owners = 4;
+}
+
+// Details of a class-level test owner routing rule.
+message ClassOwner {
+  // Pattern to match test classes (e.g. "com.android.cts.verifier.admin.*").
+  string class_pattern = 1;
+
+  // The team name/ID.
+  string team = 2;
+
+  // The Buganizer component ID.
+  int64 component_id = 3;
 }
 
 // Details about the source files and source dependencies of the module.
