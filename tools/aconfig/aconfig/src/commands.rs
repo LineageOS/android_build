@@ -914,7 +914,7 @@ mod tests {
         }];
 
         let extended_permissions_options = ExtendedPermissionsOptions {
-            default_permission: ProtoFlagPermission::READ_WRITE,
+            default_permission: ProtoFlagPermission::READ_ONLY,
             allow_read_write: true,
             force_read_only: false,
         };
@@ -939,7 +939,7 @@ mod tests {
             parsed_flag.grouped_by.as_ref().unwrap().fully_qualified_name()
         );
         assert_eq!(ProtoFlagState::DISABLED, parsed_flag.state());
-        assert_eq!(ProtoFlagPermission::READ_WRITE, parsed_flag.permission());
+        assert_eq!(ProtoFlagPermission::READ_ONLY, parsed_flag.permission());
     }
 
     #[test]
@@ -2381,7 +2381,7 @@ parsed_flag {
         }];
 
         let extended_permissions_options = ExtendedPermissionsOptions {
-            default_permission: ProtoFlagPermission::READ_WRITE,
+            default_permission: ProtoFlagPermission::READ_ONLY,
             allow_read_write: true,
             force_read_only: false,
         };

@@ -153,7 +153,7 @@ message Module {
 
   // The namespace the module belongs to.
   // E.g. ""vendor/unbundled_google/packages/PlayVideos/4.20.6"
-  string namespace = 20;
+  string soong_namespace = 20;
 
   // The unique identifier of the variant of the module in a build.
   // The same variant of a module might have different IDs in different builds.
@@ -489,7 +489,7 @@ message TestSchedulingPlan {
 message TestModulePlan {
   // Name of the specific test module to be executed.
   // E.g. "CtsScopedStorageHostTest", "CborJavaTestCases"
-  string module = 1;
+  string test_module = 1;
 
   // Inclusion filter of the test module's test class or case.
   // E.g. "android.gpu.cts.EGL14Test", "@org.junit.Test"

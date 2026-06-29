@@ -50,7 +50,7 @@ public class ModuleConverterTest {
         assertNotNull(module);
         assertEquals("libc", module.getName());
         assertEquals("cc_library", module.getType());
-        assertEquals("my_namespace", module.getNamespace());
+        assertEquals("my_namespace", module.getSoongNamespace());
         assertEquals(1, module.getInstallFilesList().size());
         assertEquals("/system/lib/libc.so", module.getInstallFiles(0));
         assertEquals(1, module.getBuiltFilesList().size());
@@ -121,7 +121,7 @@ public class ModuleConverterTest {
         assertTrue(config.hasExecutionPlan());
 
         assertEquals("--global-arg", config.getExecutionPlan().getArgs(0));
-        assertEquals("mod1", config.getExecutionPlan().getTests(0).getModule());
+        assertEquals("mod1", config.getExecutionPlan().getTests(0).getTestModule());
         assertEquals("--flag", config.getExecutionPlan().getTests(0).getModuleArgs(0));
     }
 

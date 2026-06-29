@@ -136,7 +136,7 @@ public class DaoTest {
 
         assertEquals(1, fqnmModules.size());
         assertEquals("my_ns_module", fqnmModules.get(0).getName());
-        assertEquals("my/namespace", fqnmModules.get(0).getNamespace());
+        assertEquals("my/namespace", fqnmModules.get(0).getSoongNamespace());
     }
 
     @Test
