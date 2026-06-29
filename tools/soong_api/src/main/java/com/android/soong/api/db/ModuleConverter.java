@@ -16,23 +16,26 @@
 
 package com.android.soong.api.db;
 
+import com.android.soong.api.proto.CcInfo;
+import com.android.soong.api.proto.CipdPackageInfo;
+import com.android.soong.api.proto.ClassOwner;
 import com.android.soong.api.proto.Config;
 import com.android.soong.api.proto.Config.Value;
-import com.android.soong.api.proto.Module;
-import com.android.soong.api.proto.PackageInfo;
+import com.android.soong.api.proto.JavaInfo;
 import com.android.soong.api.proto.LicenseInfo;
+import com.android.soong.api.proto.Module;
 import com.android.soong.api.proto.OverrideInfo;
-import com.android.soong.api.proto.TeamInfo;
-import com.android.soong.api.proto.CipdPackageInfo;
+import com.android.soong.api.proto.PackageInfo;
+import com.android.soong.api.proto.RustInfo;
 import com.android.soong.api.proto.SourceInfo;
+import com.android.soong.api.proto.TeamInfo;
 import com.android.soong.api.proto.TestConfig;
+import com.android.soong.api.proto.TestExecutionPlan;
+import com.android.soong.api.proto.TestModulePlan;
 import com.android.soong.api.proto.TestOwnershipInfo;
-import com.android.soong.api.proto.ClassOwner;
+import com.android.soong.api.proto.TestSchedulingPlan;
 import com.android.soong.api.proto.TestTrigger;
 import com.android.soong.api.proto.TestWorkflow;
-import com.android.soong.api.proto.TestExecutionPlan;
-import com.android.soong.api.proto.TestSchedulingPlan;
-import com.android.soong.api.proto.TestModulePlan;
 import com.android.soong.api.proto.VariantInfo;
 
 import com.google.gson.JsonArray;
@@ -72,6 +75,16 @@ public class ModuleConverter {
     private static final String KEY_SRC_FILES = "src_files";
     private static final String KEY_SRC_MODULE_DEPS = "src_module_deps";
     private static final String KEY_KOTLIN_COMMON_SRC_FILES = "kotlin_common_src_files";
+    private static final String KEY_LANGUAGE = "language";
+    private static final String KEY_LIBS = "libs";
+    private static final String KEY_LIB_FILES = "lib_files";
+    private static final String KEY_STATIC_LIBS = "static_libs";
+    private static final String KEY_STATIC_LIB_FILES = "static_lib_files";
+    private static final String KEY_WHOLE_STATIC_LIBS = "whole_static_libs";
+    private static final String KEY_WHOLE_STATIC_LIB_FILES = "whole_static_lib_files";
+    private static final String KEY_HEADER_LIBS = "header_libs";
+    private static final String KEY_CRT_LIBS = "crt_libs";
+    private static final String KEY_CRT_LIB_FILES = "crt_lib_files";
 
     // Variant Info Constants
     private static final String KEY_OS = "os";
@@ -235,6 +248,42 @@ public class ModuleConverter {
                     }
                 }
                 break;
+        }
+
+        // 4. Language-specific info
+        if (obj.has(KEY_LANGUAGE)) {
+            String language = obj.get(KEY_LANGUAGE).getAsString();
+            switch (language) {
+                case "cc":
+                    CcInfo.Builder ccBuilder = builder.getCcInfoBuilder();
+                    populateRepeatedString(obj, KEY_LIBS, ccBuilder::addLibs);
+                    populateRepeatedString(obj, KEY_LIB_FILES, ccBuilder::addLibFiles);
+                    populateRepeatedString(obj, KEY_STATIC_LIBS, ccBuilder::addStaticLibs);
+                    populateRepeatedString(obj, KEY_STATIC_LIB_FILES, ccBuilder::addStaticLibFiles);
+                    populateRepeatedString(obj, KEY_WHOLE_STATIC_LIBS, ccBuilder::addWholeStaticLibs);
+                    populateRepeatedString(obj, KEY_WHOLE_STATIC_LIB_FILES, ccBuilder::addWholeStaticLibFiles);
+                    populateRepeatedString(obj, KEY_HEADER_LIBS, ccBuilder::addHeaderLibs);
+                    populateRepeatedString(obj, KEY_CRT_LIBS, ccBuilder::addCrtLibs);
+                    populateRepeatedString(obj, KEY_CRT_LIB_FILES, ccBuilder::addCrtLibFiles);
+                    break;
+                case "java":
+                    JavaInfo.Builder javaBuilder = builder.getJavaInfoBuilder();
+                    populateRepeatedString(obj, KEY_LIBS, javaBuilder::addLibs);
+                    populateRepeatedString(obj, KEY_LIB_FILES, javaBuilder::addLibFiles);
+                    populateRepeatedString(obj, KEY_STATIC_LIBS, javaBuilder::addStaticLibs);
+                    populateRepeatedString(obj, KEY_STATIC_LIB_FILES, javaBuilder::addStaticLibFiles);
+                    break;
+                case "rust":
+                    RustInfo.Builder rustBuilder = builder.getRustInfoBuilder();
+                    populateRepeatedString(obj, KEY_STATIC_LIBS, rustBuilder::addStaticLibs);
+                    populateRepeatedString(obj, KEY_STATIC_LIB_FILES, rustBuilder::addStaticLibFiles);
+                    populateRepeatedString(obj, KEY_WHOLE_STATIC_LIBS, rustBuilder::addWholeStaticLibs);
+                    populateRepeatedString(obj, KEY_WHOLE_STATIC_LIB_FILES, rustBuilder::addWholeStaticLibFiles);
+                    break;
+                case "python":
+                    break;
+            }
+
         }
         return builder.build();
     }
