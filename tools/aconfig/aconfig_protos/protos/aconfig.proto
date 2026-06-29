@@ -253,10 +253,9 @@ message parsed_flag {
   // Format: <package_name>.<flag_name>.
   optional FlagReference group = 15;
 
-  // The fully qualified flag name of the group this flag belongs to (optional).
-  // Converted from the flag_value's grouped_by field.
-  // Format: <package_name>.<flag_name>.
-  optional FlagReference grouped_by = 16;
+  // Indicates whether this flag's grouping is activated by a release configuration override (optional).
+  // Converted from whether flag_value's grouped_by field is set.
+  optional bool is_group_activated = 16;
 }
 
 message parsed_flags {

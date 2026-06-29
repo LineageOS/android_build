@@ -33,8 +33,9 @@ use crate::codegen::rust::generate_rust_code;
 use crate::dump::{DumpFormat, DumpPredicate};
 use crate::storage::generate_storage_file;
 use aconfig_protos::{
-    ParsedFlagExt, ProtoFlagMetadata, ProtoFlagPermission, ProtoFlagPurpose, ProtoFlagState,
-    ProtoFlagStorageBackend, ProtoFlagType, ProtoParsedFlag, ProtoParsedFlags, ProtoTracepoint,
+    FlagReferenceExt, ParsedFlagExt, ProtoFlagMetadata, ProtoFlagPermission, ProtoFlagPurpose,
+    ProtoFlagState, ProtoFlagStorageBackend, ProtoFlagType, ProtoParsedFlag, ProtoParsedFlags,
+    ProtoTracepoint,
 };
 use aconfig_storage_file::StorageFileType;
 use aconfig_storage_file::sip_hasher13::SipHasher13;
@@ -350,7 +351,24 @@ pub fn parse_flags(
                     }
                 }
             }
-            parsed_flag.grouped_by = std::mem::take(&mut flag_value.grouped_by);
+            if let Some(fv_grouped_by) = flag_value.grouped_by.as_ref() {
+                let Some(decl_group) = parsed_flag.group.as_ref() else {
+                    bail!(
+                        "failed to apply value to flag {}: grouped_by is set to {}, but flag has no group declared in aconfig",
+                        parsed_flag.fully_qualified_name(),
+                        fv_grouped_by.fully_qualified_name()
+                    );
+                };
+                ensure!(
+                    decl_group.package() == fv_grouped_by.package()
+                        && decl_group.name() == fv_grouped_by.name(),
+                    "failed to apply value to flag {}: grouped_by is set to {}, but flag declared group {}",
+                    parsed_flag.fully_qualified_name(),
+                    fv_grouped_by.fully_qualified_name(),
+                    decl_group.fully_qualified_name()
+                );
+                parsed_flag.set_is_group_activated(true);
+            }
             if flag_value.has_permission() {
                 if parsed_flag.permission() != flag_value.permission() {
                     parsed_flag.set_permission(flag_value.permission());
@@ -385,8 +403,13 @@ pub fn parse_flags(
         for parsed_flag in group_parsed_flags.parsed_flag.into_iter() {
             if parsed_flag.metadata.purpose() == ProtoFlagPurpose::PURPOSE_FLAG_GROUP {
                 let is_referenced = parsed_flags.parsed_flag.iter().any(|member| {
-                    if let Some(gb) = member.grouped_by.as_ref() {
-                        gb.package() == parsed_flag.package() && gb.name() == parsed_flag.name()
+                    if member.is_group_activated() {
+                        if let Some(group) = member.group.as_ref() {
+                            group.package() == parsed_flag.package()
+                                && group.name() == parsed_flag.name()
+                        } else {
+                            false
+                        }
                     } else {
                         false
                     }
@@ -863,6 +886,10 @@ mod tests {
             namespace: "first_ns"
             description: "This is the description of the first flag."
             bug: "123"
+            group {
+                package: "com.android.settings"
+                name: "my_group"
+            }
         }
         "#;
         let flag_values = r#"
@@ -936,8 +963,9 @@ mod tests {
         let parsed_flag = parsed_flags.parsed_flag.iter().find(|pf| pf.name() == "first").unwrap();
         assert_eq!(
             "com.android.settings.my_group",
-            parsed_flag.grouped_by.as_ref().unwrap().fully_qualified_name()
+            parsed_flag.group.as_ref().unwrap().fully_qualified_name()
         );
+        assert!(parsed_flag.is_group_activated());
         assert_eq!(ProtoFlagState::DISABLED, parsed_flag.state());
         assert_eq!(ProtoFlagPermission::READ_ONLY, parsed_flag.permission());
     }
@@ -952,6 +980,10 @@ mod tests {
             namespace: "first_ns"
             description: "This is the description of the first flag."
             bug: "123"
+            group {
+                package: "com.android.settings"
+                name: "my_group"
+            }
         }
         "#;
         let flag_values = r#"
@@ -1048,6 +1080,10 @@ mod tests {
             namespace: "first_ns"
             description: "This is the description of the first flag."
             bug: "123"
+            group {
+                package: "com.android.settings"
+                name: "my_group"
+            }
             metadata {
                 purpose: PURPOSE_FLAG_GROUP
             }
@@ -2099,10 +2135,11 @@ parsed_flag {
         storage: NONE
     }
     type: FLAG_TYPE_BOOLEAN
-    grouped_by {
+    group {
         package: "com.android.settings"
         name: "my_group"
     }
+    is_group_activated: true
 }
 "#;
         let parsed_flags: ProtoParsedFlags =
@@ -2165,10 +2202,11 @@ parsed_flag {
         storage: NONE
     }
     type: FLAG_TYPE_BOOLEAN
-    grouped_by {
+    group {
         package: "com.android.settings"
         name: "my_group"
     }
+    is_group_activated: true
 }
 "#;
         let parsed_flags: ProtoParsedFlags =
@@ -2310,6 +2348,10 @@ parsed_flag {
             namespace: "first_ns"
             description: "This is the description of the first flag."
             bug: "123"
+            group {
+                package: "com.group.cache"
+                name: "group_flag"
+            }
         }
         "#;
         let flag_values = r#"
