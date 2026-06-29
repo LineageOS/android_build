@@ -1,0 +1,18 @@
+package: "com.android.aconfig.test.group2"
+container: "system"
+flag {
+    name: "another_group_flag"
+    namespace: "core_experiments"
+    description: "This is the second group flag"
+    bug: "123"
+    is_fixed_read_only: true
+    metadata {
+        purpose: PURPOSE_FLAG_GROUP
+    }
+}
+flag {
+    name: "regular_flag_in_group2_package"
+    namespace: "core_experiments"
+    description: "Should NOT be imported"
+    bug: "123"
+}

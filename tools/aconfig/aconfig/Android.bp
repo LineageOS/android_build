@@ -381,3 +381,55 @@ rust_test {
     ],
     test_suites: ["general-tests"],
 }
+
+// E2E Grouping Integration Tests
+
+aconfig_declarations {
+    name: "aconfig.test.group.declarations",
+    package: "com.android.aconfig.test.group",
+    container: "system",
+    srcs: ["tests/group_test.aconfig"],
+}
+
+aconfig_declarations {
+    name: "aconfig.test.group2.declarations",
+    package: "com.android.aconfig.test.group2",
+    container: "system",
+    srcs: ["tests/group2_test.aconfig"],
+}
+
+aconfig_declarations {
+    name: "aconfig.test.member1.declarations",
+    package: "com.android.aconfig.test.member1",
+    container: "system",
+    srcs: ["tests/member1_test.aconfig"],
+    values: ["tests/member1_values.textproto"],
+    group_declarations: ["aconfig.test.group.declarations"],
+}
+
+aconfig_declarations {
+    name: "aconfig.test.member2.declarations",
+    package: "com.android.aconfig.test.member2",
+    container: "system",
+    srcs: ["tests/member2_test.aconfig"],
+    values: ["tests/member2_values.textproto"],
+    group_declarations: [
+        "aconfig.test.group.declarations",
+        "aconfig.test.group2.declarations",
+    ],
+}
+
+rust_test_host {
+    name: "aconfig.grouping.integration.test",
+    srcs: ["tests/grouping_integration_test.rs"],
+    rustlibs: [
+        "libaconfig_protos",
+        "libanyhow",
+        "libprotobuf",
+    ],
+    data: [
+        ":aconfig.test.member1.declarations",
+        ":aconfig.test.member2.declarations",
+    ],
+    test_suites: ["general-tests"],
+}

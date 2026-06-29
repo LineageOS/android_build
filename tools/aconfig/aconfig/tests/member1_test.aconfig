@@ -1,0 +1,30 @@
+package: "com.android.aconfig.test.member1"
+container: "system"
+flag {
+    name: "member_flag_one"
+    namespace: "core_experiments"
+    description: "Member flag one (grouped)"
+    bug: "123"
+    is_fixed_read_only: true
+    group {
+        package: "com.android.aconfig.test.group"
+        name: "the_group_flag"
+    }
+}
+flag {
+    name: "member_flag_inactive_group"
+    namespace: "core_experiments"
+    description: "Member flag with declared but inactive group"
+    bug: "123"
+    is_fixed_read_only: true
+    group {
+        package: "com.android.aconfig.test.group"
+        name: "inactive_group_flag"
+    }
+}
+flag {
+    name: "regular_member_flag"
+    namespace: "core_experiments"
+    description: "Standard flag in member package (not grouped)"
+    bug: "123"
+}

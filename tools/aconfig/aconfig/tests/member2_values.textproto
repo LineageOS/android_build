@@ -1,0 +1,16 @@
+flag_value {
+    package: "com.android.aconfig.test.member2"
+    name: "member_flag_two"
+    grouped_by {
+        package: "com.android.aconfig.test.group"
+        name: "the_group_flag"
+    }
+}
+flag_value {
+    package: "com.android.aconfig.test.member2"
+    name: "member_flag_three"
+    grouped_by {
+        package: "com.android.aconfig.test.group2"
+        name: "another_group_flag"
+    }
+}
