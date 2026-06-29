@@ -51,6 +51,8 @@ import java.util.function.Supplier;
  */
 public class ModuleConverter {
 
+    private ModuleConverter() {}
+
     // Core Identity Constants
     private static final String KEY_NAME = "name";
     private static final String KEY_TYPE = "type";
@@ -128,8 +130,8 @@ public class ModuleConverter {
     /**
      * Converts a raw JSON string into a Protobuf Module object explicitly.
      */
-    public static Module convertToProto(String rawJson) {
-        JsonObject obj;
+    public static Module convertToProto(final String rawJson) {
+        final JsonObject obj;
         try {
             obj = JsonParser.parseString(rawJson).getAsJsonObject();
         } catch (Exception e) {
@@ -142,14 +144,14 @@ public class ModuleConverter {
     /**
      * Converts a JsonObject into a Protobuf Module object explicitly.
      */
-    public static Module convertToProto(JsonObject obj) {
-        Module.Builder builder = Module.newBuilder();
+    public static Module convertToProto(final JsonObject obj) {
+        final Module.Builder builder = Module.newBuilder();
 
         // 1. Core Identity & Status
         setStringIfPresent(obj, KEY_NAME, builder::setName);
         setStringIfPresent(obj, KEY_TYPE, builder::setType);
         setStringIfPresent(obj, KEY_PATH, builder::setPath);
-        setStringIfPresent(obj, KEY_NAMESPACE, builder::setNamespace);
+        setStringIfPresent(obj, KEY_NAMESPACE, builder::setSoongNamespace);
         setStringIfPresent(obj, KEY_BASE_TYPE, builder::setBaseType);
         setStringIfPresent(obj, KEY_OVERRIDES_MODULE, val -> builder.getOverrideInfoBuilder().setOverridesModule(val));
         setStringIfPresent(obj, KEY_OVERRIDDEN_BY, val -> builder.getOverrideInfoBuilder().setOverriddenBy(val));
@@ -170,7 +172,7 @@ public class ModuleConverter {
         populateRepeatedString(obj, KEY_KOTLIN_COMMON_SRC_FILES, val -> builder.getSourceInfoBuilder().addKotlinCommonSrcFiles(val));
 
         // 2. Variant Info
-        VariantInfo.Builder variantBuilder = builder.getVariantInfoBuilder();
+        final VariantInfo.Builder variantBuilder = builder.getVariantInfoBuilder();
         setStringIfPresent(obj, KEY_OS, variantBuilder::setOs);
         setStringIfPresent(obj, KEY_ARCH, variantBuilder::setArch);
         setStringIfPresent(obj, KEY_VARIANT, variantBuilder::setVariant);
@@ -181,41 +183,35 @@ public class ModuleConverter {
         }
 
         // 3. Extended Info Parsing based on module Type
-        String moduleType = getModuleType(builder.getType(), builder.getBaseType());
+        final String moduleType = getModuleType(builder.getType(), builder.getBaseType());
         switch (moduleType) {
-            case TYPE_PACKAGE:
-                PackageInfo.Builder pkgBuilder = builder.getPackageInfoBuilder();
+            case TYPE_PACKAGE -> {
+                final PackageInfo.Builder pkgBuilder = builder.getPackageInfoBuilder();
                 populateRepeatedString(obj, KEY_PACKAGE_DEFAULT_APPLICABLE_LICENSES, pkgBuilder::addDefaultApplicableLicenses);
-                break;
-
-            case TYPE_LICENSE:
-                LicenseInfo.Builder licBuilder = builder.getLicenseInfoBuilder();
+            }
+            case TYPE_LICENSE -> {
+                final LicenseInfo.Builder licBuilder = builder.getLicenseInfoBuilder();
                 populateRepeatedString(obj, KEY_LICENSE_KINDS, licBuilder::addLicenseKinds);
                 populateRepeatedString(obj, KEY_LICENSE_TEXT, licBuilder::addLicenseTexts);
-                break;
-
-            case TYPE_TEAM:
-                TeamInfo.Builder teamBuilder = builder.getTeamInfoBuilder();
+            }
+            case TYPE_TEAM -> {
+                final TeamInfo.Builder teamBuilder = builder.getTeamInfoBuilder();
                 setStringIfPresent(obj, KEY_TRENDY_TEAM_ID, teamBuilder::setTrendyTeamId);
-                break;
-
-            case TYPE_CIPD_PACKAGE:
-                CipdPackageInfo.Builder cipdBuilder = builder.getCipdPackageInfoBuilder();
+            }
+            case TYPE_CIPD_PACKAGE -> {
+                final CipdPackageInfo.Builder cipdBuilder = builder.getCipdPackageInfoBuilder();
                 setStringIfPresent(obj, KEY_CIPD_VERSION, cipdBuilder::setVersion);
                 setStringIfPresent(obj, KEY_CIPD_PACKAGE_NAME, cipdBuilder::setPackageName);
-                break;
-
-            case TYPE_TEST_TRIGGER:
-            case TYPE_TEST_WORKFLOW:
-            case TYPE_TEST_EXECUTION_PLAN:
-            case TYPE_TEST_SCHEDULING_PLAN:
+            }
+            case TYPE_TEST_TRIGGER,
+                 TYPE_TEST_WORKFLOW,
+                 TYPE_TEST_EXECUTION_PLAN,
+                 TYPE_TEST_SCHEDULING_PLAN ->
                 buildTestConfig(obj, moduleType, builder.getTestConfigBuilder());
-                break;
-
-            case TYPE_TEST_OWNERSHIP:
+            case TYPE_TEST_OWNERSHIP -> {
                 if (obj.has(KEY_TEST_OWNERSHIP)) {
-                    JsonObject toObj = obj.getAsJsonObject(KEY_TEST_OWNERSHIP);
-                    TestOwnershipInfo.Builder toBuilder = builder.getTestOwnershipInfoBuilder();
+                    final JsonObject toObj = obj.getAsJsonObject(KEY_TEST_OWNERSHIP);
+                    final TestOwnershipInfo.Builder toBuilder = builder.getTestOwnershipInfoBuilder();
                     setStringIfPresent(toObj, KEY_TEST_MODULE, toBuilder::setTestModule);
                     setLongIfPresent(toObj, KEY_COMPONENT_ID, toBuilder::setComponentId);
                     setStringIfPresent(toObj, KEY_TEAM, toBuilder::setTeam);
@@ -224,17 +220,18 @@ public class ModuleConverter {
                         if (!toObj.get(KEY_CLASS_OWNERS).isJsonArray()) {
                             throw new IllegalArgumentException("Expected JSON array for key: " + KEY_CLASS_OWNERS);
                         }
-                        JsonArray classOwners = toObj.getAsJsonArray(KEY_CLASS_OWNERS);
-                        for (JsonElement e : classOwners) {
-                            JsonObject coObj = e.getAsJsonObject();
-                            ClassOwner.Builder coBuilder = toBuilder.addClassOwnersBuilder();
+                        final JsonArray classOwners = toObj.getAsJsonArray(KEY_CLASS_OWNERS);
+                        for (final JsonElement e : classOwners) {
+                            final JsonObject coObj = e.getAsJsonObject();
+                            final ClassOwner.Builder coBuilder = toBuilder.addClassOwnersBuilder();
                             setStringIfPresent(coObj, KEY_CLASS_PATTERN, coBuilder::setClassPattern);
                             setStringIfPresent(coObj, KEY_TEAM, coBuilder::setTeam);
                             setLongIfPresent(coObj, KEY_COMPONENT_ID, coBuilder::setComponentId);
                         }
                     }
                 }
-                break;
+            }
+            default -> {}
         }
         return builder.build();
     }
@@ -252,10 +249,10 @@ public class ModuleConverter {
     /**
      * Parses the test config directly into the provided TestConfig.Builder.
      */
-    private static void buildTestConfig(JsonObject obj, String type, TestConfig.Builder configBuilder) {
+    private static void buildTestConfig(final JsonObject obj, final String type, final TestConfig.Builder configBuilder) {
         switch (type) {
-            case TYPE_TEST_TRIGGER:
-                TestTrigger.Builder triggerBuilder = configBuilder.getTriggerBuilder();
+            case TYPE_TEST_TRIGGER -> {
+                final TestTrigger.Builder triggerBuilder = configBuilder.getTriggerBuilder();
                 populateRepeatedString(obj, KEY_TEST_IMPORTS, triggerBuilder::addImportPaths);
                 populateRepeatedString(obj, KEY_TEST_FILE_PATTERNS, triggerBuilder::addFilePatterns);
 
@@ -264,47 +261,41 @@ public class ModuleConverter {
                             triggerBuilder.getWorkflowReferencesBuilder()::addWorkflowNames);
                 }
 
-                boolean hasInline = obj.has(KEY_TEST_MODULES) || obj.has(KEY_SCHEDULING_PLAN)
+                final boolean hasInline = obj.has(KEY_TEST_MODULES) || obj.has(KEY_SCHEDULING_PLAN)
                         || obj.has(KEY_TEST_CODE_UNDER_TEST);
                 if (hasInline) {
-                    TestTrigger.InlineWorkflow.Builder inlineBuilder = triggerBuilder.getInlineWorkflowBuilder();
+                    final TestTrigger.InlineWorkflow.Builder inlineBuilder = triggerBuilder.getInlineWorkflowBuilder();
                     populateRepeatedString(obj, KEY_TEST_CODE_UNDER_TEST, inlineBuilder::addCodeUnderTest);
 
                     // Uses Supplier to directly append new builders to the repeated field list
                     parseTestModules(obj, inlineBuilder::addTestsBuilder);
 
                     if (obj.has(KEY_SCHEDULING_PLAN)) {
-                        JsonObject spObj = obj.getAsJsonObject(KEY_SCHEDULING_PLAN);
-                        TestWorkflow.InlineSchedulingPlan.Builder inlineSp = inlineBuilder.getSchedulingPlanBuilder();
+                        final JsonObject spObj = obj.getAsJsonObject(KEY_SCHEDULING_PLAN);
+                        final TestWorkflow.InlineSchedulingPlan.Builder inlineSp = inlineBuilder.getSchedulingPlanBuilder();
                         setStringIfPresent(spObj, KEY_NAME, inlineSp::setName);
                         parseTestSchedulingPlan(spObj, inlineSp.getPlanBuilder());
                     }
                 }
-                break;
-
-            case TYPE_TEST_WORKFLOW:
-                TestWorkflow.Builder workflowBuilder = configBuilder.getWorkflowBuilder();
+            }
+            case TYPE_TEST_WORKFLOW -> {
+                final TestWorkflow.Builder workflowBuilder = configBuilder.getWorkflowBuilder();
                 if (obj.has(KEY_EXECUTION_PLAN)) {
-                    JsonObject epObj = obj.getAsJsonObject(KEY_EXECUTION_PLAN);
-                    TestWorkflow.InlineExecutionPlan.Builder inlineEp = workflowBuilder.getExecutionPlanBuilder();
+                    final JsonObject epObj = obj.getAsJsonObject(KEY_EXECUTION_PLAN);
+                    final TestWorkflow.InlineExecutionPlan.Builder inlineEp = workflowBuilder.getExecutionPlanBuilder();
                     setStringIfPresent(epObj, KEY_NAME, inlineEp::setName);
                     parseTestExecutionPlan(epObj, inlineEp.getPlanBuilder());
                 }
                 if (obj.has(KEY_SCHEDULING_PLAN)) {
-                    JsonObject spObj = obj.getAsJsonObject(KEY_SCHEDULING_PLAN);
-                    TestWorkflow.InlineSchedulingPlan.Builder inlineSp = workflowBuilder.getSchedulingPlanBuilder();
+                    final JsonObject spObj = obj.getAsJsonObject(KEY_SCHEDULING_PLAN);
+                    final TestWorkflow.InlineSchedulingPlan.Builder inlineSp = workflowBuilder.getSchedulingPlanBuilder();
                     setStringIfPresent(spObj, KEY_NAME, inlineSp::setName);
                     parseTestSchedulingPlan(spObj, inlineSp.getPlanBuilder());
                 }
-                break;
-
-            case TYPE_TEST_EXECUTION_PLAN:
-                parseTestExecutionPlan(obj, configBuilder.getExecutionPlanBuilder());
-                break;
-
-            case TYPE_TEST_SCHEDULING_PLAN:
-                parseTestSchedulingPlan(obj, configBuilder.getSchedulingPlanBuilder());
-                break;
+            }
+            case TYPE_TEST_EXECUTION_PLAN -> parseTestExecutionPlan(obj, configBuilder.getExecutionPlanBuilder());
+            case TYPE_TEST_SCHEDULING_PLAN -> parseTestSchedulingPlan(obj, configBuilder.getSchedulingPlanBuilder());
+            default -> {}
         }
     }
 
@@ -324,20 +315,20 @@ public class ModuleConverter {
      * Parses test_modules and uses a Supplier to directly instantiate Builders into
      * the parent list.
      */
-    private static void parseTestModules(JsonObject obj, Supplier<TestModulePlan.Builder> builderSupplier) {
+    private static void parseTestModules(final JsonObject obj, final Supplier<TestModulePlan.Builder> builderSupplier) {
         if (obj.has(KEY_TEST_MODULES)) {
             if (!obj.get(KEY_TEST_MODULES).isJsonArray()) {
                 throw new IllegalArgumentException("Expected JSON array for key: " + KEY_TEST_MODULES);
             }
-            JsonArray modules = obj.getAsJsonArray(KEY_TEST_MODULES);
-            for (JsonElement e : modules) {
-                JsonObject modObj = e.getAsJsonObject();
+            final JsonArray modules = obj.getAsJsonArray(KEY_TEST_MODULES);
+            for (final JsonElement e : modules) {
+                final JsonObject modObj = e.getAsJsonObject();
 
                 // Gets the nested builder directly from the parent (e.g.
                 // epBuilder.addTestBuilder())
-                TestModulePlan.Builder modBuilder = builderSupplier.get();
+                final TestModulePlan.Builder modBuilder = builderSupplier.get();
 
-                setStringIfPresent(modObj, KEY_MODULE, modBuilder::setModule);
+                setStringIfPresent(modObj, KEY_MODULE, modBuilder::setTestModule);
                 populateRepeatedString(modObj, KEY_INCLUDE, modBuilder::addIncludes);
                 populateRepeatedString(modObj, KEY_EXCLUDE, modBuilder::addExcludes);
                 populateRepeatedString(modObj, KEY_MODULE_ARGS, modBuilder::addModuleArgs);
@@ -348,14 +339,14 @@ public class ModuleConverter {
     /**
      * Helper to safely extract JSON arrays and populate Protobuf repeated fields.
      */
-    private static void populateRepeatedString(JsonObject obj, String key, Consumer<String> setter) {
-        if (obj.has(key)) {
+    private static void populateRepeatedString(final JsonObject obj, final String key, final Consumer<String> setter) {
+        if (obj.has(key) && !obj.get(key).isJsonNull()) {
             if (!obj.get(key).isJsonArray()) {
                 throw new IllegalArgumentException(
                         "Expected JSON array for key: " + key + ", but got: " + obj.get(key).toString());
             }
-            JsonArray array = obj.getAsJsonArray(key);
-            for (JsonElement e : array) {
+            final JsonArray array = obj.getAsJsonArray(key);
+            for (final JsonElement e : array) {
                 if (e.isJsonNull()) {
                     throw new IllegalArgumentException("Null element found in JSON array for key: " + key);
                 }
