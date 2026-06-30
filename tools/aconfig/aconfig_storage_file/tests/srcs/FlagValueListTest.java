@@ -53,9 +53,9 @@ public class FlagValueListTest {
                 FlagValueList.fromBytes(TestDataUtils.getTestFlagValByteBuffer(1));
 
         boolean[] expected = new boolean[] {false, true, true, false, true, true, true, true};
-        assertEquals(expected.length, flagValueList.size());
+        assertEquals(expected.length, flagValueList.getHeader().getNumFlags());
 
-        for (int i = 0; i < flagValueList.size(); i++) {
+        for (int i = 0; i < expected.length; i++) {
             assertEquals(expected[i], flagValueList.getBoolean(i));
         }
     }
@@ -71,7 +71,7 @@ public class FlagValueListTest {
         }
 
         long[] expectedInt = new long[] {42, 0, -100, 12345};
-        assertEquals(expectedBool.length + expectedInt.length, flagValueList.size());
+        assertEquals(expectedBool.length + expectedInt.length, flagValueList.getHeader().getNumFlags());
         for (int i = 0; i < expectedInt.length; i++) {
             assertEquals(expectedInt[i], flagValueList.getInt64(i));
         }
