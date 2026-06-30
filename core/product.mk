@@ -66,6 +66,8 @@ _product_single_value_vars += PRODUCT_DEVICE
 _product_single_value_vars += PRODUCT_MANUFACTURER
 _product_single_value_vars += PRODUCT_BRAND
 _product_single_value_vars += PRODUCT_BRAND_FOR_ATTESTATION
+_product_single_value_vars += PRODUCT_PROVISION_CONSOLE_PORT
+_product_single_value_vars += PRODUCT_PROVISION_CONSOLE_BAUD
 
 # These PRODUCT_SYSTEM_* flags, if defined, are used in place of the
 # corresponding PRODUCT_* flags for the sysprops on /system.
@@ -85,7 +87,8 @@ _product_list_vars += \
     PRODUCT_SYSTEM_EXT_PROPERTIES \
     PRODUCT_VENDOR_PROPERTIES \
     PRODUCT_ODM_PROPERTIES \
-    PRODUCT_PRODUCT_PROPERTIES
+    PRODUCT_PRODUCT_PROPERTIES \
+    PRODUCT_PROVISION_PROPERTIES
 
 # TODO(b/117892318) deprecate these:
 # ... in favor or PRODUCT_SYSTEM_PROPERTIES
@@ -377,6 +380,7 @@ _product_single_value_vars += PRODUCT_BUILD_SUPER_EMPTY_IMAGE
 _product_single_value_vars += PRODUCT_BUILD_PVMFW_IMAGE
 _product_single_value_vars += PRODUCT_BUILD_DESKTOP_RECOVERY_IMAGE
 _product_single_value_vars += PRODUCT_BUILD_DESKTOP_UPDATE_IMAGE
+_product_single_value_vars += PRODUCT_BUILD_PROVISION_IMAGE
 
 # List of boot jars delivered via updatable APEXes, following the same format as
 # PRODUCT_BOOT_JARS.
