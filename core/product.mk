@@ -381,6 +381,7 @@ _product_single_value_vars += PRODUCT_BUILD_DEBUG_VENDOR_BOOT_IMAGE
 _product_single_value_vars += PRODUCT_BUILD_VBMETA_IMAGE
 _product_single_value_vars += PRODUCT_BUILD_SUPER_EMPTY_IMAGE
 _product_single_value_vars += PRODUCT_BUILD_PVMFW_IMAGE
+_product_single_value_vars += PRODUCT_BUILD_ANDROID_ESP_IMAGE
 _product_single_value_vars += PRODUCT_BUILD_DESKTOP_RECOVERY_IMAGE
 _product_single_value_vars += PRODUCT_BUILD_DESKTOP_UPDATE_IMAGE
 _product_single_value_vars += PRODUCT_BUILD_PROVISION_IMAGE
