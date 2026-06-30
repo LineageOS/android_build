@@ -1027,7 +1027,6 @@ system_image_defaults {
             deps: [
                 "android.hardware.secure_element@1.0", // generic_system
                 "app_process", // base_system
-                "boringssl_self_test", // base_system
                 "heapprofd_client", // base_system
                 "libEGL", // base_system
                 "libEGL_angle", // base_system
