@@ -46,7 +46,7 @@ $(foreach m,$(ALL_MODULES),\
 # $(1): partition mount point (e.g., $(TARGET_OUT))
 # $(2): list of absolute file paths for the partition (e.g., $(INTERNAL_SYSTEMIMAGE_FILES))
 define get-dexopt-source-relative-files
-$(filter app/%.apk priv-app/%.apk %.jar %.prof %.vdex %.oat %.art %.prop apex/%.apex apex/%.capex etc/permissions/%.xml etc/classpaths/%.pb,$(patsubst $(1)/%,%,$(sort $(2) $(filter $(1)/%,$(ALL_INSTALLED_BUILD_PROP_FILES)))))
+$(filter app/%.apk priv-app/%.apk %.jar %.prof %.vdex %.oat %.art %.prop apex/%.apex apex/%.capex etc/permissions/%.xml etc/sysconfig/%.xml etc/classpaths/%.pb,$(patsubst $(1)/%,%,$(sort $(2) $(filter $(1)/%,$(ALL_INSTALLED_BUILD_PROP_FILES)))))
 endef
 
 # create dexopt_source.zip and etc/dexpreopt_config.json for a partition
