@@ -150,6 +150,10 @@ java_binary_host {
         "grpc-java",
         "grpc-java-netty-shaded",
     ],
+    visibility: [
+        "//build/make/tools/soong_api:__subpackages__",
+        "//build/make/tools/sbom:__subpackages__",
+    ],
 }
 
 // For Soong API Python Client Library

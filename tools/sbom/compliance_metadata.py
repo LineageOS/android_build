@@ -14,7 +14,9 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+import logging
 import sqlite3
+
 
 class MetadataDb:
   def __init__(self, db):
@@ -240,44 +242,211 @@ class MetadataDb:
     return None
 
 class SoongApiMetadata:
+  logger = logging.getLogger(f'{__name__}.SoongApiMetadata')
+
   def __init__(self, db_path=None):
     from soong_api_client import SoongApiClient
-    self.client = SoongApiClient(db_path=db_path, rebuild=False)
-
-  def _get_license_texts(self, license_names):
-    resolved_licenses = {}
-    lic_modules = self.client.GetModules(names=license_names)
-    for lic_module in lic_modules:
-      if lic_module.license_info.license_text:
-        resolved_licenses[lic_module.name] = ' '.join(lic_module.license_info.license_text)
-
-    return resolved_licenses
+    self.client = SoongApiClient(db_path=db_path, rebuild=False, verbose=False)
+    self.logger = SoongApiMetadata.logger
 
   def dump_debug_db(self, *args, **kwargs):
     pass
+
+  def get_installed_files(self):
+    config = self.client.GetConfig().config
+    prod_props = config.groups['product'].properties
+    build_props = config.groups['build'].properties
+    prod_out_dir = build_props['PRODUCT_OUT'].single_value
+
+    def is_platform_generated(installed_file):
+      return (installed_file in build_props['INSTALLED_PRODUCT_SYSTEM_OTHER_AVBKEY_TARGET'].list_value.values
+        or installed_file in build_props['event_log_tags_file'].list_value.values
+        or installed_file in build_props['INSTALLED_SYSTEM_OTHER_ODEX_MARKER'].list_value.values
+        or installed_file in build_props['ALL_KERNEL_MODULES_BLOCKLIST'].list_value.values
+        or installed_file in build_props['ALL_FSVERITY_BUILD_MANIFEST_APK'].list_value.values
+        or installed_file in build_props['linker_config_files'].list_value.values
+        or installed_file in build_props['PARTITION_COMPAT_SYMLINKS'].list_value.values
+        or installed_file in build_props['ALL_FLAGS_FILES'].list_value.values
+        or installed_file in build_props['ALL_ROOTDIR_SYMLINKS'].list_value.values
+      )
+
+    def get_product_copy_files(mappings):
+      result = {}
+      for value in mappings:
+        values = value.split(':')
+        src = values[0]
+        dest = values[1]
+        # There might be value[2] which is 'owner' and not used here.
+        if prod_out_dir + '/' + dest not in result:
+          result[prod_out_dir + '/' + dest] = src + ':' + dest
+      return result
+
+    def get_kernel_module_copy_files(mappings):
+      result = {}
+      for value in mappings:
+        installed_file = value.split(':')[2]
+        result[installed_file] = value
+      return result
+
+    product_copy_files = get_product_copy_files(prod_props['PRODUCT_COPY_FILES'].list_value.values)
+    kernel_module_copy_files = get_kernel_module_copy_files(build_props['KERNEL_MODULE_COPY_FILES'].list_value.values)
+    installed_files = build_props['installed_files'].list_value.values
+    install_file_to_module = {}
+    modules = self.client.GetModulesByInstallPaths(installed_files)
+    for module in modules:
+      for install_file in module.install_files:
+        install_file_to_module.setdefault(install_file, []).append(module)
+
+    # Find out which variant contributes to an installed file.
+    soong_namespaces = prod_props['PRODUCT_SOONG_NAMESPACES'].list_value.values
+    product_packages = prod_props['PRODUCT_PACKAGES'].list_value.values
+    product_packages_debug = prod_props['PRODUCT_PACKAGES_DEBUG'].list_value.values
+    product_packages_eng = prod_props['PRODUCT_PACKAGES_ENG'].list_value.values
+    if build_props['TARGET_BUILD_VARIANT'].single_value == 'eng':
+      product_packages.extend(product_packages_eng)
+      product_packages.extend(product_packages_debug)
+    elif build_props['TARGET_BUILD_VARIANT'].single_value == 'debug':
+      product_packages.extend(product_packages_debug)
+
+    for installed_file, modules in install_file_to_module.items():
+      # One module or none
+      if len(modules) <= 1:
+        continue
+
+      # Filter out disabled modules and modules whose soong namespace is not in PRODUCT_SOONG_NAMESPACES
+      for i in range(len(modules)-1, -1, -1):
+        if (modules[i].disabled
+            or (modules[i].soong_namespace and modules[i].soong_namespace not in soong_namespaces)
+        ):
+          del modules[i]
+
+      # If a module's soong namespace is in PRODUCT_SOONG_NAMESPACES, it is the module that installs the file
+      for module in modules:
+        if module.soong_namespace in soong_namespaces:
+          install_file_to_module[installed_file] = [module]
+          break
+
+      # There are still two or more modules, pick the first module in the installed packages
+      if len(modules) > 1:
+        index = -1
+        module_found = None
+        for module in modules:
+          if module.name in product_packages:
+            if not module_found or product_packages.index(module.name) < index:
+              module_found = module
+              index = product_packages.index(module.name)
+
+        if module_found:
+          install_file_to_module[installed_file] = [module_found]
+
+    for installed_file, modules in install_file_to_module.items():
+      if len(modules) > 1:
+        self.logger.debug(f'{installed_file} == found in multiple modules: {modules}')
+        pass
+      elif len(modules) < 1:
+        self.logger.debug(f'{installed_file} -- not found in any module')
+        install_file_to_module[installed_file] = None
+      else:
+        install_file_to_module[installed_file] = modules[0]
+
+    result = []
+    modules_to_query_for_cipd_src = {}
+    for install_file in installed_files:
+      metadata = {
+          'installed_file': install_file,
+          'module_path': '',
+          'is_soong_module': '',
+          'is_prebuilt_make_module': '',
+          'product_copy_files': '',
+          'kernel_module_copy_files': '',
+          'is_platform_generated': '',
+          'soong_module_type': '',
+          'license_text': '',
+          'static_dep_files': '',
+          'whole_static_dep_files': '',
+      }
+
+      if install_file in product_copy_files.keys():
+        metadata['product_copy_files'] = product_copy_files[install_file]
+      elif install_file in kernel_module_copy_files.keys():
+        metadata['kernel_module_copy_files'] = kernel_module_copy_files[install_file]
+      elif is_platform_generated(install_file):
+        metadata['is_platform_generated'] = 'Y'
+        metadata['license_text'] = 'build/soong/licenses/LICENSE'
+      elif install_file in install_file_to_module and install_file_to_module[install_file]:
+        module = install_file_to_module[install_file]
+        metadata['module_path'] = module.path
+        if module.is_make_module:
+          metadata['license_text'] = ' '.join(module.notice_files)
+          if module.is_prebuilt:
+            metadata['is_prebuilt_make_module'] = 'Y'
+        else:
+          metadata['is_soong_module'] = 'true'
+          # Include additional metadata for soong modules
+          soong_module_metadata = {
+              'name': module.name,
+              'package': module.path,
+              'module_path': module.path,
+              'soong_module_type': module.type,
+              'soong_base_module_type': module.base_type,
+              'built_files': ' '.join(module.built_files),
+              'installed_files': ' '.join(module.install_files),
+              'cipd_src': '',
+              'prebuilt_src_file': '',
+          }
+          if module.HasField('cc_info'):
+            static_dep_files = []
+            static_dep_files.extend(module.cc_info.static_lib_files)
+            static_dep_files.extend(module.cc_info.crt_lib_files)
+            soong_module_metadata['static_dep_files'] = ' '.join(static_dep_files)
+            soong_module_metadata['whole_static_dep_files'] = ' '.join(module.cc_info.whole_static_lib_files)
+          elif module.HasField('java_info'):
+            soong_module_metadata['static_dep_files'] = ' '.join(module.java_info.static_lib_files)
+          elif module.HasField('rust_info'):
+            soong_module_metadata['static_dep_files'] = ' '.join(module.rust_info.static_lib_files)
+            soong_module_metadata['whole_static_dep_files'] = ' '.join(module.rust_info.whole_static_lib_files)
+
+          metadata.update(soong_module_metadata)
+          # Run batch query later and update modules accordingly
+          if module.HasField('source_info') and module.source_info.src_files:
+            if module.source_info.src_files[0].startswith(build_props['SOONG_OUT_DIR'].single_value):
+              modules_to_query_for_cipd_src.setdefault(module.source_info.src_files[0], []).append(metadata)
+            else:
+              metadata['prebuilt_src_file'] = module.source_info.src_files[0]
+      else:
+        self.logger.debug(f'** {install_file}: no metadata created')
+
+      result.append(metadata)
+
+    # Query modules for cipd_src
+    for module in self.client.GetModulesByBuiltFiles(built_files=list(modules_to_query_for_cipd_src.keys())):
+      if module.type == 'cipd_package' or module.base_type == 'cipd_package':
+        for built_file in module.built_files:
+          if built_file in modules_to_query_for_cipd_src.keys():
+            for m in modules_to_query_for_cipd_src[built_file]:
+              m['cipd_src'] = module.id
+
+    return result
 
   def get_installed_files_of_module(self, module_name):
     """Queries the mapping between built and installed path of a specific mainline module."""
     # TODO(b/513112621): implement when snapi supports query mainline module installed paths.
     return []
 
-  def get_cipd_package_version(self, cipd_src):
-    """Queries the CIPD package version contributing the specified built file.
+  def get_cipd_package_version(self, module_id):
+    # The module_id is from the field 'cipd_src' returned by get_installed_files.
+    module = self.client.GetModulesByIds(ids=[module_id])[0]
+    return module.cipd_package_info.version
 
-    Args:
-      cipd_src: The path of the built file to query.
+  def _get_license_texts(self, license_names):
+    license_name_to_license_text_map = {}
+    for name in license_names:
+      lic_modules = self.client.GetModules(names=name)
+      for lic_module in lic_modules:
+        if lic_module.license_info.license_texts:
+          license_name_to_license_text_map[lic_module.name] = ' '.join(lic_module.license_info.license_texts)
 
-    Returns:
-      The CIPD package version string if found, otherwise None.
-    """
-    modules = self.client.GetModulesByBuiltFiles(built_files=[cipd_src])
-    cipd_modules = [m for m in modules if m.cipd_package_info]
-
-    if cipd_modules:
-      # TODO(jimtang): Use namespace to identify deterministic module name.
-      return cipd_modules[0].cipd_package_info.version
-
-    return None
+    return license_name_to_license_text_map
 
   def get_package_licenses(self, package_name):
     """Queries default_applicable_licenses of a package and resolves their license_text paths.
@@ -296,9 +465,9 @@ class SoongApiMetadata:
     if not package_name.startswith('//'):
       package_name = '//' + package_name
 
-    package_module = self.client.GetModules(names=[package_name])[0]
-    if package_module.package_info.default_applicable_licenses:
-      return self._get_license_texts(package_module.package_info.default_applicable_licenses)
+    package_modules = self.client.GetModules(names=[package_name])
+    if package_modules and package_modules[0].package_info.default_applicable_licenses:
+      return self._get_license_texts(package_modules[0].package_info.default_applicable_licenses)
 
     return {}
 
@@ -321,24 +490,56 @@ class SoongApiMetadata:
     fqpn = f"{pruned_pkg}:{module_name}"
     modules = self.client.GetModules(names=[fqpn])
 
-    if modules[0].licenses:
+    if modules and modules[0].licenses:
       return self._get_license_texts(modules[0].licenses)
 
     # Use default package license if module doesn't have license
     return self.get_package_licenses(package_name)
 
+  @staticmethod
+  def _convert_module_proto_to_dict(module):
+    metadata = {
+        'name': module.name,
+        'package': module.path,
+        'module_path': module.path,
+        'soong_module_type': module.type,
+        'soong_base_module_type': module.base_type,
+        'built_files': ' '.join(module.built_files),
+        'installed_files': ' '.join(module.install_files),
+        'static_dep_files': '',
+        'whole_static_dep_files': '',
+        'cipd_src': '',
+        'prebuilt_src_file': '',
+    }
+    if module.HasField('cc_info'):
+      static_dep_files = []
+      static_dep_files.extend(module.cc_info.static_lib_files)
+      static_dep_files.extend(module.cc_info.crt_lib_files)
+      metadata['static_dep_files'] = ' '.join(static_dep_files)
+      metadata['whole_static_dep_files'] = ' '.join(module.cc_info.whole_static_lib_files)
+    elif module.HasField('java_info'):
+      metadata['static_dep_files'] = ' '.join(module.java_info.static_lib_files)
+    elif module.HasField('rust_info'):
+      metadata['static_dep_files'] = ' '.join(module.rust_info.static_lib_files)
+      metadata['whole_static_dep_files'] = ' '.join(module.rust_info.whole_static_lib_files)
+
+    return metadata
+
   def get_soong_module_of_installed_file(self, installed_file):
     """Queries the Soong module that installs the specified file."""
-    for module in self.client.GetModulesByInstalledFiles(installed_files=[installed_file]):
-      if not module.is_make_module:
-        return module
+    for module in self.client.GetModulesByInstallPaths(install_paths=[installed_file]):
+      if module.is_make_module:
+        continue
+      return SoongApiMetadata._convert_module_proto_to_dict(module)
 
     return None
 
-  def get_soong_module_of_built_file(self, built_file):
-    """Queries the Soong module that builds the specified file."""
-    for module in self.client.GetModulesByBuiltFiles(built_files=[built_file]):
-      if not module.is_make_module:
-        return module
+  def get_soong_modules_of_built_files(self, built_files):
+    """Queries the Soong modules that builds the specified files."""
+    result = []
+    for module in self.client.GetModulesByBuiltFiles(built_files=built_files):
+      if module.is_make_module:
+        continue
+      result.append(SoongApiMetadata._convert_module_proto_to_dict(module))
 
-    return None
+    return result
