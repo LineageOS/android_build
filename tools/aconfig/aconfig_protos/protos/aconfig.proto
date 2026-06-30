@@ -198,6 +198,17 @@ message tracepoint {
   optional int64 value_int = 4;
 }
 
+message group_info {
+  // The fully qualified flag name of the group this flag belongs to (optional).
+  // Converted from the flag_declaration's group field.
+  // Format: <package_name>.<flag_name>.
+  optional FlagReference group = 1;
+
+  // Indicates whether this flag's grouping is activated by a release configuration override (optional).
+  // Converted from whether flag_value's grouped_by field is set.
+  optional bool is_group_activated = 2;
+}
+
 // Type of this flag (boolean, int etc,.) is defined by flag_type, and fields required by each type
 // are enforced by validator. See each value field for details.
 message parsed_flag {
@@ -248,15 +259,8 @@ message parsed_flag {
   // Value for an integer flag. Required if type is INTEGER, null otherwise.
   optional int64 value_int = 14;
 
-  // The fully qualified flag name of the group this flag belongs to (optional).
-  // Converted from the flag_declaration's group field.
-  // Format: <package_name>.<flag_name>.
-  optional FlagReference group = 15;
-
-  // The fully qualified flag name of the group this flag belongs to (optional).
-  // Converted from the flag_value's grouped_by field.
-  // Format: <package_name>.<flag_name>.
-  optional FlagReference grouped_by = 16;
+  // Grouping information for this flag (optional).
+  optional group_info group_info = 15;
 }
 
 message parsed_flags {
