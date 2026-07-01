@@ -39,6 +39,7 @@ mod auto_generated {
     pub use aconfig_rust_proto::aconfig::Flag_value as ProtoFlagValue;
     pub use aconfig_rust_proto::aconfig::Flag_values as ProtoFlagValues;
     pub use aconfig_rust_proto::aconfig::FlagReference as ProtoFlagReference;
+    pub use aconfig_rust_proto::aconfig::Group_info as ProtoGroupInfo;
     pub use aconfig_rust_proto::aconfig::Parsed_flag as ProtoParsedFlag;
     pub use aconfig_rust_proto::aconfig::Parsed_flags as ProtoParsedFlags;
     pub use aconfig_rust_proto::aconfig::Tracepoint as ProtoTracepoint;
@@ -62,6 +63,7 @@ mod auto_generated {
     pub use aconfig::Flag_value as ProtoFlagValue;
     pub use aconfig::Flag_values as ProtoFlagValues;
     pub use aconfig::FlagReference as ProtoFlagReference;
+    pub use aconfig::Group_info as ProtoGroupInfo;
     pub use aconfig::Parsed_flag as ProtoParsedFlag;
     pub use aconfig::Parsed_flags as ProtoParsedFlags;
     pub use aconfig::Tracepoint as ProtoTracepoint;
@@ -443,25 +445,28 @@ pub mod parsed_flag {
             }
         }
 
-        if let Some(group) = pf.group.as_ref() {
-            verify_flag_reference(group, "parsed flag")?;
-        }
-
-        if let Some(grouped_by) = pf.grouped_by.as_ref() {
-            verify_flag_reference(grouped_by, "parsed flag")?;
-            ensure!(
-                pf.type_() == ProtoFlagType::FLAG_TYPE_BOOLEAN,
-                "bad parsed flag: grouped flag must be boolean flag"
-            );
-        }
-
-        if pf.metadata.purpose() == ProtoFlagPurpose::PURPOSE_FLAG_GROUP {
-            ensure!(
-                pf.grouped_by.is_none(),
-                "bad parsed flag: flag {} is a group flag, so it cannot be grouped by another flag {}",
-                pf.fully_qualified_name(),
-                pf.grouped_by.as_ref().unwrap().fully_qualified_name()
-            );
+        if let Some(gi) = pf.group_info.as_ref() {
+            if let Some(group) = gi.group.as_ref() {
+                verify_flag_reference(group, "parsed flag")?;
+            }
+            if gi.is_group_activated() {
+                ensure!(
+                    gi.group.is_some(),
+                    "bad parsed flag: flag {} has is_group_activated true, but has no group declared",
+                    pf.fully_qualified_name()
+                );
+                ensure!(
+                    pf.type_() == ProtoFlagType::FLAG_TYPE_BOOLEAN,
+                    "bad parsed flag: grouped flag must be boolean flag"
+                );
+            }
+            if pf.metadata.purpose() == ProtoFlagPurpose::PURPOSE_FLAG_GROUP {
+                ensure!(
+                    !gi.is_group_activated(),
+                    "bad parsed flag: flag {} is a group flag, so it cannot be grouped by another flag",
+                    pf.fully_qualified_name()
+                );
+            }
         }
 
         Ok(())
@@ -533,41 +538,46 @@ pub mod parsed_flags {
     /// Verify group flags
     pub fn verify_group_flags(pf: &ProtoParsedFlags) -> Result<()> {
         for parsed_flag in pf.parsed_flag.iter() {
-            if let Some(grouped_by) = parsed_flag.grouped_by.as_ref() {
-                let group_flag = pf.parsed_flag.iter().find(|other| {
-                    other.package() == grouped_by.package() && other.name() == grouped_by.name()
-                });
-                let Some(group_flag) = group_flag else {
-                    bail!(
-                        "bad parsed flags: grouped flag {} is grouped by {}, but {} does not exist",
+            if let Some(gi) = parsed_flag.group_info.as_ref() {
+                if gi.is_group_activated() {
+                    let Some(group) = gi.group.as_ref() else {
+                        continue;
+                    };
+                    let group_flag = pf.parsed_flag.iter().find(|other| {
+                        other.package() == group.package() && other.name() == group.name()
+                    });
+                    let Some(group_flag) = group_flag else {
+                        bail!(
+                            "bad parsed flags: grouped flag {} is grouped by {}, but {} does not exist",
+                            parsed_flag.fully_qualified_name(),
+                            group.fully_qualified_name(),
+                            group.fully_qualified_name()
+                        );
+                    };
+                    ensure!(
+                        group_flag.metadata.purpose() == ProtoFlagPurpose::PURPOSE_FLAG_GROUP,
+                        "bad parsed flags: grouped flag {} is grouped by {}, but {} is not a group flag",
                         parsed_flag.fully_qualified_name(),
-                        grouped_by.fully_qualified_name(),
-                        grouped_by.fully_qualified_name()
+                        group.fully_qualified_name(),
+                        group.fully_qualified_name()
                     );
-                };
-                ensure!(
-                    group_flag.metadata.purpose() == ProtoFlagPurpose::PURPOSE_FLAG_GROUP,
-                    "bad parsed flags: grouped flag {} is grouped by {}, but {} is not a group flag",
-                    parsed_flag.fully_qualified_name(),
-                    grouped_by.fully_qualified_name(),
-                    grouped_by.fully_qualified_name()
-                );
-                ensure!(
-                    group_flag.container() == parsed_flag.container(),
-                    "bad parsed flags: grouped flag {} [{}] is grouped by {} [{}], but they belong to different containers",
-                    parsed_flag.fully_qualified_name(),
-                    parsed_flag.container(),
-                    grouped_by.fully_qualified_name(),
-                    group_flag.container()
-                );
-                ensure!(
-                    group_flag.permission() == parsed_flag.permission(),
-                    "bad parsed flags: grouped flag {} [{}] is grouped by {} [{}], but they have different permissions",
-                    parsed_flag.fully_qualified_name(),
-                    flag_permission::to_string(&parsed_flag.permission()),
-                    grouped_by.fully_qualified_name(),
-                    flag_permission::to_string(&group_flag.permission())
-                );
+                    ensure!(
+                        group_flag.container() == parsed_flag.container(),
+                        "bad parsed flags: grouped flag {} [{}] is grouped by {} [{}], but they belong to different containers",
+                        parsed_flag.fully_qualified_name(),
+                        parsed_flag.container(),
+                        group.fully_qualified_name(),
+                        group_flag.container()
+                    );
+                    ensure!(
+                        group_flag.permission() == parsed_flag.permission(),
+                        "bad parsed flags: grouped flag {} [{}] is grouped by {} [{}], but they have different permissions",
+                        parsed_flag.fully_qualified_name(),
+                        flag_permission::to_string(&parsed_flag.permission()),
+                        group.fully_qualified_name(),
+                        flag_permission::to_string(&group_flag.permission())
+                    );
+                }
             }
         }
         Ok(())
@@ -1696,19 +1706,30 @@ parsed_flag {
         storage: NONE
     }
     type: FLAG_TYPE_BOOLEAN
-    grouped_by {
-        package: "com.android.settings"
-        name: "my_group"
+    group_info {
+        group {
+            package: "com.android.settings"
+            name: "my_group"
+        }
+        is_group_activated: true
     }
 }
 "#;
         let parsed_flags = try_from_binary_proto_from_text_proto(text_proto).unwrap();
         assert_eq!(
-            parsed_flags.parsed_flag[1].grouped_by.as_ref().unwrap().fully_qualified_name(),
+            parsed_flags.parsed_flag[1]
+                .group_info
+                .as_ref()
+                .unwrap()
+                .group
+                .as_ref()
+                .unwrap()
+                .fully_qualified_name(),
             "com.android.settings.my_group"
         );
+        assert!(parsed_flags.parsed_flag[1].group_info.as_ref().unwrap().is_group_activated());
 
-        // bad input: bad grouped_by name in parsed_flag
+        // bad input: is_group_activated true but no group declared
         let text_proto = r#"
 parsed_flag {
     package: "com.first"
@@ -1728,16 +1749,15 @@ parsed_flag {
         storage: NONE
     }
     type: FLAG_TYPE_BOOLEAN
-    grouped_by {
-        package: "bad_group_no_dots"
-        name: "my_group"
+    group_info {
+        is_group_activated: true
     }
 }
 "#;
         let error = try_from_binary_proto_from_text_proto(text_proto).unwrap_err();
-        assert!(format!("{error:?}").contains("bad parsed flag: bad package"));
+        assert!(format!("{error:?}").contains("bad parsed flag: flag com.first.first has is_group_activated true, but has no group declared"));
 
-        // bad input: group flag grouped by another flag
+        // bad input: group flag with is_group_activated set to true
         let text_proto = r#"
 parsed_flag {
     package: "com.first"
@@ -1758,9 +1778,12 @@ parsed_flag {
         purpose: PURPOSE_FLAG_GROUP
     }
     type: FLAG_TYPE_BOOLEAN
-    grouped_by {
-        package: "com.android.settings"
-        name: "my_group"
+    group_info {
+        group {
+            package: "com.android.settings"
+            name: "my_group"
+        }
+        is_group_activated: true
     }
 }
 "#;
@@ -1770,7 +1793,7 @@ parsed_flag {
                 .contains("is a group flag, so it cannot be grouped by another flag")
         );
 
-        // bad input: parsed flag with grouped_by and FLAG_TYPE_INTEGER
+        // bad input: parsed flag with is_group_activated and FLAG_TYPE_INTEGER
         let text_proto = r#"
 parsed_flag {
     package: "com.first"
@@ -1792,39 +1815,12 @@ parsed_flag {
     }
     type: FLAG_TYPE_INTEGER
     value_int: 123
-    grouped_by {
-        package: "com.android.settings"
-        name: "my_group"
-    }
-}
-"#;
-        let error = try_from_binary_proto_from_text_proto(text_proto).unwrap_err();
-        assert!(
-            format!("{error:?}").contains("bad parsed flag: grouped flag must be boolean flag")
-        );
-
-        // bad input: parsed flag with grouped_by and type unspecified
-        let text_proto = r#"
-parsed_flag {
-    package: "com.first"
-    name: "first"
-    namespace: "first_ns"
-    description: "This is the description of the first flag."
-    bug: "SOME_BUG"
-    state: DISABLED
-    permission: READ_ONLY
-    trace {
-        source: "flags.declarations"
-        state: DISABLED
-        permission: READ_ONLY
-    }
-    container: "system"
-    metadata {
-        storage: NONE
-    }
-    grouped_by {
-        package: "com.android.settings"
-        name: "my_group"
+    group_info {
+        group {
+            package: "com.android.settings"
+            name: "my_group"
+        }
+        is_group_activated: true
     }
 }
 "#;
@@ -1836,7 +1832,7 @@ parsed_flag {
 
     #[test]
     fn test_parsed_flags_verify_group_flags() {
-        // bad input: parsed flag with grouped_by, but the group flag does not exist
+        // bad input: parsed flag with is_group_activated, but the group flag does not exist
         let text_proto = r#"
 parsed_flag {
     package: "com.first"
@@ -1856,9 +1852,12 @@ parsed_flag {
         storage: NONE
     }
     type: FLAG_TYPE_BOOLEAN
-    grouped_by {
-        package: "com.android.settings"
-        name: "my_group"
+    group_info {
+        group {
+            package: "com.android.settings"
+            name: "my_group"
+        }
+        is_group_activated: true
     }
 }
 "#;
@@ -1869,7 +1868,7 @@ parsed_flag {
                 .contains("grouped flag com.first.first is grouped by com.android.settings.my_group, but com.android.settings.my_group does not exist")
         );
 
-        // bad input: parsed flag with grouped_by, but the referenced group flag is not actually a group flag
+        // bad input: parsed flag with is_group_activated, but the referenced group flag is not actually a group flag
         let text_proto = r#"
 parsed_flag {
     package: "com.android.settings"
@@ -1908,9 +1907,12 @@ parsed_flag {
         storage: NONE
     }
     type: FLAG_TYPE_BOOLEAN
-    grouped_by {
-        package: "com.android.settings"
-        name: "my_group"
+    group_info {
+        group {
+            package: "com.android.settings"
+            name: "my_group"
+        }
+        is_group_activated: true
     }
 }
 "#;
@@ -1921,7 +1923,7 @@ parsed_flag {
                 .contains("grouped flag com.first.first is grouped by com.android.settings.my_group, but com.android.settings.my_group is not a group flag")
         );
 
-        // bad input: parsed flag with grouped_by, but the group flag belongs to a different container
+        // bad input: parsed flag with is_group_activated, but the group flag belongs to a different container
         let text_proto = r#"
 parsed_flag {
     package: "com.android.settings"
@@ -1961,9 +1963,12 @@ parsed_flag {
         storage: NONE
     }
     type: FLAG_TYPE_BOOLEAN
-    grouped_by {
-        package: "com.android.settings"
-        name: "my_group"
+    group_info {
+        group {
+            package: "com.android.settings"
+            name: "my_group"
+        }
+        is_group_activated: true
     }
 }
 "#;
@@ -1973,7 +1978,7 @@ parsed_flag {
             format!("{error:?}")
                 .contains("grouped flag com.first.first [vendor] is grouped by com.android.settings.my_group [system], but they belong to different containers")
         );
-        // bad input: parsed flag with grouped_by, but the group flag has different permission
+        // bad input: parsed flag with is_group_activated, but the group flag has different permission
         let text_proto = r#"
 parsed_flag {
     package: "com.android.settings"
@@ -2013,9 +2018,12 @@ parsed_flag {
         storage: NONE
     }
     type: FLAG_TYPE_BOOLEAN
-    grouped_by {
-        package: "com.android.settings"
-        name: "my_group"
+    group_info {
+        group {
+            package: "com.android.settings"
+            name: "my_group"
+        }
+        is_group_activated: true
     }
 }
 "#;
@@ -2026,7 +2034,7 @@ parsed_flag {
                 .contains("grouped flag com.first.first [read_write] is grouped by com.android.settings.my_group [read_only], but they have different permissions")
         );
 
-        // valid input: parsed flag with grouped_by and the group flag exists
+        // valid input: parsed flag with is_group_activated and the group flag exists
         let text_proto = r#"
 parsed_flag {
     package: "com.android.settings"
@@ -2066,9 +2074,12 @@ parsed_flag {
         storage: NONE
     }
     type: FLAG_TYPE_BOOLEAN
-    grouped_by {
-        package: "com.android.settings"
-        name: "my_group"
+    group_info {
+        group {
+            package: "com.android.settings"
+            name: "my_group"
+        }
+        is_group_activated: true
     }
 }
 "#;

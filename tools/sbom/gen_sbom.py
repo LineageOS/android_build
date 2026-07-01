@@ -50,7 +50,6 @@ import metadata_file_pb2
 import sbom_data
 import sbom_writers
 import sys
-import time
 
 # Package type
 PKG_SOURCE = 'SOURCE'
@@ -147,7 +146,7 @@ THIRD_PARTY_IDENTIFIER_TYPES = [
 def get_args():
   parser = argparse.ArgumentParser()
   parser.add_argument('-v', '--verbose', action='store_true', default=False, help='Print more information.')
-  parser.add_argument('-d', '--debug', action='store_true', default=True, help='Debug mode')
+  parser.add_argument('-d', '--debug', action='store_true', default=False, help='Debug mode')
   parser.add_argument('--output_file', required=True, help='The generated SBOM file in SPDX format.')
   parser.add_argument('--metadata', required=True, help='The metadata DB file path.')
   parser.add_argument('--snapi', action='store_true', default=False, help='Use Soong API database for SBOM generation.')

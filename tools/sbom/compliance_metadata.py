@@ -17,7 +17,6 @@
 import logging
 import sqlite3
 
-
 class MetadataDb:
   def __init__(self, db):
     self.conn = sqlite3.connect(':memory:')
