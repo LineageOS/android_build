@@ -139,6 +139,7 @@ _product_list_vars += PRODUCT_SDK_ADDON_SYS_IMG_SOURCE_PROP
 
 # which Soong namespaces to export to Make
 _product_list_vars += PRODUCT_SOONG_NAMESPACES
+_product_list_vars += PRODUCT_PRIVATE_SEPOLICY_DIRS
 
 _product_list_vars += PRODUCT_DEFAULT_WIFI_CHANNELS
 _product_single_value_vars += PRODUCT_DEFAULT_DEV_CERTIFICATE
@@ -319,6 +320,7 @@ _product_list_vars += PRODUCT_SOURCE_ROOT_DIRS
 
 # When this is true, various build time as well as runtime debugfs restrictions are enabled.
 _product_single_value_vars += PRODUCT_SET_DEBUGFS_RESTRICTIONS
+_product_single_value_vars += PRODUCT_USE_HSUM
 
 # Other dynamic partition feature flags.PRODUCT_USE_DYNAMIC_PARTITION_SIZE and
 # PRODUCT_BUILD_SUPER_PARTITION default to the value of PRODUCT_USE_DYNAMIC_PARTITIONS.
@@ -374,6 +376,7 @@ _product_single_value_vars += PRODUCT_BUILD_INIT_BOOT_IMAGE
 _product_single_value_vars += PRODUCT_BUILD_DEBUG_BOOT_IMAGE
 _product_single_value_vars += PRODUCT_BUILD_VENDOR_BOOT_IMAGE
 _product_single_value_vars += PRODUCT_BUILD_VENDOR_KERNEL_BOOT_IMAGE
+_product_single_value_vars += PRODUCT_BUILD_VENDOR_KERNEL
 _product_single_value_vars += PRODUCT_BUILD_DEBUG_VENDOR_BOOT_IMAGE
 _product_single_value_vars += PRODUCT_BUILD_VBMETA_IMAGE
 _product_single_value_vars += PRODUCT_BUILD_SUPER_EMPTY_IMAGE
@@ -381,6 +384,7 @@ _product_single_value_vars += PRODUCT_BUILD_PVMFW_IMAGE
 _product_single_value_vars += PRODUCT_BUILD_DESKTOP_RECOVERY_IMAGE
 _product_single_value_vars += PRODUCT_BUILD_DESKTOP_UPDATE_IMAGE
 _product_single_value_vars += PRODUCT_BUILD_PROVISION_IMAGE
+_product_single_value_vars += PRODUCT_USES_DESKTOP_RECOVERY_SWAP_KERNEL
 
 # List of boot jars delivered via updatable APEXes, following the same format as
 # PRODUCT_BOOT_JARS.
@@ -391,6 +395,7 @@ _product_single_value_vars += PRODUCT_VIRTUAL_AB_OTA
 
 # If set, device uses virtual A/B Compression.
 _product_single_value_vars += PRODUCT_VIRTUAL_AB_COMPRESSION
+_product_single_value_vars += PRODUCT_VIRTUAL_AB_COMPRESSION_METHOD
 
 # If set, forcefully generate a non-A/B update package.
 # Note: A device configuration should inherit from virtual_ab_ota_plus_non_ab.mk
@@ -624,6 +629,7 @@ endef
 _readonly_late_variables := \
   DEVICE_PACKAGE_OVERLAYS \
   WITH_DEXPREOPT_ART_BOOT_IMG_ONLY \
+  PRODUCT_PRIVATE_SEPOLICY_DIRS \
 
 # Modified internally in the build system
 _readonly_late_variables += \
