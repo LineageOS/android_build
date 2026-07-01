@@ -238,6 +238,7 @@ PRODUCT_PACKAGES += \
     mm_daemon \
     mm_daemon_setup \
     monkey \
+    modprobe \
     misctrl \
     mtectrl \
     ndc \
