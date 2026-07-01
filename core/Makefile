@@ -3202,6 +3202,12 @@ INTERNAL_TEST_HARNESS_RAMDISK_FILES := $(filter $(TARGET_TEST_HARNESS_RAMDISK_OU
 
 # -----------------------------------------------------------------
 # vendor_boot_recovery_media.img and recovery_media.img (installer bundle)
+# Console port resolution logic moved to the top of the file
+
+# Use console port from product configs
+PROVISION_CONSOLE_PORT := $(PRODUCT_PROVISION_CONSOLE_PORT)
+PROVISION_CONSOLE_BAUD := $(if $(PRODUCT_PROVISION_CONSOLE_BAUD),$(PRODUCT_PROVISION_CONSOLE_BAUD),115200n8)
+
 ifeq ($(BOARD_USES_RECOVERY_MEDIA),true)
 
 # Real path to the custom recovery media binary and rc script
@@ -3328,6 +3334,108 @@ $(call dist-for-goals,dist_files,$(INSTALLED_RECOVERY_MEDIA_TARGET))
 $(PACK_RECOVERY_IMAGE_TARGET): $(INSTALLED_RECOVERY_MEDIA_TARGET)
 
 endif # BOARD_USES_RECOVERY_MEDIA
+
+# -----------------------------------------------------------------
+# vendor_boot_provision_media.img and provision_media.img (installer bundle)
+# -----------------------------------------------------------------
+# vendor_boot_provision.img and provision.img (installer bundle)
+ifeq ($(BOARD_USES_PROVISION_IMAGE),true)
+
+# The maximum safe 32-bit signed integer value (2^31 - 1).
+# The bootloader (vboot2) explicitly requires the rollback index to fit
+# within 32 bits (it checks that the upper 32 bits are zero and casts it to
+# uint32_t). We use the maximum signed 32-bit value to prevent any signedness
+# comparison bugs in the bootloader while maximizing rollback bypass.
+AVB_MAX_ROLLBACK_INDEX := 2147483647
+
+# Developer and installer tools required during provisioning to partition
+# the storage and flash firmware.
+PROVISION_DEV_TOOLS := \
+    $(TARGET_OUT_VENDOR_EXECUTABLES)/cgpt \
+    $(TARGET_OUT_VENDOR_EXECUTABLES)/futility \
+    $(TARGET_OUT_EXECUTABLES)/curl \
+    $(TARGET_OUT_VENDOR_EXECUTABLES)/partition-common.sh \
+    $(TARGET_OUT_VENDOR_EXECUTABLES)/partition-script.sh \
+    $(TARGET_OUT_VENDOR_EXECUTABLES)/partition-common-cgpt.sh
+
+CUSTOM_PROVISION_DAEMON_BINARY := $(call intermediates-dir-for,EXECUTABLES,provision_daemon)/provision_daemon
+CUSTOM_PROVISION_DAEMON_RC := $(call intermediates-dir-for,ETC,provision_daemon_init_rc_config)/provision_daemon_init_rc_config
+CUSTOM_PROVISION_UI_BINARY := $(PRODUCT_OUT)/recovery/root/system/bin/provision_ui
+
+INTERNAL_VENDOR_RAMDISK_PROVISION_TARGET := $(call intermediates-dir-for,PACKAGING,vendor_boot_provision)/vendor_ramdisk.cpio$(RAMDISK_EXT)
+INSTALLED_VENDOR_BOOT_PROVISION_TARGET := $(PRODUCT_OUT)/vendor_boot_provision.img
+
+$(INTERNAL_VENDOR_RAMDISK_PROVISION_TARGET): PRIVATE_STAGING_DIR := $(call intermediates-dir-for,PACKAGING,vendor_boot_provision_ramdisk)
+$(INTERNAL_VENDOR_RAMDISK_PROVISION_TARGET): $(MKBOOTFS) $(CUSTOM_PROVISION_DAEMON_BINARY) $(CUSTOM_PROVISION_DAEMON_RC) $(CUSTOM_PROVISION_UI_BINARY) $(INTERNAL_VENDOR_RAMDISK_TARGET) $(INTERNAL_VENDOR_RAMDISK_FRAGMENT_TARGETS) $(PROVISION_DEV_TOOLS) $(HOST_OUT_EXECUTABLES)/make_provision_ramdisk | $(COMPRESSION_COMMAND_DEPS)
+	@echo "Target vendor ramdisk fragment (all merged for provision): $@"
+	$(hide) $(HOST_OUT_EXECUTABLES)/make_provision_ramdisk \
+	    --output $@ \
+	    --staging_dir $(PRIVATE_STAGING_DIR) \
+	    --mkbootfs $(MKBOOTFS) \
+	    --compress_cmd "$(COMPRESSION_COMMAND)" \
+	    --decompress_cmd "$(LZ4) -d -c" \
+	    $(if $(INTERNAL_VENDOR_RAMDISK_TARGET),--vendor_ramdisk $(INTERNAL_VENDOR_RAMDISK_TARGET)) \
+	    --ramdisk_fragments $(INTERNAL_VENDOR_RAMDISK_FRAGMENT_TARGETS) \
+	    --custom_provision_daemon_binary $(CUSTOM_PROVISION_DAEMON_BINARY) \
+	    --custom_provision_daemon_rc $(CUSTOM_PROVISION_DAEMON_RC) \
+	    --custom_provision_ui_binary $(CUSTOM_PROVISION_UI_BINARY) \
+	    --provision_dev_tools $(PROVISION_DEV_TOOLS) \
+	    --al_install vendor/google/desktop/provision/al-install \
+	    --provision_properties $(PRODUCT_PROVISION_PROPERTIES)
+
+
+$(INSTALLED_VENDOR_BOOT_PROVISION_TARGET): PRIVATE_BOOTCONFIG :=
+ifneq ($(PROVISION_CONSOLE_PORT),)
+  $(INSTALLED_VENDOR_BOOT_PROVISION_TARGET): PRIVATE_BOOTCONFIG += kernel.console=$(PROVISION_CONSOLE_PORT),$(PROVISION_CONSOLE_BAUD)
+endif
+
+$(INSTALLED_VENDOR_BOOT_PROVISION_TARGET): $(MKBOOTIMG) $(INTERNAL_VENDOR_RAMDISK_PROVISION_TARGET) $(AVBTOOL) $(INTERNAL_VENDOR_BOOTCONFIG_TARGET) $(INTERNAL_VENDOR_RAMDISK_FRAGMENT_TARGETS) $(INTERNAL_VENDOR_RAMDISK_TARGET) $(BUILD_NUMBER_FILE) $(BUILD_DATETIME_FILE) $(HOST_OUT_EXECUTABLES)/make_vendor_boot_provision
+	@echo "Target Provision Image: $@"
+	$(hide) $(HOST_OUT_EXECUTABLES)/make_vendor_boot_provision \
+	    --output $@ \
+	    --mkbootimg $(MKBOOTIMG) \
+	    --avbtool $(AVBTOOL) \
+	    --vendor_ramdisk $(INTERNAL_VENDOR_RAMDISK_PROVISION_TARGET) \
+	    --bootconfig $(INTERNAL_VENDOR_BOOTCONFIG_TARGET) \
+	    --bootconfig_args "$(PRIVATE_BOOTCONFIG)" \
+	    --bootimage_args '$(filter-out --vendor_bootconfig $(INTERNAL_VENDOR_BOOTCONFIG_TARGET),$(INTERNAL_VENDOR_BOOTIMAGE_ARGS))' \
+	    --console_port "$(PROVISION_CONSOLE_PORT)" \
+	    --console_baud "$(PROVISION_CONSOLE_BAUD)" \
+	    --board_mkbootimg_args "$(BOARD_MKBOOTIMG_ARGS)" \
+	    --partition_size "$(BOARD_VENDOR_BOOTIMAGE_PARTITION_SIZE)" \
+	    $(if $(filter true,$(BOARD_AVB_ENABLE)),--avb_enable) \
+	    --avb_signing_args "$(if $(BOARD_AVB_PROVISION_KEY_PATH),--key $(BOARD_AVB_PROVISION_KEY_PATH) --algorithm $(BOARD_AVB_PROVISION_ALGORITHM),$(INTERNAL_AVB_VENDOR_BOOT_SIGNING_ARGS))" \
+	    --avb_add_hash_footer_args "$(BOARD_AVB_VENDOR_BOOT_ADD_HASH_FOOTER_ARGS)" \
+	    --build_number_file "$(BUILD_NUMBER_FILE)" \
+	    --build_datetime_file "$(BUILD_DATETIME_FILE)"
+
+
+INSTALLED_PROVISION_TARGET := $(PRODUCT_OUT)/provision.img
+$(INSTALLED_PROVISION_TARGET): $(MKEROFS) $(AVBTOOL) $(INSTALLED_BOOTIMAGE_TARGET) $(INSTALLED_INIT_BOOT_IMAGE_TARGET) $(INSTALLED_PVMFWIMAGE_TARGET) $(INSTALLED_VENDOR_BOOT_PROVISION_TARGET) $(INSTALLED_DTBOIMAGE_TARGET) $(HOST_OUT_EXECUTABLES)/make_provision_image
+	@echo "Target Provision EROFS Image: $@"
+	$(hide) $(HOST_OUT_EXECUTABLES)/make_provision_image \
+	    --output $@ \
+	    --mkerofs $(MKEROFS) \
+	    --avbtool $(AVBTOOL) \
+	    --boot_img $(INSTALLED_BOOTIMAGE_TARGET) \
+	    --init_boot_img $(INSTALLED_INIT_BOOT_IMAGE_TARGET) \
+	    --vendor_boot_img $(INSTALLED_VENDOR_BOOT_PROVISION_TARGET) \
+	    --pvmfw_img "$(INSTALLED_PVMFWIMAGE_TARGET)" \
+	    --dtbo_img "$(INSTALLED_DTBOIMAGE_TARGET)" \
+	    --algorithm "$(if $(BOARD_AVB_PROVISION_ALGORITHM),$(BOARD_AVB_PROVISION_ALGORITHM),$(BOARD_AVB_ALGORITHM))" \
+	    --key "$(if $(BOARD_AVB_PROVISION_KEY_PATH),$(BOARD_AVB_PROVISION_KEY_PATH),$(BOARD_AVB_KEY_PATH))" \
+	    --rollback_index $(AVB_MAX_ROLLBACK_INDEX)
+
+$(PRODUCT_OUT)/provision-kernel: $(INSTALLED_PROVISION_TARGET)
+	$(hide) cp -f $< $@
+
+.PHONY: provision-image
+provision-image: $(INSTALLED_PROVISION_TARGET) $(PRODUCT_OUT)/provision-kernel
+
+$(call dist-for-goals,dist_files,$(INSTALLED_PROVISION_TARGET))
+
+endif # BOARD_USES_PROVISION_IMAGE
+
 
 # The order is important here. The test harness ramdisk staging directory has to
 # come last so that it can override the adb_debug.prop in the debug ramdisk
@@ -8481,6 +8589,30 @@ endif # BOARD_AVB_DEBUG_KEY_PATH
 
 
 endif # BOARD_USES_DESKTOP_RECOVERY_IMAGE
+
+# -----------------------------------------------------------------
+# Desktop pack provision image hook.
+ifeq ($(BOARD_USES_PROVISION_IMAGE),true)
+PACK_PROVISION_IMAGE_TARGET := $(PRODUCT_OUT)/provision.bin
+PACK_PROVISION_IMAGE_ARGS := --noarchive --provision --firmware $(DESKTOP_FIRMWARE_MODULE_RECOVERY) --partition-image $(GENERATED_PARTITION_IMAGE)
+
+$(PACK_PROVISION_IMAGE_TARGET): $(PACK_IMAGE_DEPS) $(PRODUCT_OUT)/provision-kernel $(DESKTOP_FIRMWARE_MODULE_RECOVERY) $(GENERATED_PARTITION_IMAGE)
+	$(PACK_IMAGE_SCRIPT) --out_dir $(PRODUCT_OUT) $(PACK_PROVISION_IMAGE_ARGS) $(PACK_IMAGE_ARGS)
+
+PACKED_PROVISION_IMAGE_ARCHIVE_TARGET := $(PACK_PROVISION_IMAGE_TARGET).zst
+
+$(PACKED_PROVISION_IMAGE_ARCHIVE_TARGET): $(PACK_PROVISION_IMAGE_TARGET) $(ZSTD)
+	$(ZSTD) -T0 -19 -fk $(PACK_PROVISION_IMAGE_TARGET)
+
+$(call dist-for-goals,dist_files,$(PACKED_PROVISION_IMAGE_ARCHIVE_TARGET))
+
+.PHONY: pack-provision-image
+pack-provision-image: $(PACK_PROVISION_IMAGE_TARGET)
+
+# Ensure the packing script depends on our dynamic provision image
+$(PACK_PROVISION_IMAGE_TARGET): $(INSTALLED_PROVISION_TARGET)
+
+endif # BOARD_USES_PROVISION_IMAGE
 
 PACK_MIGRATION_IMAGE_SCRIPT := $(HOST_OUT_EXECUTABLES)/pack_migration_image
 
