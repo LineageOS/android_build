@@ -521,6 +521,10 @@ $(call soong_config_set,sdk,PLATFORM_VERSION_CODENAME,$(subst REL,,$(PLATFORM_VE
 $(call soong_config_set,sdk,PLATFORM_PREVIEW_SDK_VERSION,$(PLATFORM_PREVIEW_SDK_VERSION))
 $(call soong_config_set,sdk,BETA_SDK_VERSION,$(shell if [[ "$(PLATFORM_PREVIEW_SDK_VERSION)" =~ ^[0-9]{4}$$ ]]; then echo "$(PLATFORM_PREVIEW_SDK_VERSION)" | cut -c4 ; fi))
 
+# Enable the use of exportable APIs for stubs compilation.
+# This defaults to false unless explicitly set to true.
+$(call soong_config_set_bool,sdk,use_exportable_apis,$(if $(filter true,$(PRODUCT_SDK_USE_EXPORTABLE_APIS)),true,false))
+
 # Flags for SDK plarforms package folder, move from build/core/Makefile
 # The name of the subdir within the platforms dir of the sdk.
 #   if canary build          : android-canary-$PREVIEW_SDK_INT         (android-canary-20250617)
