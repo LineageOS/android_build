@@ -1066,6 +1066,7 @@ system_image_defaults {
                 "libgui", // base_system
                 "libhardware", // base_system
                 "libhardware_legacy", // base_system
+                "libhid_jni", // base_system
                 "libhidltransport", // generic_system
                 "libhwbinder", // generic_system
                 "libinput", // base_system
