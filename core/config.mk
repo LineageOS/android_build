@@ -1319,6 +1319,11 @@ ifeq ($(WITH_DEXPREOPT_ART_BOOT_IMG_ONLY),true)
   USE_BUILD_TIME_DEXOPT := false
 endif
 
+# Disable build-time dexopt if the target does not build the Java framework library.
+ifeq ($(filter framework-minus-apex,$(PRODUCT_PACKAGES)),)
+  USE_BUILD_TIME_DEXOPT := false
+endif
+
 # Forcefully disable build time dexopt if USE_SOONG_DEFINED_SYSTEM_IMAGE and not SOONG_ONLY.
 # Supporting such configuration is really tricky, because it's ambiguous to decide where to put system dexopt rules.
 # TODO(b/521336985): do either:
