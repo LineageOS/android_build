@@ -111,6 +111,7 @@ _product_single_value_vars += PRODUCT_CHARACTERISTICS
 # The rules for these copy steps are defined in build/make/core/Makefile.
 # The optional :<owner> is used to indicate the owner of a vendor file.
 _product_list_vars += PRODUCT_COPY_FILES
+_product_list_vars += PRODUCT_STAGE_DEVICE_FILES
 
 # The OTA key(s) specified by the product config, if any.  The names
 # of these keys are stored in the target-files zip so that post-build

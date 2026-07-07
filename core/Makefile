@@ -185,6 +185,15 @@ product_copy_files_ignored :=
 unique_product_copy_files_pairs :=
 unique_product_copy_files_destinations :=
 
+# Stage device files specified by PRODUCT_STAGE_DEVICE_FILES
+ifneq ($(PRODUCT_STAGE_DEVICE_FILES),)
+  # PRODUCT_STAGE_DEVICE_FILES is expected in "src:dst" format.
+  # We format it to "src:$(PRODUCT_OUT)/dst" so copy-many-files stages them into the output directory.
+  my_stage_device_pairs := $(foreach f,$(PRODUCT_STAGE_DEVICE_FILES),\
+      $(call word-colon,1,$(f)):$(PRODUCT_OUT)/$(call word-colon,2,$(f)))
+
+  ALL_DEFAULT_INSTALLED_MODULES += $(call copy-many-files,$(my_stage_device_pairs))
+endif
 
 # Returns a list of EXTRA_INSTALL_ZIPS trios whose primary file is contained within $(1)
 # The trios will contain the primary installed file : the directory to unzip the zip to : the zip
