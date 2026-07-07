@@ -2189,7 +2189,8 @@ DEFAULT_TARGET_RECOVERY_FSTYPE_MOUNT_OPTIONS := ext4=max_batch_time=0,commit=1,d
 INTERNAL_USERIMAGES_DEPS := \
     $(BUILD_IMAGE) \
     $(MKE2FS_CONF) \
-    $(MKEXTUSERIMG)
+    $(MKEXTUSERIMG) \
+    $(TUNE2FS)
 
 $(call declare-1p-target,$(MKE2FS_CONF),system/extras)
 
