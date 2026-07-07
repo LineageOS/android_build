@@ -1,5 +1,12 @@
 # Config for Soong API
-_sv_var_names := $(sort $(_product_single_value_vars))
+_sv_var_names := $(sort \
+$(_product_single_value_vars) \
+TARGET_ARCH \
+TARGET_ARCH_VARIANT \
+TARGET_2ND_ARCH \
+TARGET_2ND_ARCH_VARIANT \
+)
+
 _lv_var_names := \
 $(sort $(filter \
 PRODUCT_COPY_FILES \
