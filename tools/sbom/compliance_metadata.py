@@ -287,11 +287,18 @@ class SoongApiMetadata:
         result[installed_file] = value
       return result
 
+    primary_arch = f'{prod_props["TARGET_ARCH"].single_value}_{prod_props["TARGET_ARCH_VARIANT"].single_value}'
     product_copy_files = get_product_copy_files(prod_props['PRODUCT_COPY_FILES'].list_value.values)
     kernel_module_copy_files = get_kernel_module_copy_files(build_props['KERNEL_MODULE_COPY_FILES'].list_value.values)
     installed_files = build_props['installed_files'].list_value.values
     install_file_to_module = {}
-    modules = self.client.GetModulesByInstallPaths(installed_files)
+
+    installed_files_to_query = []
+    for file in installed_files:
+      if file in product_copy_files.keys() or file in kernel_module_copy_files.keys() or is_platform_generated(file):
+        continue
+      installed_files_to_query.append(file)
+    modules = self.client.GetModulesByInstallPaths(installed_files_to_query)
     for module in modules:
       for install_file in module.install_files:
         install_file_to_module.setdefault(install_file, []).append(module)
@@ -337,6 +344,16 @@ class SoongApiMetadata:
 
         if module_found:
           install_file_to_module[installed_file] = [module_found]
+
+      # There are still two or more modules, pick the module for the primary arch.
+      # Example case: /vendor/etc/vintf/manifest/bluetooth_audio.xml can be installed by both arm and arm64 variants of
+      # android.hardware.bluetooth.audio-impl in hardware/interfaces/bluetooth/audio/aidl/default/Android.bp
+      modules = install_file_to_module[installed_file]
+      if len(modules) > 1:
+        for module in modules:
+          if module.variant_info.arch.startswith(primary_arch):
+            install_file_to_module[installed_file] = [module]
+            break
 
     for installed_file, modules in install_file_to_module.items():
       if len(modules) > 1:
