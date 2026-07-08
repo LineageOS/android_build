@@ -43,6 +43,7 @@ python_defaults {
         "care_map_generator",
         "mkbootimg",
         "mkf2fsuserimg",
+        "tune2fs",
     ],
 }
 
