@@ -1015,7 +1015,7 @@ function gomod() {
 
 function _complete_android_module_names() {
     local word=${COMP_WORDS[COMP_CWORD]}
-    COMPREPLY=( $(allmod | grep -E "^$word") )
+    COMPREPLY=( $(allmod | LC_ALL=C grep -iE "^$word") )
 }
 
 function get_make_command()
