@@ -315,6 +315,8 @@ message RustInfo {
   repeated string whole_static_libs = 3;
 
   repeated string whole_static_lib_files = 4;
+
+  string crate_root = 5;
 }
 
 // Metadata of a package module, defining package-wide defaults.
