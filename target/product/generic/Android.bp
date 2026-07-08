@@ -1021,12 +1021,7 @@ system_image_defaults {
                 "android.system.virtualizationservice-ndk",
                 "libgsi",
                 "servicemanager",
-            ] + select(release_flag("RELEASE_ZYGOTE_AWARE_PAGE_TABLE_SHARING"), {
-                true: [
-                    "libzygote_bundle",
-                ],
-                default: [],
-            }),
+            ],
         },
         both: {
             deps: [
@@ -1153,6 +1148,11 @@ system_image_defaults {
             }) + select(release_flag("RELEASE_NPUMANAGER_MODULE"), {
                 true: [
                     "libnpumanager", // base_system (RELEASE_NPUMANAGER_MODULE)
+                ],
+                default: [],
+            }) + select(release_flag("RELEASE_ZYGOTE_AWARE_PAGE_TABLE_SHARING"), {
+                true: [
+                    "libzygote_bundle",
                 ],
                 default: [],
             }),
