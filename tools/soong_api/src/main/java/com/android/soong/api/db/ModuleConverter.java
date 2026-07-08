@@ -87,6 +87,7 @@ public class ModuleConverter {
     private static final String KEY_HEADER_LIBS = "header_libs";
     private static final String KEY_CRT_LIBS = "crt_libs";
     private static final String KEY_CRT_LIB_FILES = "crt_lib_files";
+    private static final String KEY_CRATE_ROOT = "crate_root";
 
     // Variant Info Constants
     private static final String KEY_OS = "os";
@@ -276,6 +277,7 @@ public class ModuleConverter {
                     populateRepeatedString(obj, KEY_STATIC_LIB_FILES, rustBuilder::addStaticLibFiles);
                     populateRepeatedString(obj, KEY_WHOLE_STATIC_LIBS, rustBuilder::addWholeStaticLibs);
                     populateRepeatedString(obj, KEY_WHOLE_STATIC_LIB_FILES, rustBuilder::addWholeStaticLibFiles);
+                    setStringIfPresent(obj, KEY_CRATE_ROOT, rustBuilder::setCrateRoot);
                     break;
                 case "python":
                     break;

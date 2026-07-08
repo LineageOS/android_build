@@ -925,6 +925,7 @@ system_image_defaults {
                 "telephony-common", // libs from TeleService
                 "voip-common", // base_system
                 "wificond_compat_symlink_module", // base_system
+                "framework-conscrypt-nsc",
             ] + select(release_flag("RELEASE_NATIVE_OMAPI"), {
                 true: [],
                 default: [
@@ -967,13 +968,6 @@ system_image_defaults {
                     "EyeDropper", // handheld_system (RELEASE_ACONFIG_INCLUDE_EYE_DROPPER_APP)
                 ],
                 default: [],
-            }) + select(release_flag("RELEASE_CONSCRYPT_NSC"), {
-                true: [
-                    "framework-conscrypt-nsc",
-                ],
-                default: [
-                    "framework-network-security-config", // base_system
-                ],
             }) + select(release_flag("RELEASE_TELECOM_MAINLINE_MODULE"), {
                 true: [
                     "TelecomShim", // handheld_system
@@ -1027,6 +1021,7 @@ system_image_defaults {
             deps: [
                 "android.hardware.secure_element@1.0", // generic_system
                 "app_process", // base_system
+                "boringssl_self_test", // base_system
                 "heapprofd_client", // base_system
                 "libEGL", // base_system
                 "libEGL_angle", // base_system

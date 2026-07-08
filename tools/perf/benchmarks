@@ -309,6 +309,13 @@ def Comment(prefix, suffix=""):
     return lambda: prefix + " " + str(uuid.uuid4()) + suffix
 
 
+def AddBpModule(filename, module_type="cc_library_static"):
+    def snippet():
+        uid = uuid.uuid4().hex[:8]
+        return f'\n{module_type} {{\n    name: "benchmark_dummy_{uid}",\n    srcs: ["bionic/libc_init_common.cpp"],\n}}\n'
+    return Modify(filename, snippet)
+
+
 class BenchmarkReport():
     "Information about a run of the benchmark"
 
@@ -784,6 +791,34 @@ benchmarks:
             Benchmark(id="full_analysis",
                       title="Full Analysis",
                       change=CleanNinja(),
+                      modules=["nothing"],
+                      preroll=1,
+                      postroll=3,
+                      ),
+            Benchmark(id="nochange_nothing",
+                      title="No change (m nothing)",
+                      change=NoChange(),
+                      modules=["nothing"],
+                      preroll=2,
+                      postroll=3,
+                      ),
+            Benchmark(id="modify_bp_nothing",
+                      title="Modify Android.bp (m nothing)",
+                      change=Modify("bionic/libc/Android.bp", Comment("//")),
+                      modules=["nothing"],
+                      preroll=1,
+                      postroll=3,
+                      ),
+            Benchmark(id="add_bp_target_nothing",
+                      title="Add new module target to Android.bp (m nothing)",
+                      change=AddBpModule("bionic/libc/Android.bp"),
+                      modules=["nothing"],
+                      preroll=1,
+                      postroll=3,
+                      ),
+            Benchmark(id="glob_add_cpp_nothing",
+                      title="Add glob-matching C++ file (m nothing)",
+                      change=Create("bionic/libc/bionic/benchmark_glob_dummy.cpp"),
                       modules=["nothing"],
                       preroll=1,
                       postroll=3,
