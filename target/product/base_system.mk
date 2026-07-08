@@ -332,13 +332,6 @@ ifneq ($(RELEASE_ONDEVICE_INTELLIGENCE_MODULE),true)
 
 endif
 
-# Non-updatable NSC classes. Replaced by framework-conscrypt-nsc.
-ifneq ($(RELEASE_CONSCRYPT_NSC),true)
-  PRODUCT_PACKAGES += \
-        framework-network-security-config \
-
-endif
-
 # These packages are not used on Android TV
 ifneq ($(PRODUCT_IS_ATV),true)
   PRODUCT_PACKAGES += \
