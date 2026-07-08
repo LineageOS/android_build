@@ -381,3 +381,69 @@ rust_test {
     ],
     test_suites: ["general-tests"],
 }
+
+// E2E Grouping Integration Tests
+
+aconfig_declarations {
+    name: "aconfig.test.group.declarations",
+    package: "com.android.aconfig.test.group",
+    container: "system",
+    srcs: ["tests/group_test.aconfig"],
+}
+
+aconfig_declarations {
+    name: "aconfig.test.group2.declarations",
+    package: "com.android.aconfig.test.group2",
+    container: "system",
+    srcs: ["tests/group2_test.aconfig"],
+}
+
+aconfig_declarations {
+    name: "aconfig.test.member1.declarations",
+    package: "com.android.aconfig.test.member1",
+    container: "system",
+    srcs: ["tests/member1_test.aconfig"],
+    values: ["tests/member1_values.textproto"],
+    group_declarations: ["aconfig.test.group.declarations"],
+}
+
+aconfig_declarations {
+    name: "aconfig.test.member2.declarations",
+    package: "com.android.aconfig.test.member2",
+    container: "system",
+    srcs: ["tests/member2_test.aconfig"],
+    values: ["tests/member2_values.textproto"],
+    group_declarations: [
+        "aconfig.test.group.declarations",
+        "aconfig.test.group2.declarations",
+    ],
+}
+
+genrule {
+    name: "aconfig.test.member1.declarations.pb",
+    srcs: [":aconfig.test.member1.declarations"],
+    out: ["member1/aconfig.test.member1.declarations.pb"],
+    cmd: "mkdir -p $(genDir)/member1 && cp $(in) $(out)",
+}
+
+genrule {
+    name: "aconfig.test.member2.declarations.pb",
+    srcs: [":aconfig.test.member2.declarations"],
+    out: ["member2/aconfig.test.member2.declarations.pb"],
+    cmd: "mkdir -p $(genDir)/member2 && cp $(in) $(out)",
+}
+
+rust_test_host {
+    name: "aconfig.grouping.integration.test",
+    srcs: ["tests/grouping_integration_test.rs"],
+    rustlibs: [
+        "libaconfig_protos",
+        "libanyhow",
+        "libprotobuf",
+    ],
+    data: [
+        ":aconfig.test.member1.declarations.pb",
+        ":aconfig.test.member2.declarations.pb",
+    ],
+    test_suites: ["general-tests"],
+}
