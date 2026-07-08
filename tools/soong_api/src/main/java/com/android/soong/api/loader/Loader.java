@@ -16,6 +16,7 @@
 
 package com.android.soong.api.loader;
 
+import com.android.soong.api.common.PropertyType;
 import com.google.gson.Gson;
 import com.google.gson.JsonObject;
 import com.google.gson.stream.JsonReader;
@@ -43,6 +44,7 @@ import java.util.zip.ZipFile;
  */
 public class Loader {
 
+
     /**
      * Executes the conversion logic: reads the input file and populates the SQLite database.
      *
@@ -54,13 +56,20 @@ public class Loader {
             throw new FileNotFoundException("Input file not found: " + inputFile.getAbsolutePath());
         }
 
-        // Establish JDBC connection
-        String url = "jdbc:sqlite:" + outputDb.getAbsolutePath();
-        try (Connection conn = DriverManager.getConnection(url)) {
-            conn.setAutoCommit(false); // Enable transaction for performance
+        // Establish JDBC connection to an in-memory database to avoid disk I/O bottlenecks during parsing
+        String memoryDbUrl = "jdbc:sqlite::memory:";
+        try (Connection conn = DriverManager.getConnection(memoryDbUrl)) {
+            // Apply SQLite optimization pragmas for faster memory-only operations
+            try (Statement stmt = conn.createStatement()) {
+                stmt.execute("PRAGMA journal_mode = OFF");
+                stmt.execute("PRAGMA locking_mode = EXCLUSIVE");
+                stmt.execute("PRAGMA temp_store = MEMORY");
+            }
 
             // Initialize Schema
             initializeDb(conn);
+
+            conn.setAutoCommit(false); // Enable transaction for performance
 
             String inputFileName = inputFile.getName();
             if (inputFileName.endsWith(".zip")) {
@@ -72,6 +81,23 @@ public class Loader {
             }
 
             conn.commit();
+
+            // Populate normalized properties table from metadata JSON arrays
+            conn.setAutoCommit(true);
+            String insertSql = "INSERT INTO properties (id, module_id, value) "
+                    + "SELECT ?, m.id, j.value FROM modules m, json_each(metadata, ?) j";
+            try (PreparedStatement pstmt = conn.prepareStatement(insertSql)) {
+                for (PropertyType type : PropertyType.values()) {
+                    pstmt.setInt(1, type.getId());
+                    pstmt.setString(2, "$." + type.getJsonName());
+                    pstmt.execute();
+                }
+            }
+
+            // Backup the populated in-memory database to the final output file
+            try (Statement stmt = conn.createStatement()) {
+                stmt.execute("backup to '" + outputDb.getAbsolutePath() + "'");
+            }
         }
     }
 
@@ -84,6 +110,11 @@ public class Loader {
 
             stmt.execute("DROP TABLE IF EXISTS configs");
             stmt.execute("CREATE TABLE configs (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, config TEXT)");
+
+            stmt.execute("DROP TABLE IF EXISTS properties");
+            stmt.execute("CREATE TABLE properties (id INTEGER NOT NULL, module_id INTEGER NOT NULL, value TEXT NOT NULL)");
+            stmt.execute("CREATE INDEX idx_properties_module_id ON properties(module_id)");
+            stmt.execute("CREATE INDEX idx_properties_value ON properties(value)");
         }
     }
 
