@@ -89,7 +89,7 @@ $$(foreach f,$$($(1)_dexopt_files),\
   $$(eval m := $$(module_for_path.$$(patsubst $$(PRODUCT_OUT)/%,%,$(2))/$$(f)))\
   $$(if $$(m),\
     $$(if $$(strip $$(filter true,$$(ALL_MODULES.$$(m).DEXPREOPT_DISABLED)) $$(filter $$(m),$$(DEXPREOPT_DISABLED_MODULES))),\
-      $$(eval $(1)_dexopt_excluded += /$$(f)),\
+      $$(eval $(1)_dexopt_excluded += $$(f)),\
       $$(eval _stay_in_partition := false)\
       $$(if $$(filter true,$$(BOARD_USES_SYSTEM_OTHER_ODEX)),\
         $$(eval _match_system_other := false)\
@@ -103,9 +103,9 @@ $$(foreach f,$$($(1)_dexopt_files),\
       )\
       $$(if $$(SANITIZE_LITE),$$(eval _stay_in_partition := true))\
       $$(if $$(filter $$(m),$$(PRODUCT_SYSTEM_SERVER_APPS)),$$(eval _stay_in_partition := true))\
-      $$(if $$(filter true,$$(_stay_in_partition)),$$(eval $(1)_dexopt_stay_in_partition += /$$(f)))\
+      $$(if $$(filter true,$$(_stay_in_partition)),$$(eval $(1)_dexopt_stay_in_partition += $$(f)))\
       $$(if $$(filter $$(m),$$(PRODUCT_DEXPREOPT_SPEED_APPS) $$(PRODUCT_SYSTEM_SERVER_APPS)),\
-        $$(eval $(1)_dexopt_speed_apps += /$$(f))\
+        $$(eval $(1)_dexopt_speed_apps += $$(f))\
       )\
     )\
   )\
