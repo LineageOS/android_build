@@ -38,11 +38,13 @@ python_defaults {
         "releasetools_build_super_image",
         "releasetools_common",
         "libavbtool",
+        "releasetools_desktop_recovery_utils",
     ],
     required: [
         "care_map_generator",
         "mkbootimg",
         "mkf2fsuserimg",
+        "tune2fs",
     ],
 }
 
@@ -289,6 +291,16 @@ python_library_host {
         "build_verity_metadata",
         "build_verity_tree",
         "fec",
+    ],
+}
+
+python_library_host {
+    name: "releasetools_desktop_recovery_utils",
+    srcs: [
+        "desktop_recovery_utils.py",
+    ],
+    libs: [
+        "releasetools_common",
     ],
 }
 

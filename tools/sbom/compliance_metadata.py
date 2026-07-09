@@ -287,7 +287,6 @@ class SoongApiMetadata:
         result[installed_file] = value
       return result
 
-    primary_arch = f'{prod_props["TARGET_ARCH"].single_value}_{prod_props["TARGET_ARCH_VARIANT"].single_value}'
     product_copy_files = get_product_copy_files(prod_props['PRODUCT_COPY_FILES'].list_value.values)
     kernel_module_copy_files = get_kernel_module_copy_files(build_props['KERNEL_MODULE_COPY_FILES'].list_value.values)
     installed_files = build_props['installed_files'].list_value.values
@@ -345,19 +344,39 @@ class SoongApiMetadata:
         if module_found:
           install_file_to_module[installed_file] = [module_found]
 
-      # There are still two or more modules, pick the module for the primary arch.
-      # Example case: /vendor/etc/vintf/manifest/bluetooth_audio.xml can be installed by both arm and arm64 variants of
-      # android.hardware.bluetooth.audio-impl in hardware/interfaces/bluetooth/audio/aidl/default/Android.bp
+      # There are still two or more modules, pick the first one (the primary module) if all are variants of the same module.
+      # Example case:
+      #   1) /vendor/etc/vintf/manifest/bluetooth_audio.xml can be installed by both arm and arm64 variants of
+      #     android.hardware.bluetooth.audio-impl in hardware/interfaces/bluetooth/audio/aidl/default/Android.bp
+      #   2) /vendor/etc/vintf/manifest/audiocontrol-caremu.xml, reported as installed file of shared and static variant
+      #     of audiocontrol-caremu in device/generic/car/emulator/audio/halservice/Android.bp
       modules = install_file_to_module[installed_file]
       if len(modules) > 1:
+        module_fqn = {}
         for module in modules:
-          if module.variant_info.arch.startswith(primary_arch):
-            install_file_to_module[installed_file] = [module]
-            break
+          module_fqn[f'{module.path}:{module.name}'] = True
+        if len(module_fqn) == 1:
+          install_file_to_module[installed_file] = [modules[0]]
+
+      # Pick the soong module if there is a soong module and some make modules
+      # Case: LOCAL_FULL_INIT_RC files, Soong modules are processed first, so rc files from make modules are ignored.
+      modules = install_file_to_module[installed_file]
+      if len(modules) > 1:
+        soong_modules = []
+        make_modules = []
+        for module in modules:
+          if module.is_make_module:
+            make_modules.append(module)
+          else:
+            soong_modules.append(module)
+        if len(soong_modules) == 1:
+          install_file_to_module[installed_file] = [soong_modules[0]]
+        if len(make_modules) == 0:
+          install_file_to_module[installed_file] = [soong_modules[0]]
 
     for installed_file, modules in install_file_to_module.items():
       if len(modules) > 1:
-        self.logger.debug(f'{installed_file} == found in multiple modules: {modules}')
+        self.logger.warning(f'{installed_file} == found in multiple modules: {modules}')
         pass
       elif len(modules) < 1:
         self.logger.debug(f'{installed_file} -- not found in any module')

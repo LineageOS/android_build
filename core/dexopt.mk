@@ -259,7 +259,8 @@ $$($(1)_dexopt_buckets_stamp): $$(dexopt_source_zip_system) \
 		--derive-classpath-path $$(HOST_OUT_EXECUTABLES)/derive_classpath \
 		--apex-manifest-proto-path system/apex/proto/apex_manifest.proto \
 		--bootconfig "$$(PRIVATE_BOOTCONFIG)" \
-		$$(if $$(PRIVATE_BOOTCONFIG_FILE),--bootconfig-file $$(PRIVATE_BOOTCONFIG_FILE))
+		$$(if $$(PRIVATE_BOOTCONFIG_FILE),--bootconfig-file $$(PRIVATE_BOOTCONFIG_FILE)) \
+		$$(if $$(PRODUCT_DEX_PREOPT_DEFAULT_COMPILER_FILTER),--default-compiler-filter $$(PRODUCT_DEX_PREOPT_DEFAULT_COMPILER_FILTER))
 	touch $$@
 
 dexopt_buckets_stamp_$(1) := $$($(1)_dexopt_buckets_stamp)
