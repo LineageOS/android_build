@@ -19,6 +19,8 @@ import multiprocessing.connection
 import os
 import pathlib
 import platform
+import signal
+import sys
 import threading
 import time
 
@@ -244,6 +246,12 @@ def start(
   logging.info("Observer started.")
   if pipe_sender:
     pipe_sender.send("Observer started.")
+
+  def sigterm_handler(signum, frame):
+    logging.info("Process %d received SIGTERM, Terminating...", os.getpid())
+    sys.exit(0)
+
+  signal.signal(signal.SIGTERM, sigterm_handler)
 
   try:
     while True:
