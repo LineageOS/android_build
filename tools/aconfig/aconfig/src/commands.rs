@@ -542,10 +542,7 @@ pub fn create_rust_lib(
     let modified_parsed_flags =
         modify_parsed_flags_based_on_mode(parsed_flags.clone(), codegen_mode)?;
 
-    let member_flags: Vec<ProtoParsedFlag> =
-        modified_parsed_flags.iter().filter(|pf| pf.package() == package).cloned().collect();
-
-    if member_flags.is_empty() {
+    if !modified_parsed_flags.iter().any(|pf| pf.package() == package) {
         bail!("No flags found for package {}", package);
     }
 
@@ -557,14 +554,11 @@ pub fn create_rust_lib(
         Some(compute_flags_fingerprint(&mut flag_names))
     };
 
-    let flag_ids = assign_flag_ids(package, member_flags.iter())?;
-    generate_rust_code(
+    let flag_ids = assign_flag_ids(
         package,
-        flag_ids,
-        member_flags.into_iter(),
-        codegen_mode,
-        package_fingerprint,
-    )
+        modified_parsed_flags.iter().filter(|pf| pf.package() == package),
+    )?;
+    generate_rust_code(package, flag_ids, &modified_parsed_flags, codegen_mode, package_fingerprint)
 }
 
 pub fn create_storage(

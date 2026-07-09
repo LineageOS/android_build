@@ -14,6 +14,13 @@ static PACKAGE_CONTEXT: LazyLock<Result<Option<PackageReadContext>, AconfigStora
     .and_then(|package_map| get_package_read_context(&package_map, "{package}"))
 });
 
+{{ -for gp in group_packages }}
+static {gp.package_ident_static}_PACKAGE_CONTEXT: LazyLock<Result<Option<PackageReadContext>, AconfigStorageError>> = LazyLock::new(|| unsafe \{
+    get_mapped_storage_file("{container}", StorageFileType::PackageMap)
+    .and_then(|package_map| get_package_read_context(&package_map, "{gp.package}"))
+});
+{{ -endfor }}
+
 static FLAG_VAL_MAP: LazyLock<Result<Mmap, AconfigStorageError>> = LazyLock::new(|| unsafe \{
     get_mapped_storage_file("{container}", StorageFileType::FlagVal)
 });
@@ -23,20 +30,55 @@ static FLAG_VAL_MAP: LazyLock<Result<Mmap, AconfigStorageError>> = LazyLock::new
 /// flag value cache for {flag.name}
 static CACHED_{flag.name}: LazyLock<{flag.type_info.rust_type}> = LazyLock::new(|| \{
 
+    {{ -if flag.is_grouped }}
+    {{ -if use_package_fingerprint }}
+    let fingerprint_check_failed: bool = {flag.group_package_ident_static}_PACKAGE_CONTEXT
+        .as_ref()
+        .is_ok_and(|package_context| match package_context \{
+            Some(context) => context.fingerprint != {flag.group_package_fingerprint},
+            None => \{
+                log!(Level::Info, "aconfig_rust_codegen: missing fingerprint for {flag.group_package}; performing lookup.");
+                false
+            }
+        });
+
+    if fingerprint_check_failed \{
+      log!(Level::Error, "Fingerprint mismatch for package {flag.group_package}; returning flag default ({flag.group_default_value}) for {flag.name}.");
+      return {flag.group_default_value};
+    }
+    {{ -endif }}
+
+    let flag_value_result = FLAG_VAL_MAP
+        .as_ref()
+        .map_err(|err| format!("failed to get flag val map: \{err}"))
+        .and_then(|flag_val_map| \{
+            {flag.group_package_ident_static}_PACKAGE_CONTEXT
+                .as_ref()
+                .map_err(|err| format!("failed to get package read context: \{err}"))
+                .and_then(|package_context| \{
+                    match package_context \{
+                        Some(context) => \{
+                            get_boolean_flag_value(&flag_val_map, context.boolean_start_index + {flag.group_offset})
+                                .map_err(|err| format!("failed to get flag: \{err}"))
+                        },
+                        None => \{
+                            log!(Level::Error, "no context found for package {flag.group_package}");
+                            Err(format!("failed to flag package {flag.group_package}"))
+                        }
+                    }
+                })
+            });
+    {{ -else }}
     {{ -if use_package_fingerprint }}
     let fingerprint_check_failed: bool = PACKAGE_CONTEXT
         .as_ref()
-        .is_ok_and(|package_context| \{
-              match package_context \{
-                Some(context) => \{
-                        return context.fingerprint != {package_fingerprint}
-                    },
-                    None => \{
-                        log!(Level::Info, "aconfig_rust_codegen: missing fingerprint; performing lookup.");
-                        false
-                    }
-                  }
-                });
+        .is_ok_and(|package_context| match package_context \{
+            Some(context) => context.fingerprint != {package_fingerprint},
+            None => \{
+                log!(Level::Info, "aconfig_rust_codegen: missing fingerprint; performing lookup.");
+                false
+            }
+        });
 
     if fingerprint_check_failed \{
       log!(Level::Error, "Fingerprint mismatch for package {package}; returning flag default ({flag.default_value}) for {flag.name}.");
@@ -64,6 +106,7 @@ static CACHED_{flag.name}: LazyLock<{flag.type_info.rust_type}> = LazyLock::new(
                     }
                 })
             });
+    {{ -endif }}
 
     match flag_value_result \{
         Ok(flag_value) => \{
@@ -71,7 +114,7 @@ static CACHED_{flag.name}: LazyLock<{flag.type_info.rust_type}> = LazyLock::new(
         },
         Err(err) => \{
             log!(Level::Error, "aconfig_rust_codegen: error: \{err}");
-            return {flag.default_value};
+            return {{ if flag.is_grouped -}}{flag.group_default_value}{{ -else -}}{flag.default_value}{{ -endif }};
         }
     }
 
@@ -88,7 +131,7 @@ impl FlagProvider \{
         {{ -if flag.readwrite }}
         *CACHED_{flag.name}
         {{ -else }}
-        {flag.default_value}
+        {{ if flag.is_grouped -}}{flag.group_default_value}{{ -else -}}{flag.default_value}{{ -endif }}
         {{ -endif }}
     }
 {{ endfor }}
@@ -105,7 +148,7 @@ pub fn {flag.name}() -> {flag.type_info.rust_type} \{
 {{ -if flag.readwrite }}
     PROVIDER.{flag.name}()
 {{ -else }}
-    {flag.default_value}
+    {{ if flag.is_grouped -}}{flag.group_default_value}{{ -else -}}{flag.default_value}{{ -endif }}
 {{ -endif }}
 }
 {{ endfor }}
