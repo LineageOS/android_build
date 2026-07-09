@@ -508,14 +508,14 @@ pub fn create_cpp_lib(
     let modified_parsed_flags =
         modify_parsed_flags_based_on_mode(parsed_flags.clone(), codegen_mode)?;
 
-    let member_flags: Vec<ProtoParsedFlag> =
-        modified_parsed_flags.iter().filter(|pf| pf.package() == package).cloned().collect();
-
-    if member_flags.is_empty() {
+    if !modified_parsed_flags.iter().any(|pf| pf.package() == package) {
         bail!("No flags found for package {}", package);
     }
 
-    let flag_ids = assign_flag_ids(package, member_flags.iter())?;
+    let flag_ids = assign_flag_ids(
+        package,
+        modified_parsed_flags.iter().filter(|pf| pf.package() == package),
+    )?;
     let package_fingerprint: Option<u64> = if cfg!(enable_fingerprint_cpp) {
         let mut member_parsed_flags_proto = ProtoParsedFlags::new();
         member_parsed_flags_proto.parsed_flag =
@@ -525,13 +525,7 @@ pub fn create_cpp_lib(
     } else {
         None
     };
-    generate_cpp_code(
-        package,
-        member_flags.into_iter(),
-        codegen_mode,
-        flag_ids,
-        package_fingerprint,
-    )
+    generate_cpp_code(package, &modified_parsed_flags, codegen_mode, flag_ids, package_fingerprint)
 }
 
 pub fn create_rust_lib(

@@ -93,12 +93,13 @@ inline void reset_flags() \{
 extern "C" \{
 #endif // __cplusplus
 
-{{ for item in class_elements }}
+{{ -for item in class_elements }}
 {item.type_info.cpp_type} {header}_{item.flag_name}();
-
 {{ -if is_test_mode }}
+
 void set_{header}_{item.flag_name}({item.type_info.cpp_type} val);
 {{ -endif }}
+
 {{ -endfor }}
 
 {{ -if is_test_mode }}
