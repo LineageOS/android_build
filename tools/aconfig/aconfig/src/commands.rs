@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-use anyhow::{Context, Result, anyhow, bail, ensure};
+use anyhow::{anyhow, bail, ensure, Context, Result};
 use convert_finalized_flags::FinalizedFlagMap;
 use itertools::Itertools;
 use protobuf::Message;
@@ -26,10 +26,10 @@ use std::hash::Hasher;
 use std::io::Read;
 use std::path::PathBuf;
 
-use crate::codegen::CodegenMode;
 use crate::codegen::cpp::generate_cpp_code;
-use crate::codegen::java::{JavaCodegenConfig, generate_java_code};
+use crate::codegen::java::{generate_java_code, JavaCodegenConfig};
 use crate::codegen::rust::generate_rust_code;
+use crate::codegen::CodegenMode;
 use crate::dump::{DumpFormat, DumpPredicate};
 use crate::storage::generate_storage_file;
 use aconfig_protos::{
@@ -37,8 +37,8 @@ use aconfig_protos::{
     ProtoFlagStorageBackend, ProtoFlagType, ProtoGroupInfo, ProtoParsedFlag, ProtoParsedFlags,
     ProtoTracepoint,
 };
-use aconfig_storage_file::StorageFileType;
 use aconfig_storage_file::sip_hasher13::SipHasher13;
+use aconfig_storage_file::StorageFileType;
 
 pub struct Input {
     pub source: String,
@@ -1158,10 +1158,8 @@ mod tests {
             /*allow_int= */ true,
         )
         .unwrap_err();
-        assert!(
-            format!("{:?}", error)
-                .contains("is a group flag, so it cannot be grouped by another flag")
-        );
+        assert!(format!("{:?}", error)
+            .contains("is a group flag, so it cannot be grouped by another flag"));
     }
 
     #[test]
@@ -1238,10 +1236,8 @@ mod tests {
             /*allow_int= */ false,
         );
         assert!(result.is_err());
-        assert!(
-            format!("{:?}", result.unwrap_err())
-                .contains("bad flag declaration: int flag usage is not enabled")
-        );
+        assert!(format!("{:?}", result.unwrap_err())
+            .contains("bad flag declaration: int flag usage is not enabled"));
     }
 
     #[test]

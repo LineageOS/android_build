@@ -18,10 +18,10 @@ use crate::commands::{assign_flag_ids, should_include_flag};
 use crate::storage::FlagPackage;
 use aconfig_protos::ProtoFlagPermission;
 use aconfig_storage_file::{
-    FlagTable, FlagTableHeader, FlagTableNode, StorageFileType, StoredFlagType,
-    check_int_flag_support, get_table_size,
+    check_int_flag_support, get_table_size, FlagTable, FlagTableHeader, FlagTableNode,
+    StorageFileType, StoredFlagType,
 };
-use anyhow::{Result, anyhow};
+use anyhow::{anyhow, Result};
 
 fn new_header(container: &str, num_flags: u32, version: u32) -> FlagTableHeader {
     FlagTableHeader {
