@@ -66,6 +66,7 @@ import build_image
 import build_super_image
 import common
 import verity_utils
+import desktop_recovery_utils
 import ota_metadata_pb2
 import rangelib
 import sparse_img
@@ -1195,6 +1196,7 @@ def AddImagesToTargetFiles(filename):
     with open(pack_radioimages_txt) as f:
       AddPackRadioImages(output_zip, f.readlines())
 
+  desktop_recovery_utils.AddOtaRecoveryContainer(output_zip)
   AddVbmetaDigest(output_zip)
 
   if output_zip:
