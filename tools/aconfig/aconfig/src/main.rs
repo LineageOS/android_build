@@ -150,6 +150,7 @@ fn main() -> Result<()> {
             mode,
             single_exported_file,
             allow_impl_interface_removal,
+            package,
         } => {
             let finalized_flags = load_finalized_flags()?;
             let generated_files = commands::create_java_lib(
@@ -157,23 +158,26 @@ fn main() -> Result<()> {
                 mode,
                 single_exported_file,
                 allow_impl_interface_removal,
+                package,
                 finalized_flags,
             )
             .context("failed to create java lib")?;
             write_output_files_relative_to_dir(&out_dir, &generated_files)?;
         }
-        cli_parser::ParsedCommand::CreateCppLib { cache_path, out_dir, mode } => {
+        cli_parser::ParsedCommand::CreateCppLib { cache_path, out_dir, mode, package } => {
             let generated_files = commands::create_cpp_lib(
                 open_single_file(&cache_path)?, // cache,
                 mode,
+                package,
             )
             .context("failed to create cpp lib")?;
             write_output_files_relative_to_dir(&out_dir, &generated_files)?;
         }
-        cli_parser::ParsedCommand::CreateRustLib { cache_path, out_dir, mode } => {
+        cli_parser::ParsedCommand::CreateRustLib { cache_path, out_dir, mode, package } => {
             let generated_file = commands::create_rust_lib(
-                open_single_file(&cache_path)?, // cach
+                open_single_file(&cache_path)?, // cache
                 mode,
+                package,
             )
             .context("failed to create rust lib")?;
             write_output_files_relative_to_dir(&out_dir, &[generated_file])?;
