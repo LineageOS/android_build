@@ -52,6 +52,7 @@ java_library_host {
         "src/main/java/com/android/soong/api/db/Dao.java",
         "src/main/java/com/android/soong/api/db/ModuleConverter.java",
         "src/main/java/com/android/soong/api/common/NormalizedModuleName.java",
+        "src/main/java/com/android/soong/api/common/PropertyType.java",
     ],
     static_libs: [
         "soong_api_proto",
