@@ -20,8 +20,9 @@ option java_multiple_files = true;
 option java_package = "com.android.soong.api.proto";
 option java_outer_classname = "SoongApiProto";
 
-// Provides access to build metadata collected from the Android platform build system.
-// It allows querying information about modules, for example their types, where they are installed on devices, etc.
+// Provides access to build metadata collected from the Android platform build
+// system. It allows querying information about modules, for example their
+// types, where they are installed on devices, etc.
 service SoongApiService {
   // Returns all modules that are available in a build.
   rpc GetAllModules(GetAllModulesRequest) returns (GetAllModulesResponse);
@@ -30,22 +31,27 @@ service SoongApiService {
   rpc GetModules(GetModulesRequest) returns (GetModulesResponse);
 
   // Returns modules that contribute to the specified installation paths.
-  rpc GetModulesByInstallPaths(GetModulesByInstallPathsRequest) returns (GetModulesByInstallPathsResponse);
+  rpc GetModulesByInstallPaths(GetModulesByInstallPathsRequest)
+      returns (GetModulesByInstallPathsResponse);
 
   // Returns modules that match the specified built files.
-  rpc GetModulesByBuiltFiles(GetModulesByBuiltFilesRequest) returns (GetModulesByBuiltFilesResponse);
+  rpc GetModulesByBuiltFiles(GetModulesByBuiltFilesRequest)
+      returns (GetModulesByBuiltFilesResponse);
 
   // Returns modules that match the specified module types.
-  rpc GetModulesByTypes(GetModulesByTypesRequest) returns (GetModulesByTypesResponse);
+  rpc GetModulesByTypes(GetModulesByTypesRequest)
+      returns (GetModulesByTypesResponse);
 
   // Returns modules that match the specified IDs.
-  rpc GetModulesByIds(GetModulesByIdsRequest) returns (GetModulesByIdsResponse);
+  rpc GetModulesByIds(GetModulesByIdsRequest)
+      returns (GetModulesByIdsResponse);
 
   // Returns some configs of a build
   rpc GetConfig(GetConfigRequest) returns (GetConfigResponse);
 }
 
-// Request for GetAllModules. Currently empty but allows for future filtering options.
+// Request for GetAllModules. Currently empty but allows for future filtering
+// options.
 message GetAllModulesRequest {}
 
 // Request for GetModules.
@@ -56,19 +62,22 @@ message GetModulesRequest {
 
 // Request for GetModulesByInstallPaths.
 message GetModulesByInstallPathsRequest {
-  // E.g. "out/target/product/vsoc_x86_64/system/lib64/libandroid_log_sys.dylib.so"
+  // E.g.
+  // "out/target/product/vsoc_x86_64/system/lib64/libandroid_log_sys.dylib.so"
   repeated string install_paths = 1;
 }
 
 // Request for GetModulesByBuiltFiles.
 message GetModulesByBuiltFilesRequest {
-  // E.g. "out/soong/.intermediates/bionic/libc/libc/android_x86_64_silvermont_shared/libc.so"
+  // E.g.
+  // "out/soong/.intermediates/bionic/libc/libc/android_x86_64_silvermont_shared/libc.so"
   repeated string built_files = 1;
 }
 
 // Request for GetModulesByTypes.
 message GetModulesByTypesRequest {
-  // The types of the modules to filter by (e.g., "cc_library_shared", "rust_library").
+  // The types of the modules to filter by (e.g., "cc_library_shared",
+  // "rust_library").
   repeated string types = 1;
 }
 
@@ -83,8 +92,7 @@ message GetModulesByIdsResponse {
 }
 
 // Request for GetConfig
-message GetConfigRequest {
-}
+message GetConfigRequest {}
 
 // Response for GetConfig
 message GetConfigResponse {
@@ -160,7 +168,8 @@ message Module {
   string id = 4;
 
   // A list of files that this module installs to the device partitions.
-  // E.g. "out/target/product/vsoc_x86_64/system/lib64/libandroid_log_sys.dylib.so"
+  // E.g.
+  // "out/target/product/vsoc_x86_64/system/lib64/libandroid_log_sys.dylib.so"
   repeated string install_files = 5;
 
   // A list of files built by this module.
@@ -171,8 +180,8 @@ message Module {
 
   // 2. Extended Identity & Status
 
-  // Underlying module type if a module is defined with soong_config_module_type.
-  // E.g. "cc_library", "filegroup"
+  // Underlying module type if a module is defined with
+  // soong_config_module_type. E.g. "cc_library", "filegroup"
   string base_type = 6;
 
   // Relationship details for overridden or overriding modules.
@@ -321,13 +330,15 @@ message RustInfo {
 
 // Metadata of a package module, defining package-wide defaults.
 message PackageInfo {
-  // The list of default licenses applicable to the package. (e.g. "Android-Apache-2.0)
+  // The list of default licenses applicable to the package. (e.g.
+  // "Android-Apache-2.0)
   repeated string default_applicable_licenses = 1;
 }
 
 // Details of a license module, containing metadata about a specific license.
 message LicenseInfo {
-  // The license kind or SPDX license identifier (e.g., "SPDX-license-identifier-Apache-2.0").
+  // The license kind or SPDX license identifier (e.g.,
+  // "SPDX-license-identifier-Apache-2.0").
   repeated string license_kinds = 1;
 
   // Paths to the license text files (e.g., "build/soong/LICENSE").
@@ -386,7 +397,8 @@ message SourceInfo {
   // depends on to supply its source files.
   repeated string src_module_deps = 2;
 
-  // The list of Kotlin common source files, typically used in Kotlin Multiplatform (KMP) modules.
+  // The list of Kotlin common source files, typically used in Kotlin
+  // Multiplatform (KMP) modules.
   repeated string kotlin_common_src_files = 3;
 }
 
@@ -419,7 +431,8 @@ message TestTrigger {
   // E.g. "src/**/*.java"
   repeated string file_patterns = 2;
 
-  // A trigger either references existing workflows or defines an inline workflow.
+  // A trigger either references existing workflows or defines an inline
+  // workflow.
   oneof workflows {
     WorkflowReferences workflow_references = 3;
     InlineWorkflow inline_workflow = 4;
@@ -441,7 +454,8 @@ message TestTrigger {
   }
 }
 
-// Bundles a scheduling plan with an execution plan for explicit pairings to test.
+// Bundles a scheduling plan with an execution plan for explicit pairings to
+// test.
 message TestWorkflow {
   InlineExecutionPlan execution_plan = 1;
   InlineSchedulingPlan scheduling_plan = 2;
@@ -468,8 +482,8 @@ message TestExecutionPlan {
   // Test modules to be ran by this execution plan.
   repeated TestModulePlan tests = 1;
 
-  // Global test arguments to be ran with the test modules as part of this execution plan.
-  // E.g. "global-arg=val"
+  // Global test arguments to be ran with the test modules as part of this
+  // execution plan. E.g. "global-arg=val"
   repeated string args = 2;
 
   // The self-reported code under test. Purposed for coverage reporting.
@@ -477,7 +491,8 @@ message TestExecutionPlan {
   repeated string code_under_test = 3;
 }
 
-// Details the scheduling information related to the test configuration to be ran.
+// Details the scheduling information related to the test configuration to be
+// ran.
 message TestSchedulingPlan {
   // Test Scheduling Plans that relate to this plan and form a grouping.
   // Restricted to "presubmit" and "postsubmit" test_scheduling_plan modules
@@ -487,7 +502,8 @@ message TestSchedulingPlan {
 }
 
 // Defines a test module and how it should be scoped for inclusion and exclusion
-// of specific test classes and cases. Also contains module level arguments to be ran.
+// of specific test classes and cases. Also contains module level arguments to
+// be ran.
 message TestModulePlan {
   // Name of the specific test module to be executed.
   // E.g. "CtsScopedStorageHostTest", "CborJavaTestCases"
@@ -498,7 +514,8 @@ message TestModulePlan {
   repeated string includes = 2;
 
   // Exclusion filter of the test module's test class or case.
-  // E.g. "@androidx.test.filters.FlakyTest", "@com.android.testutils.SkipPresubmit"
+  // E.g. "@androidx.test.filters.FlakyTest",
+  // "@com.android.testutils.SkipPresubmit"
   repeated string excludes = 3;
 
   // Test arguments specific to this individual test module.
