@@ -28,18 +28,19 @@ fn load_cache_file(filename: &str) -> Result<Option<ProtoParsedFlags>> {
 
 #[test]
 fn test_member1_cache_composition() -> Result<()> {
-    let Some(member1_flags) = load_cache_file("member1/aconfig.test.member1.declarations.pb")?
+    let Some(member1_flags) = load_cache_file("aconfig.test.member1.declarations.aconfig.pb")?
     else {
         return Ok(());
     };
 
-    // Member 1 cache should contain exactly 4 flags:
+    // Member 1 cache should contain exactly 6 flags:
     // - Its own grouped "member_flag_one" (active)
     // - Its own grouped "member_flag_inactive_group" (inactive)
     // - Its own ungrouped "regular_member_flag"
     // - The imported "the_group_flag" (active group flag)
-    // - (The "inactive_group_flag" must NOT be imported)
-    assert_eq!(member1_flags.parsed_flag.len(), 4);
+    // - The imported "inactive_group_flag" (imported due to full package import)
+    // - The imported "regular_flag_in_group_package" (imported due to full package import)
+    assert_eq!(member1_flags.parsed_flag.len(), 6);
 
     let has_grouped_member =
         member1_flags.parsed_flag.iter().any(|f| f.name() == "member_flag_one");
@@ -57,11 +58,8 @@ fn test_member1_cache_composition() -> Result<()> {
     assert!(has_inactive_grouped_member, "Member 1 cache missing its inactive grouped flag");
     assert!(has_ungrouped_member, "Member 1 cache missing its standard ungrouped flag");
     assert!(has_group1, "Member 1 cache missing imported group flag");
-    assert!(!has_inactive_group, "Member 1 cache incorrectly imported inactive group flag");
-    assert!(
-        !has_regular_group_pkg,
-        "Member 1 cache incorrectly imported non-group flag from group package"
-    );
+    assert!(has_inactive_group, "Member 1 cache missing inactive group flag");
+    assert!(has_regular_group_pkg, "Member 1 cache missing non-group flag from group package");
 
     // Verify properties of the active grouped member flag
     let active_member =
@@ -102,17 +100,20 @@ fn test_member1_cache_composition() -> Result<()> {
 
 #[test]
 fn test_member2_cache_multi_group_composition() -> Result<()> {
-    let Some(member2_flags) = load_cache_file("member2/aconfig.test.member2.declarations.pb")?
+    let Some(member2_flags) = load_cache_file("aconfig.test.member2.declarations.aconfig.pb")?
     else {
         return Ok(());
     };
 
-    // Expect exactly 4 flags:
+    // Expect exactly 7 flags:
     // - member_flag_two (local, grouped by Group 1)
     // - member_flag_three (local, grouped by Group 2)
     // - the_group_flag (imported from Group 1)
     // - another_group_flag (imported from Group 2)
-    assert_eq!(member2_flags.parsed_flag.len(), 4);
+    // - inactive_group_flag (imported from Group 1)
+    // - regular_flag_in_group_package (imported from Group 1)
+    // - regular_flag_in_group2_package (imported from Group 2)
+    assert_eq!(member2_flags.parsed_flag.len(), 7);
 
     let has_member_two = member2_flags.parsed_flag.iter().any(|f| f.name() == "member_flag_two");
     let has_member_three =
@@ -125,13 +126,16 @@ fn test_member2_cache_multi_group_composition() -> Result<()> {
     assert!(has_group1, "Missing imported group flag 1");
     assert!(has_group2, "Missing imported group flag 2");
 
-    // Ensure no regular flags from the group packages leaked in
+    // Ensure regular flags from the group packages are imported
     let has_regular1 =
         member2_flags.parsed_flag.iter().any(|f| f.name() == "regular_flag_in_group_package");
     let has_regular2 =
         member2_flags.parsed_flag.iter().any(|f| f.name() == "regular_flag_in_group2_package");
-    assert!(!has_regular1, "Leaked regular flag from Group 1");
-    assert!(!has_regular2, "Leaked regular flag from Group 2");
+    let has_inactive_group =
+        member2_flags.parsed_flag.iter().any(|f| f.name() == "inactive_group_flag");
+    assert!(has_regular1, "Missing regular flag from Group 1");
+    assert!(has_regular2, "Missing regular flag from Group 2");
+    assert!(has_inactive_group, "Missing inactive group flag from Group 1");
 
     Ok(())
 }

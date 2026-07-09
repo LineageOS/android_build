@@ -20,7 +20,7 @@ use itertools::Itertools;
 use protobuf::Message;
 use serde::Deserialize;
 use serde::Serialize;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fmt;
 use std::hash::Hasher;
 use std::io::Read;
@@ -33,9 +33,9 @@ use crate::codegen::rust::generate_rust_code;
 use crate::dump::{DumpFormat, DumpPredicate};
 use crate::storage::generate_storage_file;
 use aconfig_protos::{
-    FlagReferenceExt, ParsedFlagExt, ProtoFlagMetadata, ProtoFlagPermission, ProtoFlagPurpose,
-    ProtoFlagState, ProtoFlagStorageBackend, ProtoFlagType, ProtoGroupInfo, ProtoParsedFlag,
-    ProtoParsedFlags, ProtoTracepoint,
+    FlagReferenceExt, ParsedFlagExt, ProtoFlagMetadata, ProtoFlagPermission, ProtoFlagState,
+    ProtoFlagStorageBackend, ProtoFlagType, ProtoGroupInfo, ProtoParsedFlag, ProtoParsedFlags,
+    ProtoTracepoint,
 };
 use aconfig_storage_file::StorageFileType;
 use aconfig_storage_file::sip_hasher13::SipHasher13;
@@ -411,33 +411,29 @@ pub fn parse_flags(
         }
     }
 
+    let referenced_group_packages: HashSet<String> = parsed_flags
+        .parsed_flag
+        .iter()
+        .filter_map(|pf| pf.group_info.as_ref())
+        .filter(|gi| gi.is_group_activated())
+        .filter_map(|gi| gi.group.as_ref())
+        .map(|group| group.package().to_string())
+        .collect();
+
     for mut input in group_caches {
         let group_parsed_flags = input.try_parse_flags()?;
-        for parsed_flag in group_parsed_flags.parsed_flag.into_iter() {
-            if parsed_flag.metadata.purpose() == ProtoFlagPurpose::PURPOSE_FLAG_GROUP {
-                let is_referenced = parsed_flags.parsed_flag.iter().any(|member| {
-                    if let Some(gi) = member.group_info.as_ref() {
-                        if gi.is_group_activated() {
-                            if let Some(group) = gi.group.as_ref() {
-                                group.package() == parsed_flag.package()
-                                    && group.name() == parsed_flag.name()
-                            } else {
-                                false
-                            }
-                        } else {
-                            false
-                        }
-                    } else {
-                        false
-                    }
-                });
+        let Some(group_package) = find_unique_package(&group_parsed_flags.parsed_flag) else {
+            continue;
+        };
 
-                if is_referenced {
-                    if !parsed_flags.parsed_flag.iter().any(|other| {
-                        other.fully_qualified_name() == parsed_flag.fully_qualified_name()
-                    }) {
-                        parsed_flags.parsed_flag.push(parsed_flag);
-                    }
+        if referenced_group_packages.contains(group_package) {
+            for parsed_flag in group_parsed_flags.parsed_flag.into_iter() {
+                if !parsed_flags
+                    .parsed_flag
+                    .iter()
+                    .any(|other| other.fully_qualified_name() == parsed_flag.fully_qualified_name())
+                {
+                    parsed_flags.parsed_flag.push(parsed_flag);
                 }
             }
         }
@@ -2467,9 +2463,9 @@ parsed_flag {
         let parsed_flags =
             aconfig_protos::parsed_flags::try_from_binary_proto(&flags_bytes).unwrap();
 
-        assert_eq!(2, parsed_flags.parsed_flag.len());
+        assert_eq!(3, parsed_flags.parsed_flag.len());
         assert!(parsed_flags.parsed_flag.iter().any(|f| f.name() == "first"));
         assert!(parsed_flags.parsed_flag.iter().any(|f| f.name() == "group_flag"));
-        assert!(!parsed_flags.parsed_flag.iter().any(|f| f.name() == "regular_flag"));
+        assert!(parsed_flags.parsed_flag.iter().any(|f| f.name() == "regular_flag"));
     }
 }
