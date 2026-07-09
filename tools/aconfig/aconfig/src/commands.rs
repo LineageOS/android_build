@@ -466,10 +466,7 @@ pub fn create_java_lib(
     let modified_parsed_flags =
         modify_parsed_flags_based_on_mode(parsed_flags.clone(), codegen_mode)?;
 
-    let member_flags: Vec<ProtoParsedFlag> =
-        modified_parsed_flags.iter().filter(|pf| pf.package() == package).cloned().collect();
-
-    if member_flags.is_empty() {
+    if !modified_parsed_flags.iter().any(|pf| pf.package() == package) {
         bail!("No flags found for package {}", package);
     }
 
@@ -479,7 +476,10 @@ pub fn create_java_lib(
 
     let mut flag_names = extract_flag_names(member_parsed_flags_proto)?;
     let package_fingerprint = compute_flags_fingerprint(&mut flag_names);
-    let flag_ids = assign_flag_ids(package, member_flags.iter())?;
+    let flag_ids = assign_flag_ids(
+        package,
+        modified_parsed_flags.iter().filter(|pf| pf.package() == package),
+    )?;
     let optimize_read_only_getter =
         cfg!(optimize_read_only_java) && codegen_mode != CodegenMode::Test;
     let config = JavaCodegenConfig {
@@ -491,7 +491,7 @@ pub fn create_java_lib(
         finalized_flags,
         optimize_read_only_getter,
     };
-    generate_java_code(package, member_flags.into_iter(), config)
+    generate_java_code(package, &modified_parsed_flags, config)
 }
 
 pub fn create_cpp_lib(
