@@ -6656,7 +6656,8 @@ endif
 define package_files-copy-root
   if [ -d "$(strip $(1))" -a "$$(ls -A $(1))" ]; then \
     mkdir -p $(2) && \
-    $(ACP) -rd $(strip $(1))/. $(strip $(2))/; \
+    $(ACP) -rd $(strip $(1))/. $(strip $(2))/ && \
+    find $(strip $(2))/etc/sysconfig -name "preinstalled-packages-*xml" -not -name "preinstalled-packages-merged-*xml" | xargs rm -f ; \
   fi
 endef
 
