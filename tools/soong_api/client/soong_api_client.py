@@ -34,6 +34,10 @@ class SoongApiClient:
     This client handles the lifecycle of the local gRPC server automatically.
     The server is started on an ephemeral port (assigned by the OS), and the
     port is communicated back via a temporary file.
+
+    Environment Variables:
+        SOONG_API_CLIENT_TIMEOUT (float): Timeout in seconds to wait for the local
+            server to start. Defaults to 60.0.
     """
 
     SOONG_UI_BASH_REL = "build/soong/soong_ui.bash"
@@ -297,11 +301,19 @@ class SoongApiClient:
         self._create_channel(self._port)
 
     def _wait_for_port_file(self, timestamp_file):
-        """Waits for the server to create a file containing the bound port."""
+        """Waits for the server to create a file containing the bound port.
+
+        The timeout can be configured using the SOONG_API_CLIENT_TIMEOUT environment
+        variable. Defaults to 60.0 seconds.
+        """
         timestamp_file = timestamp_file
 
         start_time = time.time()
-        timeout = 10.0 # seconds
+        timeout_env = os.environ.get("SOONG_API_CLIENT_TIMEOUT")
+        try:
+            timeout = float(timeout_env) if timeout_env else 60.0
+        except ValueError:
+            timeout = 60.0
 
         while time.time() - start_time < timeout:
             if self.server_process.poll() is not None:
@@ -318,7 +330,11 @@ class SoongApiClient:
 
             time.sleep(0.1)
 
-        raise TimeoutError(f"Timed out waiting for port file: {timestamp_file}")
+        raise TimeoutError(
+            f"Timed out waiting for port file: {timestamp_file}. "
+            f"If the server takes too long to start, try increasing the timeout "
+            f"by setting the SOONG_API_CLIENT_TIMEOUT environment variable (in seconds)."
+        )
 
     def _create_channel(self, port):
         # Allow up to 1GB messages to accommodate large Android target metadata
