@@ -29,12 +29,12 @@ struct Namespace {
 }
 
 #[derive(Deserialize, Serialize)]
-struct Config {
+pub(crate) struct Config {
     namespaces: HashMap<String, Namespace>,
 }
 
 impl Config {
-    fn from_json_file(filename: &String) -> Result<Config> {
+    pub(crate) fn from_json_file(filename: &String) -> Result<Config> {
         Self::from_json(&fs::read_to_string(filename)?)
     }
 
@@ -42,7 +42,7 @@ impl Config {
         Ok(serde_json::from_str(json)?)
     }
 
-    fn to_rust(&self) -> Result<String> {
+    fn to_rust(&self, cargo_mode: bool) -> Result<String> {
         #[derive(Serialize)]
         struct Context<'a> {
             namespaces: Vec<(&'a String, &'a Namespace)>,
@@ -54,11 +54,13 @@ impl Config {
         let mut template = TinyTemplate::new();
         let template_str = include_str!("../templates/mainline_beta_namespace_config.rs.template");
         template.add_template("rust", template_str)?;
-        Ok(template.render("rust", &context)?)
+
+        let out = template.render("rust", &context)?;
+        if cargo_mode { Ok(out.replace("//!", "///")) } else { Ok(out) }
     }
 
-    fn to_rust_file(&self, filename: &String) -> Result<()> {
-        fs::write(filename, self.to_rust()?.as_bytes())?;
+    pub(crate) fn to_rust_file(&self, filename: &String, cargo_mode: bool) -> Result<()> {
+        fs::write(filename, self.to_rust(cargo_mode)?.as_bytes())?;
         Ok(())
     }
 }
@@ -74,7 +76,7 @@ struct Cli {
 
 fn main() -> Result<()> {
     let cli = Cli::parse();
-    Config::from_json_file(&cli.json_filename)?.to_rust_file(&cli.rust_filename)?;
+    Config::from_json_file(&cli.json_filename)?.to_rust_file(&cli.rust_filename, false)?;
     Ok(())
 }
 
