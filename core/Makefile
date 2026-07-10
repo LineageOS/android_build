@@ -4023,6 +4023,7 @@ system_file_diff_timestamp := $(systemimage_intermediates)/file_diff.timestamp
 # This will be used as the avb_key to sign system_other.img
 PRODUCT_SOONG_DEFINED_SYSTEM_IMAGE_AVB_KEY_PATH := $(ALL_MODULES.$(PRODUCT_SOONG_DEFINED_SYSTEM_IMAGE).FILESYSTEM_AVB_KEY_PATH)
 PRODUCT_SOONG_DEFINED_SYSTEM_IMAGE_AVB_ALGORITHM := $(ALL_MODULES.$(PRODUCT_SOONG_DEFINED_SYSTEM_IMAGE).FILESYSTEM_AVB_ALGORITHM)
+PRODUCT_SOONG_DEFINED_SYSTEM_IMAGE_FILESYSTEM_EROFS_COMPRESS_HINTS := $(ALL_MODULES.$(PRODUCT_SOONG_DEFINED_SYSTEM_IMAGE).FILESYSTEM_EROFS_COMPRESS_HINTS)
 
 # The build configuration to build the REL version may have more files to allow.
 # Use allowlist_next in addition to the allowlist in this case.
@@ -6656,7 +6657,8 @@ endif
 define package_files-copy-root
   if [ -d "$(strip $(1))" -a "$$(ls -A $(1))" ]; then \
     mkdir -p $(2) && \
-    $(ACP) -rd $(strip $(1))/. $(strip $(2))/; \
+    $(ACP) -rd $(strip $(1))/. $(strip $(2))/ && \
+    find $(strip $(2))/etc/sysconfig -name "preinstalled-packages-*xml" -not -name "preinstalled-packages-merged-*xml" | xargs rm -f ; \
   fi
 endef
 
@@ -7468,8 +7470,12 @@ ifdef BOARD_EROFS_COMPRESS_HINTS
 	$(hide) cp $(BOARD_EROFS_COMPRESS_HINTS) $(zip_root)/META/erofs_default_compress_hints.txt
 endif
 endif
+ifdef PRODUCT_SOONG_DEFINED_SYSTEM_IMAGE_FILESYSTEM_EROFS_COMPRESS_HINTS
+	$(hide) cp $(PRODUCT_SOONG_DEFINED_SYSTEM_IMAGE_FILESYSTEM_EROFS_COMPRESS_HINTS) $(zip_root)/META/system_erofs_compress_hints.txt
+else
 ifdef BOARD_SYSTEMIMAGE_EROFS_COMPRESS_HINTS
 	$(hide) cp $(BOARD_SYSTEMIMAGE_EROFS_COMPRESS_HINTS) $(zip_root)/META/system_erofs_compress_hints.txt
+endif
 endif
 ifdef BOARD_SYSTEM_EXTIMAGE_EROFS_COMPRESS_HINTS
 	$(hide) cp $(BOARD_SYSTEM_EXTIMAGE_EROFS_COMPRESS_HINTS) $(zip_root)/META/system_ext_erofs_compress_hints.txt
