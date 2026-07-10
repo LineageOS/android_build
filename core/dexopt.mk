@@ -333,12 +333,22 @@ _system_other_odex_marker_zip :=
 
 all_dexopt_symbols_zips := $(strip $(foreach p,system system_ext product vendor odm,$(foreach bid,$(DEXOPT_BUCKET_IDS) dexopt,$(dexopt_symbols_zip_$(p)_$(bid)))))
 
+my_legacy_dexopt_symbols := $(strip $(foreach m,$(ALL_MODULES),\
+  $(if $(filter $(ALL_MODULES.$(m).INSTALLED),$(ALL_DEFAULT_INSTALLED_MODULES)),\
+    $(ALL_MODULES.$(m).LEGACY_DEXOPT_SYMBOLS))))
+
 dexopt_symbols_unzip_stamp := $(call intermediates-dir-for,PACKAGING,unzip_dexopt_symbols)/unzip.stamp
 
-$(dexopt_symbols_unzip_stamp): $(all_dexopt_symbols_zips) $(HOST_OUT_EXECUTABLES)/zipsync
+$(dexopt_symbols_unzip_stamp): PRIVATE_LEGACY_DEXOPT_SYMBOLS := $(my_legacy_dexopt_symbols)
+$(dexopt_symbols_unzip_stamp): $(all_dexopt_symbols_zips) $(HOST_OUT_EXECUTABLES)/zipsync $(foreach pair,$(my_legacy_dexopt_symbols),$(call word-colon,1,$(pair)))
 	@echo "Extracting dexopt symbols"
 	$(hide) $(HOST_OUT_EXECUTABLES)/zipsync -d $(PRODUCT_OUT)/symbols/dexopt $(all_dexopt_symbols_zips)
+	$(foreach pair,$(PRIVATE_LEGACY_DEXOPT_SYMBOLS),\
+	  mkdir -p $(dir $(PRODUCT_OUT)$(call word-colon,2,$(pair))) && \
+	  cp $(call word-colon,1,$(pair)) $(PRODUCT_OUT)$(call word-colon,2,$(pair)) &&) true
 	$(hide) mkdir -p $(dir $@) && touch $@
+
+my_legacy_dexopt_symbols :=
 
 droidcore-unbundled: $(dexopt_symbols_unzip_stamp)
 
