@@ -76,9 +76,9 @@ fn decide_what_to_unpack<P: AsRef<Path>>(
         File::open(&module_info_path).with_context(|| format!("open {module_info_path:?}"))?;
     let module_info = mainline_modules_info::parse_mainline_module_info_json(file)?;
 
-    let regex = Regex::new(r"/mainline-sdks/for-next-build/current/(.*?)/sdk/.*\.zip").unwrap();
+    let regex = Regex::new(r"/mainline-sdks/for-latest-build/current/(.*?)/sdk/.*\.zip").unwrap();
     for zip_path in glob(&format!(
-        "{}/mainline-sdks/for-next-build/current/*/sdk/*.zip",
+        "{}/mainline-sdks/for-latest-build/current/*/sdk/*.zip",
         mainline_sdks_top.display()
     ))? {
         let zip_path = zip_path.context("glob")?;

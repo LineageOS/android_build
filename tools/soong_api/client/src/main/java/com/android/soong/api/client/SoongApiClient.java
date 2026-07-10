@@ -54,6 +54,9 @@ import java.util.concurrent.TimeUnit;
  * The server is started on an ephemeral port, and the port is communicated
  * back to the client via a token-based temporary file.
  *
+ * <p>The startup timeout can be configured using the environment variable
+ * {@code SOONG_API_CLIENT_TIMEOUT} (in seconds). Defaults to 60 seconds.
+ *
  * <p>Implements {@link AutoCloseable} to ensure the server process is terminated
  * when the client is closed.
  */
@@ -323,7 +326,16 @@ public class SoongApiClient implements AutoCloseable {
 
     private int waitForPortFile(File timestampFile) throws IOException {
         long start = System.currentTimeMillis();
-        long timeoutMs = 10000; // 10 seconds
+        long timeoutMs = 60000; // Default 60 seconds
+
+        String envTimeout = System.getenv("SOONG_API_CLIENT_TIMEOUT");
+        if (envTimeout != null && !envTimeout.isEmpty()) {
+            try {
+                timeoutMs = Long.parseLong(envTimeout) * 1000;
+            } catch (NumberFormatException e) {
+                // Keep the default timeout if parsing fails
+            }
+        }
 
         while (System.currentTimeMillis() - start < timeoutMs) {
             if (!serverProcess.isAlive()) {
@@ -346,7 +358,11 @@ public class SoongApiClient implements AutoCloseable {
                 throw new IOException("Interrupted while waiting for server port file.", e);
             }
         }
-        throw new IOException("Timed out waiting for port file: " + timestampFile);
+        throw new IOException(
+                "Timed out waiting for port file: " + timestampFile + ". "
+                + "If the server takes too long to start, try increasing the timeout "
+                + "by setting the SOONG_API_CLIENT_TIMEOUT environment variable (in seconds)."
+        );
     }
 
     private void createChannel(int port) {

@@ -419,20 +419,6 @@ aconfig_declarations {
     ],
 }
 
-genrule {
-    name: "aconfig.test.member1.declarations.pb",
-    srcs: [":aconfig.test.member1.declarations"],
-    out: ["member1/aconfig.test.member1.declarations.pb"],
-    cmd: "mkdir -p $(genDir)/member1 && cp $(in) $(out)",
-}
-
-genrule {
-    name: "aconfig.test.member2.declarations.pb",
-    srcs: [":aconfig.test.member2.declarations"],
-    out: ["member2/aconfig.test.member2.declarations.pb"],
-    cmd: "mkdir -p $(genDir)/member2 && cp $(in) $(out)",
-}
-
 rust_test_host {
     name: "aconfig.grouping.integration.test",
     srcs: ["tests/grouping_integration_test.rs"],
@@ -442,8 +428,8 @@ rust_test_host {
         "libprotobuf",
     ],
     data: [
-        ":aconfig.test.member1.declarations.pb",
-        ":aconfig.test.member2.declarations.pb",
+        ":aconfig.test.member1.declarations",
+        ":aconfig.test.member2.declarations",
     ],
     test_suites: ["general-tests"],
 }
