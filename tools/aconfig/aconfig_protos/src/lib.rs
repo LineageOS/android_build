@@ -546,27 +546,28 @@ pub mod parsed_flags {
                     let group_flag = pf.parsed_flag.iter().find(|other| {
                         other.package() == group.package() && other.name() == group.name()
                     });
+                    let group_fqn = format!("{}.{}", group.package(), group.name());
                     let Some(group_flag) = group_flag else {
                         bail!(
                             "bad parsed flags: grouped flag {} is grouped by {}, but {} does not exist",
                             parsed_flag.fully_qualified_name(),
-                            group.fully_qualified_name(),
-                            group.fully_qualified_name()
+                            group_fqn,
+                            group_fqn
                         );
                     };
                     ensure!(
                         group_flag.metadata.purpose() == ProtoFlagPurpose::PURPOSE_FLAG_GROUP,
                         "bad parsed flags: grouped flag {} is grouped by {}, but {} is not a group flag",
                         parsed_flag.fully_qualified_name(),
-                        group.fully_qualified_name(),
-                        group.fully_qualified_name()
+                        group_fqn,
+                        group_fqn
                     );
                     ensure!(
                         group_flag.container() == parsed_flag.container(),
                         "bad parsed flags: grouped flag {} [{}] is grouped by {} [{}], but they belong to different containers",
                         parsed_flag.fully_qualified_name(),
                         parsed_flag.container(),
-                        group.fully_qualified_name(),
+                        group_fqn,
                         group_flag.container()
                     );
                     ensure!(
@@ -574,7 +575,7 @@ pub mod parsed_flags {
                         "bad parsed flags: grouped flag {} [{}] is grouped by {} [{}], but they have different permissions",
                         parsed_flag.fully_qualified_name(),
                         flag_permission::to_string(&parsed_flag.permission()),
-                        group.fully_qualified_name(),
+                        group_fqn,
                         flag_permission::to_string(&group_flag.permission())
                     );
                 }
