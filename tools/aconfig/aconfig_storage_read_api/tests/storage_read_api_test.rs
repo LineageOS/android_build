@@ -6,7 +6,7 @@ mod aconfig_storage_rust_test {
         PackageReadContext, get_boolean_flag_value, get_flag_attribute, get_flag_read_context,
         get_package_read_context, get_storage_file_version, mapped_file::get_mapped_file,
     };
-    use rand::Rng;
+    use rand::prelude::*;
     use std::fs;
 
     fn get_data_file_path(path: &str) -> String {
@@ -15,8 +15,8 @@ mod aconfig_storage_rust_test {
     }
 
     fn create_test_storage_files(version: u32) -> String {
-        let mut rng = rand::thread_rng();
-        let number: u32 = rng.r#gen();
+        let mut rng = rand::rng();
+        let number: u32 = rng.random();
         let storage_dir = String::from("/tmp/") + &number.to_string();
         if std::fs::metadata(&storage_dir).is_ok() {
             fs::remove_dir_all(&storage_dir).unwrap();
