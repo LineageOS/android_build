@@ -443,11 +443,11 @@ mod tests {
     use crate::mapped_file::get_mapped_file;
     use aconfig_storage_file::test_utils::get_test_data_path;
     use aconfig_storage_file::{FlagInfoBit, StoredFlagType};
-    use rand::Rng;
+    use rand::prelude::*;
     use std::fs;
 
     fn create_test_storage_files() -> String {
-        let mut rng = rand::thread_rng();
+        let mut rng = rand::rng();
         let number: u32 = rng.gen();
         let storage_dir = String::from("/tmp/") + &number.to_string();
         if std::fs::metadata(&storage_dir).is_ok() {
