@@ -422,12 +422,8 @@ pub fn parse_flags(
 
     for mut input in group_caches {
         let group_parsed_flags = input.try_parse_flags()?;
-        let Some(group_package) = find_unique_package(&group_parsed_flags.parsed_flag) else {
-            continue;
-        };
-
-        if referenced_group_packages.contains(group_package) {
-            for parsed_flag in group_parsed_flags.parsed_flag.into_iter() {
+        for parsed_flag in group_parsed_flags.parsed_flag.into_iter() {
+            if referenced_group_packages.contains(parsed_flag.package()) {
                 if !parsed_flags
                     .parsed_flag
                     .iter()
@@ -463,18 +459,12 @@ pub fn create_java_lib(
     codegen_mode: CodegenMode,
     single_exported_file: bool,
     allow_impl_interface_removal: bool,
-    package_opt: Option<String>,
+    package: &str,
     finalized_flags: FinalizedFlagMap,
 ) -> Result<Vec<OutputFile>> {
     let parsed_flags = input.try_parse_flags()?;
     let modified_parsed_flags =
         modify_parsed_flags_based_on_mode(parsed_flags.clone(), codegen_mode)?;
-    let package = match package_opt {
-        Some(p) => p,
-        None => find_unique_package(&modified_parsed_flags)
-            .ok_or_else(|| anyhow!("no parsed flags, or the parsed flags use different packages"))?
-            .to_string(),
-    };
 
     let member_flags: Vec<ProtoParsedFlag> =
         modified_parsed_flags.iter().filter(|pf| pf.package() == package).cloned().collect();
@@ -489,7 +479,7 @@ pub fn create_java_lib(
 
     let mut flag_names = extract_flag_names(member_parsed_flags_proto)?;
     let package_fingerprint = compute_flags_fingerprint(&mut flag_names);
-    let flag_ids = assign_flag_ids(&package, member_flags.iter())?;
+    let flag_ids = assign_flag_ids(package, member_flags.iter())?;
     let optimize_read_only_getter =
         cfg!(optimize_read_only_java) && codegen_mode != CodegenMode::Test;
     let config = JavaCodegenConfig {
@@ -501,13 +491,13 @@ pub fn create_java_lib(
         finalized_flags,
         optimize_read_only_getter,
     };
-    generate_java_code(&package, member_flags.into_iter(), config)
+    generate_java_code(package, member_flags.into_iter(), config)
 }
 
 pub fn create_cpp_lib(
     mut input: Input,
     codegen_mode: CodegenMode,
-    package_opt: Option<String>,
+    package: &str,
 ) -> Result<Vec<OutputFile>> {
     // TODO(327420679): Enable export mode for native flag library
     ensure!(
@@ -517,12 +507,6 @@ pub fn create_cpp_lib(
     let parsed_flags = input.try_parse_flags()?;
     let modified_parsed_flags =
         modify_parsed_flags_based_on_mode(parsed_flags.clone(), codegen_mode)?;
-    let package = match package_opt {
-        Some(p) => p,
-        None => find_unique_package(&modified_parsed_flags)
-            .ok_or_else(|| anyhow!("no parsed flags, or the parsed flags use different packages"))?
-            .to_string(),
-    };
 
     let member_flags: Vec<ProtoParsedFlag> =
         modified_parsed_flags.iter().filter(|pf| pf.package() == package).cloned().collect();
@@ -531,7 +515,7 @@ pub fn create_cpp_lib(
         bail!("No flags found for package {}", package);
     }
 
-    let flag_ids = assign_flag_ids(&package, member_flags.iter())?;
+    let flag_ids = assign_flag_ids(package, member_flags.iter())?;
     let package_fingerprint: Option<u64> = if cfg!(enable_fingerprint_cpp) {
         let mut member_parsed_flags_proto = ProtoParsedFlags::new();
         member_parsed_flags_proto.parsed_flag =
@@ -542,7 +526,7 @@ pub fn create_cpp_lib(
         None
     };
     generate_cpp_code(
-        &package,
+        package,
         member_flags.into_iter(),
         codegen_mode,
         flag_ids,
@@ -553,7 +537,7 @@ pub fn create_cpp_lib(
 pub fn create_rust_lib(
     mut input: Input,
     codegen_mode: CodegenMode,
-    package_opt: Option<String>,
+    package: &str,
 ) -> Result<OutputFile> {
     // // TODO(327420679): Enable export mode for native flag library
     ensure!(
@@ -563,12 +547,6 @@ pub fn create_rust_lib(
     let parsed_flags = input.try_parse_flags()?;
     let modified_parsed_flags =
         modify_parsed_flags_based_on_mode(parsed_flags.clone(), codegen_mode)?;
-    let package = match package_opt {
-        Some(p) => p,
-        None => find_unique_package(&modified_parsed_flags)
-            .ok_or_else(|| anyhow!("no parsed flags, or the parsed flags use different packages"))?
-            .to_string(),
-    };
 
     let member_flags: Vec<ProtoParsedFlag> =
         modified_parsed_flags.iter().filter(|pf| pf.package() == package).cloned().collect();
@@ -585,9 +563,9 @@ pub fn create_rust_lib(
         Some(compute_flags_fingerprint(&mut flag_names))
     };
 
-    let flag_ids = assign_flag_ids(&package, member_flags.iter())?;
+    let flag_ids = assign_flag_ids(package, member_flags.iter())?;
     generate_rust_code(
-        &package,
+        package,
         flag_ids,
         member_flags.into_iter(),
         codegen_mode,
@@ -632,33 +610,6 @@ pub fn dump_parsed_flags(
         parsed_flags.parsed_flag.into_iter().filter(|flag| filters.iter().any(|p| p(flag))),
         format,
     )
-}
-
-fn find_unique_package(parsed_flags: &[ProtoParsedFlag]) -> Option<&str> {
-    let packages: std::collections::HashSet<&str> =
-        parsed_flags.iter().map(|pf| pf.package()).collect();
-    if packages.len() <= 1 {
-        return parsed_flags.first().map(|pf| pf.package());
-    }
-
-    let mut externally_referenced = std::collections::HashSet::new();
-    for pf in parsed_flags {
-        if let Some(gi) = pf.group_info.as_ref() {
-            if gi.is_group_activated() {
-                if let Some(group) = gi.group.as_ref() {
-                    let target_package = group.package();
-                    if target_package != pf.package() {
-                        externally_referenced.insert(target_package);
-                    }
-                }
-            }
-        }
-    }
-
-    let candidates: Vec<&str> =
-        packages.into_iter().filter(|p| !externally_referenced.contains(p)).collect();
-
-    if candidates.len() == 1 { Some(candidates[0]) } else { None }
 }
 
 pub fn modify_parsed_flags_based_on_mode(
@@ -750,10 +701,15 @@ pub fn compute_flags_fingerprint(flag_names: &mut Vec<String>) -> u64 {
 fn extract_flag_names(flags: ProtoParsedFlags) -> Result<Vec<String>> {
     let separated_flags: Vec<ProtoParsedFlag> = flags.parsed_flag.into_iter().collect::<Vec<_>>();
 
-    // All flags must belong to the same package as the fingerprint is per-package.
-    let Some(_package) = find_unique_package(&separated_flags) else {
-        bail!("No parsed flags, or the parsed flags use different packages.");
-    };
+    if separated_flags.is_empty() {
+        bail!("No parsed flags.");
+    }
+    let first_package = separated_flags[0].package();
+    for flag in &separated_flags {
+        if flag.package() != first_package {
+            bail!("No parsed flags, or the parsed flags use different packages.");
+        }
+    }
 
     Ok(separated_flags
         .into_iter()
@@ -2380,7 +2336,7 @@ parsed_flag {
     #[test]
     fn test_assign_flag_ids() {
         let mut parsed_flags = crate::test::parse_test_flags();
-        let package = find_unique_package(&parsed_flags.parsed_flag).unwrap().to_string();
+        let package = parsed_flags.parsed_flag[0].package().to_string();
         let flag_ids = assign_flag_ids(&package, parsed_flags.parsed_flag.iter()).unwrap();
         let expected_flag_ids = HashMap::from([
             (String::from("disabled_rw"), 0_u16),
@@ -2585,22 +2541,10 @@ parsed_flag {
 
         let bytes = parsed_flags.write_to_bytes().unwrap();
 
-        let input_none = Input {
-            source: "cache".to_string(),
-            reader: Box::new(std::io::Cursor::new(bytes.clone())),
-        };
-        // If package is None, it should fail because both com.foo and com.bar are present and neither is a group flag
-        let err = create_rust_lib(input_none, CodegenMode::Production, None).unwrap_err();
-        assert!(
-            err.to_string().contains("no parsed flags, or the parsed flags use different packages")
-        );
-
         let input_some =
             Input { source: "cache".to_string(), reader: Box::new(std::io::Cursor::new(bytes)) };
-        // If package is Some("com.foo"), it should succeed
-        let output =
-            create_rust_lib(input_some, CodegenMode::Production, Some("com.foo".to_string()))
-                .unwrap();
+        // If package is "com.foo", it should succeed
+        let output = create_rust_lib(input_some, CodegenMode::Production, "com.foo").unwrap();
         assert_eq!("src/lib.rs", format!("{}", output.path.display()));
         // The output should contain accessors for flag_a but NOT flag_b
         let contents = String::from_utf8(output.contents).unwrap();

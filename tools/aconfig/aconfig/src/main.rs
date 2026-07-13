@@ -158,7 +158,7 @@ fn main() -> Result<()> {
                 mode,
                 single_exported_file,
                 allow_impl_interface_removal,
-                package,
+                &package,
                 finalized_flags,
             )
             .context("failed to create java lib")?;
@@ -168,7 +168,7 @@ fn main() -> Result<()> {
             let generated_files = commands::create_cpp_lib(
                 open_single_file(&cache_path)?, // cache,
                 mode,
-                package,
+                &package,
             )
             .context("failed to create cpp lib")?;
             write_output_files_relative_to_dir(&out_dir, &generated_files)?;
@@ -177,7 +177,7 @@ fn main() -> Result<()> {
             let generated_file = commands::create_rust_lib(
                 open_single_file(&cache_path)?, // cache
                 mode,
-                package,
+                &package,
             )
             .context("failed to create rust lib")?;
             write_output_files_relative_to_dir(&out_dir, &[generated_file])?;

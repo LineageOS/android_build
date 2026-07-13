@@ -143,19 +143,19 @@ pub enum ParsedCommand {
         mode: CodegenMode,
         single_exported_file: bool,
         allow_impl_interface_removal: bool,
-        package: Option<String>,
+        package: String,
     },
     CreateCppLib {
         cache_path: String,
         out_dir: PathBuf,
         mode: CodegenMode,
-        package: Option<String>,
+        package: String,
     },
     CreateRustLib {
         cache_path: String,
         out_dir: PathBuf,
         mode: CodegenMode,
-        package: Option<String>,
+        package: String,
     },
     DumpCache {
         cache_paths: Vec<String>,
@@ -234,7 +234,7 @@ fn build_cli() -> Command {
                         .value_parser(clap::value_parser!(bool))
                         .default_value("false"),
                 )
-                .arg(Arg::new("package").long("package")),
+                .arg(Arg::new("package").long("package").required(true)),
         )
         .subcommand(
             Command::new("create-cpp-lib")
@@ -246,7 +246,7 @@ fn build_cli() -> Command {
                         .value_parser(EnumValueParser::<CodegenMode>::new())
                         .default_value("production"),
                 )
-                .arg(Arg::new("package").long("package")),
+                .arg(Arg::new("package").long("package").required(true)),
         )
         .subcommand(
             Command::new("create-rust-lib")
@@ -258,7 +258,7 @@ fn build_cli() -> Command {
                         .value_parser(EnumValueParser::<CodegenMode>::new())
                         .default_value("production"),
                 )
-                .arg(Arg::new("package").long("package")),
+                .arg(Arg::new("package").long("package").required(true)),
         )
         .subcommand(
             Command::new("dump-cache")
@@ -423,19 +423,19 @@ pub fn parse_args(
                 sub_matches,
                 "allow-impl-interface-removal",
             )?,
-            package: sub_matches.get_one::<String>("package").map(|s| s.to_string()),
+            package: get_required_arg::<String>(sub_matches, "package")?.clone(),
         }),
         Some(("create-cpp-lib", sub_matches)) => Ok(ParsedCommand::CreateCppLib {
             cache_path: get_required_arg::<String>(sub_matches, "cache")?.clone(),
             out_dir: PathBuf::from(get_required_arg::<String>(sub_matches, "out")?),
             mode: *get_required_arg::<CodegenMode>(sub_matches, "mode")?,
-            package: sub_matches.get_one::<String>("package").map(|s| s.to_string()),
+            package: get_required_arg::<String>(sub_matches, "package")?.clone(),
         }),
         Some(("create-rust-lib", sub_matches)) => Ok(ParsedCommand::CreateRustLib {
             cache_path: get_required_arg::<String>(sub_matches, "cache")?.clone(),
             out_dir: PathBuf::from(get_required_arg::<String>(sub_matches, "out")?),
             mode: *get_required_arg::<CodegenMode>(sub_matches, "mode")?,
-            package: sub_matches.get_one::<String>("package").map(|s| s.to_string()),
+            package: get_required_arg::<String>(sub_matches, "package")?.clone(),
         }),
         Some(("dump-cache", sub_matches)) => {
             let filters = sub_matches
@@ -604,7 +604,7 @@ mod tests {
             assert_eq!(mode, CodegenMode::Test);
             assert!(single_exported_file);
             assert!(!allow_impl_interface_removal);
-            assert_eq!(package, Some("com.foo".to_string()));
+            assert_eq!(package, "com.foo");
         }
         Ok(())
     }
@@ -624,7 +624,7 @@ mod tests {
             assert_eq!(cache_path, "cache.pb");
             assert_eq!(out_dir, PathBuf::from("/cpp/output"));
             assert_eq!(mode, CodegenMode::Test);
-            assert_eq!(package, Some("com.foo".to_string()));
+            assert_eq!(package, "com.foo");
         }
         Ok(())
     }
@@ -719,7 +719,7 @@ mod tests {
             assert_eq!(cache_path, "cache.pb");
             assert_eq!(out_dir, PathBuf::from("/rust/output"));
             assert_eq!(mode, CodegenMode::Test);
-            assert_eq!(package, Some("com.foo".to_string()));
+            assert_eq!(package, "com.foo");
         }
         Ok(())
     }
