@@ -537,6 +537,8 @@ $(3)/$(DEPMOD_STAGING_SUBDIR)/modules.dep: $(1) $(6)
 	  ln -sf $$(PRIVATE_MODULE_DIR)/*.ko $$(PRIVATE_EXTRA_MODULE_DIR); \
 	  find $$(PRIVATE_EXTRA_MODULE_DIR) -type l -delete; \
 	)
+	# Also, remove any duplicate basename entries from load file.
+	awk '!a[$$$$0]++' $$(PRIVATE_LOAD_FILE) > $$(PRIVATE_LOAD_FILE).tmp && mv $$(PRIVATE_LOAD_FILE).tmp $$(PRIVATE_LOAD_FILE)
 	$(DEPMOD) -b $$(PRIVATE_STAGING_DIR) 0.0
 	# Turn paths in modules.dep into absolute paths
 	sed -i.tmp -e 's|\([^: ]*lib/modules/[^: ]*\)|/\1|g' $$(PRIVATE_STAGING_DIR)/$$(DEPMOD_STAGING_SUBDIR)/modules.dep
