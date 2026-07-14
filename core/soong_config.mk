@@ -725,6 +725,15 @@ $(call add_json_map, PartitionVarsForSoongMigrationOnlyDoNotUse)
   $(call add_json_str,  DesktopFirmwareModule, $(DESKTOP_FIRMWARE_MODULE))
   $(call add_json_str,  DesktopFirmwareModuleRecoveryIntercept, $(DESKTOP_FIRMWARE_MODULE_RECOVERY_INTERCEPT))
 
+  $(call add_json_bool, BoardUsesProvisionImage, $(filter true,$(BOARD_USES_PROVISION_IMAGE)))
+  $(call add_json_str,  ProvisionConsolePort, $(PROVISION_CONSOLE_PORT))
+  $(call add_json_str,  ProvisionConsoleBaud, $(PROVISION_CONSOLE_BAUD))
+  $(call add_json_str,  BoardAvbProvisionKeyPath, $(BOARD_AVB_PROVISION_KEY_PATH))
+  $(call add_json_str,  BoardAvbProvisionAlgorithm, $(BOARD_AVB_PROVISION_ALGORITHM))
+  $(call add_json_list, ProductProvisionProperties, $(PRODUCT_PROVISION_PROPERTIES))
+  $(call add_json_str,  BoardMkbootimgArgs, $(BOARD_MKBOOTIMG_ARGS))
+  $(call add_json_str,  BoardAvbVendorBootAddHashFooterArgs, $(BOARD_AVB_VENDOR_BOOT_ADD_HASH_FOOTER_ARGS))
+
 $(call end_json_map)
 
 ifdef TARGET_RECOVERY_UI_SCREEN_WIDTH
