@@ -185,6 +185,15 @@ product_copy_files_ignored :=
 unique_product_copy_files_pairs :=
 unique_product_copy_files_destinations :=
 
+# Stage device files specified by PRODUCT_STAGE_DEVICE_FILES
+ifneq ($(PRODUCT_STAGE_DEVICE_FILES),)
+  # PRODUCT_STAGE_DEVICE_FILES is expected in "src:dst" format.
+  # We format it to "src:$(PRODUCT_OUT)/dst" so copy-many-files stages them into the output directory.
+  my_stage_device_pairs := $(foreach f,$(PRODUCT_STAGE_DEVICE_FILES),\
+      $(call word-colon,1,$(f)):$(PRODUCT_OUT)/$(call word-colon,2,$(f)))
+
+  ALL_DEFAULT_INSTALLED_MODULES += $(call copy-many-files,$(my_stage_device_pairs))
+endif
 
 # Returns a list of EXTRA_INSTALL_ZIPS trios whose primary file is contained within $(1)
 # The trios will contain the primary installed file : the directory to unzip the zip to : the zip
@@ -528,6 +537,8 @@ $(3)/$(DEPMOD_STAGING_SUBDIR)/modules.dep: $(1) $(6)
 	  ln -sf $$(PRIVATE_MODULE_DIR)/*.ko $$(PRIVATE_EXTRA_MODULE_DIR); \
 	  find $$(PRIVATE_EXTRA_MODULE_DIR) -type l -delete; \
 	)
+	# Also, remove any duplicate basename entries from load file.
+	awk '!a[$$$$0]++' $$(PRIVATE_LOAD_FILE) > $$(PRIVATE_LOAD_FILE).tmp && mv $$(PRIVATE_LOAD_FILE).tmp $$(PRIVATE_LOAD_FILE)
 	$(DEPMOD) -b $$(PRIVATE_STAGING_DIR) 0.0
 	# Turn paths in modules.dep into absolute paths
 	sed -i.tmp -e 's|\([^: ]*lib/modules/[^: ]*\)|/\1|g' $$(PRIVATE_STAGING_DIR)/$$(DEPMOD_STAGING_SUBDIR)/modules.dep

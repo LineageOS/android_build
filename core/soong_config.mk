@@ -434,6 +434,7 @@ $(call add_json_map, PartitionVarsForSoongMigrationOnlyDoNotUse)
   $(call end_json_map)
 
   $(call add_json_bool, TargetUserimagesUseExt2, $(filter true,$(TARGET_USERIMAGES_USE_EXT2)))
+  $(call add_json_list, ProductStageDeviceFiles, $(PRODUCT_STAGE_DEVICE_FILES))
   $(call add_json_bool, TargetUserimagesUseExt3, $(filter true,$(TARGET_USERIMAGES_USE_EXT3)))
   $(call add_json_bool, TargetUserimagesUseExt4, $(filter true,$(TARGET_USERIMAGES_USE_EXT4)))
 
@@ -717,6 +718,7 @@ $(call add_json_map, PartitionVarsForSoongMigrationOnlyDoNotUse)
 
   $(call add_json_bool, PackDesktopFilesystemImages, $(filter true,$(PACK_DESKTOP_FILESYSTEM_IMAGES)))
   $(call add_json_bool, ProductBuildDesktopRecoveryImage, $(filter true,$(PRODUCT_BUILD_DESKTOP_RECOVERY_IMAGE)))
+  $(call add_json_bool, ProductBuildRecoveryMedia, $(filter true,$(PRODUCT_BUILD_RECOVERY_MEDIA)))
   $(call add_json_bool, AndroidDesktopMigrationImage, $(filter true,$(ANDROID_DESKTOP_MIGRATION_IMAGE)))
   $(call add_json_str,  BoardAvbDebugKeyPath, $(BOARD_AVB_DEBUG_KEY_PATH))
 

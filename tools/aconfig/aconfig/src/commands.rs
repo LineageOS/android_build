@@ -422,12 +422,8 @@ pub fn parse_flags(
 
     for mut input in group_caches {
         let group_parsed_flags = input.try_parse_flags()?;
-        let Some(group_package) = find_unique_package(&group_parsed_flags.parsed_flag) else {
-            continue;
-        };
-
-        if referenced_group_packages.contains(group_package) {
-            for parsed_flag in group_parsed_flags.parsed_flag.into_iter() {
+        for parsed_flag in group_parsed_flags.parsed_flag.into_iter() {
+            if referenced_group_packages.contains(parsed_flag.package()) {
                 if !parsed_flags
                     .parsed_flag
                     .iter()
@@ -463,18 +459,27 @@ pub fn create_java_lib(
     codegen_mode: CodegenMode,
     single_exported_file: bool,
     allow_impl_interface_removal: bool,
+    package: &str,
     finalized_flags: FinalizedFlagMap,
 ) -> Result<Vec<OutputFile>> {
     let parsed_flags = input.try_parse_flags()?;
     let modified_parsed_flags =
         modify_parsed_flags_based_on_mode(parsed_flags.clone(), codegen_mode)?;
-    let Some(package) = find_unique_package(&modified_parsed_flags) else {
-        bail!("no parsed flags, or the parsed flags use different packages");
-    };
-    let package = package.to_string();
-    let mut flag_names = extract_flag_names(parsed_flags)?;
+
+    let member_flags: Vec<ProtoParsedFlag> =
+        modified_parsed_flags.iter().filter(|pf| pf.package() == package).cloned().collect();
+
+    if member_flags.is_empty() {
+        bail!("No flags found for package {}", package);
+    }
+
+    let mut member_parsed_flags_proto = ProtoParsedFlags::new();
+    member_parsed_flags_proto.parsed_flag =
+        parsed_flags.parsed_flag.into_iter().filter(|pf| pf.package() == package).collect();
+
+    let mut flag_names = extract_flag_names(member_parsed_flags_proto)?;
     let package_fingerprint = compute_flags_fingerprint(&mut flag_names);
-    let flag_ids = assign_flag_ids(&package, modified_parsed_flags.iter())?;
+    let flag_ids = assign_flag_ids(package, member_flags.iter())?;
     let optimize_read_only_getter =
         cfg!(optimize_read_only_java) && codegen_mode != CodegenMode::Test;
     let config = JavaCodegenConfig {
@@ -486,10 +491,14 @@ pub fn create_java_lib(
         finalized_flags,
         optimize_read_only_getter,
     };
-    generate_java_code(&package, modified_parsed_flags.into_iter(), config)
+    generate_java_code(package, member_flags.into_iter(), config)
 }
 
-pub fn create_cpp_lib(mut input: Input, codegen_mode: CodegenMode) -> Result<Vec<OutputFile>> {
+pub fn create_cpp_lib(
+    mut input: Input,
+    codegen_mode: CodegenMode,
+    package: &str,
+) -> Result<Vec<OutputFile>> {
     // TODO(327420679): Enable export mode for native flag library
     ensure!(
         codegen_mode != CodegenMode::Exported,
@@ -498,27 +507,38 @@ pub fn create_cpp_lib(mut input: Input, codegen_mode: CodegenMode) -> Result<Vec
     let parsed_flags = input.try_parse_flags()?;
     let modified_parsed_flags =
         modify_parsed_flags_based_on_mode(parsed_flags.clone(), codegen_mode)?;
-    let Some(package) = find_unique_package(&modified_parsed_flags) else {
-        bail!("no parsed flags, or the parsed flags use different packages");
-    };
-    let package = package.to_string();
-    let flag_ids = assign_flag_ids(&package, modified_parsed_flags.iter())?;
+
+    let member_flags: Vec<ProtoParsedFlag> =
+        modified_parsed_flags.iter().filter(|pf| pf.package() == package).cloned().collect();
+
+    if member_flags.is_empty() {
+        bail!("No flags found for package {}", package);
+    }
+
+    let flag_ids = assign_flag_ids(package, member_flags.iter())?;
     let package_fingerprint: Option<u64> = if cfg!(enable_fingerprint_cpp) {
-        let mut flag_names = extract_flag_names(parsed_flags)?;
+        let mut member_parsed_flags_proto = ProtoParsedFlags::new();
+        member_parsed_flags_proto.parsed_flag =
+            parsed_flags.parsed_flag.into_iter().filter(|pf| pf.package() == package).collect();
+        let mut flag_names = extract_flag_names(member_parsed_flags_proto)?;
         Some(compute_flags_fingerprint(&mut flag_names))
     } else {
         None
     };
     generate_cpp_code(
-        &package,
-        modified_parsed_flags.into_iter(),
+        package,
+        member_flags.into_iter(),
         codegen_mode,
         flag_ids,
         package_fingerprint,
     )
 }
 
-pub fn create_rust_lib(mut input: Input, codegen_mode: CodegenMode) -> Result<OutputFile> {
+pub fn create_rust_lib(
+    mut input: Input,
+    codegen_mode: CodegenMode,
+    package: &str,
+) -> Result<OutputFile> {
     // // TODO(327420679): Enable export mode for native flag library
     ensure!(
         codegen_mode != CodegenMode::Exported,
@@ -527,21 +547,27 @@ pub fn create_rust_lib(mut input: Input, codegen_mode: CodegenMode) -> Result<Ou
     let parsed_flags = input.try_parse_flags()?;
     let modified_parsed_flags =
         modify_parsed_flags_based_on_mode(parsed_flags.clone(), codegen_mode)?;
-    let Some(package) = find_unique_package(&modified_parsed_flags) else {
-        bail!("no parsed flags, or the parsed flags use different packages");
-    };
-    let package = package.to_string();
+
+    let member_flags: Vec<ProtoParsedFlag> =
+        modified_parsed_flags.iter().filter(|pf| pf.package() == package).cloned().collect();
+
+    if member_flags.is_empty() {
+        bail!("No flags found for package {}", package);
+    }
 
     let package_fingerprint: Option<u64> = {
-        let mut flag_names = extract_flag_names(parsed_flags)?;
+        let mut member_parsed_flags_proto = ProtoParsedFlags::new();
+        member_parsed_flags_proto.parsed_flag =
+            parsed_flags.parsed_flag.into_iter().filter(|pf| pf.package() == package).collect();
+        let mut flag_names = extract_flag_names(member_parsed_flags_proto)?;
         Some(compute_flags_fingerprint(&mut flag_names))
     };
 
-    let flag_ids = assign_flag_ids(&package, modified_parsed_flags.iter())?;
+    let flag_ids = assign_flag_ids(package, member_flags.iter())?;
     generate_rust_code(
-        &package,
+        package,
         flag_ids,
-        modified_parsed_flags.into_iter(),
+        member_flags.into_iter(),
         codegen_mode,
         package_fingerprint,
     )
@@ -584,14 +610,6 @@ pub fn dump_parsed_flags(
         parsed_flags.parsed_flag.into_iter().filter(|flag| filters.iter().any(|p| p(flag))),
         format,
     )
-}
-
-fn find_unique_package(parsed_flags: &[ProtoParsedFlag]) -> Option<&str> {
-    let package = parsed_flags.first().map(|pf| pf.package())?;
-    if parsed_flags.iter().any(|pf| pf.package() != package) {
-        return None;
-    }
-    Some(package)
 }
 
 pub fn modify_parsed_flags_based_on_mode(
@@ -683,10 +701,15 @@ pub fn compute_flags_fingerprint(flag_names: &mut Vec<String>) -> u64 {
 fn extract_flag_names(flags: ProtoParsedFlags) -> Result<Vec<String>> {
     let separated_flags: Vec<ProtoParsedFlag> = flags.parsed_flag.into_iter().collect::<Vec<_>>();
 
-    // All flags must belong to the same package as the fingerprint is per-package.
-    let Some(_package) = find_unique_package(&separated_flags) else {
-        bail!("No parsed flags, or the parsed flags use different packages.");
-    };
+    if separated_flags.is_empty() {
+        bail!("No parsed flags.");
+    }
+    let first_package = separated_flags[0].package();
+    for flag in &separated_flags {
+        if flag.package() != first_package {
+            bail!("No parsed flags, or the parsed flags use different packages.");
+        }
+    }
 
     Ok(separated_flags
         .into_iter()
@@ -2313,7 +2336,7 @@ parsed_flag {
     #[test]
     fn test_assign_flag_ids() {
         let mut parsed_flags = crate::test::parse_test_flags();
-        let package = find_unique_package(&parsed_flags.parsed_flag).unwrap().to_string();
+        let package = parsed_flags.parsed_flag[0].package().to_string();
         let flag_ids = assign_flag_ids(&package, parsed_flags.parsed_flag.iter()).unwrap();
         let expected_flag_ids = HashMap::from([
             (String::from("disabled_rw"), 0_u16),
@@ -2467,5 +2490,65 @@ parsed_flag {
         assert!(parsed_flags.parsed_flag.iter().any(|f| f.name() == "first"));
         assert!(parsed_flags.parsed_flag.iter().any(|f| f.name() == "group_flag"));
         assert!(parsed_flags.parsed_flag.iter().any(|f| f.name() == "regular_flag"));
+    }
+    #[test]
+    fn test_create_rust_lib_with_explicit_package() {
+        let textproto = r#"
+parsed_flag {
+  package: "com.bar"
+  name: "flag_b"
+  namespace: "ns"
+  description: "Description"
+  bug: "123"
+  state: DISABLED
+  permission: READ_WRITE
+  container: "system"
+  metadata {
+    purpose: PURPOSE_UNSPECIFIED
+    storage: ACONFIGD
+  }
+  type: FLAG_TYPE_BOOLEAN
+  trace {
+    source: "test.aconfig"
+    state: DISABLED
+    permission: READ_WRITE
+  }
+}
+parsed_flag {
+  package: "com.foo"
+  name: "flag_a"
+  namespace: "ns"
+  description: "Description"
+  bug: "123"
+  state: DISABLED
+  permission: READ_WRITE
+  container: "system"
+  metadata {
+    purpose: PURPOSE_UNSPECIFIED
+    storage: ACONFIGD
+  }
+  type: FLAG_TYPE_BOOLEAN
+  trace {
+    source: "test.aconfig"
+    state: DISABLED
+    permission: READ_WRITE
+  }
+}
+"#;
+        let mut parsed_flags =
+            aconfig_protos::parsed_flags::try_from_text_proto(textproto).unwrap();
+        aconfig_protos::parsed_flags::sort_parsed_flags(&mut parsed_flags);
+
+        let bytes = parsed_flags.write_to_bytes().unwrap();
+
+        let input_some =
+            Input { source: "cache".to_string(), reader: Box::new(std::io::Cursor::new(bytes)) };
+        // If package is "com.foo", it should succeed
+        let output = create_rust_lib(input_some, CodegenMode::Production, "com.foo").unwrap();
+        assert_eq!("src/lib.rs", format!("{}", output.path.display()));
+        // The output should contain accessors for flag_a but NOT flag_b
+        let contents = String::from_utf8(output.contents).unwrap();
+        assert!(contents.contains("pub fn flag_a()"));
+        assert!(!contents.contains("pub fn flag_b()"));
     }
 }
