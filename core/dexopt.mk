@@ -46,7 +46,7 @@ $(foreach m,$(ALL_MODULES),\
 # $(1): partition mount point (e.g., $(TARGET_OUT))
 # $(2): list of absolute file paths for the partition (e.g., $(INTERNAL_SYSTEMIMAGE_FILES))
 define get-dexopt-source-relative-files
-$(filter app/%.apk priv-app/%.apk %.jar %.prof %.vdex %.oat %.art %.prop apex/%.apex apex/%.capex etc/permissions/%.xml etc/classpaths/%.pb,$(patsubst $(1)/%,%,$(sort $(2) $(filter $(1)/%,$(ALL_INSTALLED_BUILD_PROP_FILES)))))
+$(filter app/%.apk priv-app/%.apk %.jar %.prof %.vdex %.oat %.art %.prop apex/%.apex apex/%.capex etc/permissions/%.xml etc/sysconfig/%.xml etc/classpaths/%.pb,$(patsubst $(1)/%,%,$(sort $(2) $(filter $(1)/%,$(ALL_INSTALLED_BUILD_PROP_FILES)))))
 endef
 
 # create dexopt_source.zip and etc/dexpreopt_config.json for a partition
@@ -89,7 +89,7 @@ $$(foreach f,$$($(1)_dexopt_files),\
   $$(eval m := $$(module_for_path.$$(patsubst $$(PRODUCT_OUT)/%,%,$(2))/$$(f)))\
   $$(if $$(m),\
     $$(if $$(strip $$(filter true,$$(ALL_MODULES.$$(m).DEXPREOPT_DISABLED)) $$(filter $$(m),$$(DEXPREOPT_DISABLED_MODULES))),\
-      $$(eval $(1)_dexopt_excluded += /$$(f)),\
+      $$(eval $(1)_dexopt_excluded += $$(f)),\
       $$(eval _stay_in_partition := false)\
       $$(if $$(filter true,$$(BOARD_USES_SYSTEM_OTHER_ODEX)),\
         $$(eval _match_system_other := false)\
@@ -103,9 +103,9 @@ $$(foreach f,$$($(1)_dexopt_files),\
       )\
       $$(if $$(SANITIZE_LITE),$$(eval _stay_in_partition := true))\
       $$(if $$(filter $$(m),$$(PRODUCT_SYSTEM_SERVER_APPS)),$$(eval _stay_in_partition := true))\
-      $$(if $$(filter true,$$(_stay_in_partition)),$$(eval $(1)_dexopt_stay_in_partition += /$$(f)))\
+      $$(if $$(filter true,$$(_stay_in_partition)),$$(eval $(1)_dexopt_stay_in_partition += $$(f)))\
       $$(if $$(filter $$(m),$$(PRODUCT_DEXPREOPT_SPEED_APPS) $$(PRODUCT_SYSTEM_SERVER_APPS)),\
-        $$(eval $(1)_dexopt_speed_apps += /$$(f))\
+        $$(eval $(1)_dexopt_speed_apps += $$(f))\
       )\
     )\
   )\
@@ -333,12 +333,22 @@ _system_other_odex_marker_zip :=
 
 all_dexopt_symbols_zips := $(strip $(foreach p,system system_ext product vendor odm,$(foreach bid,$(DEXOPT_BUCKET_IDS) dexopt,$(dexopt_symbols_zip_$(p)_$(bid)))))
 
+my_legacy_dexopt_symbols := $(strip $(foreach m,$(ALL_MODULES),\
+  $(if $(filter $(ALL_MODULES.$(m).INSTALLED),$(ALL_DEFAULT_INSTALLED_MODULES)),\
+    $(ALL_MODULES.$(m).LEGACY_DEXOPT_SYMBOLS))))
+
 dexopt_symbols_unzip_stamp := $(call intermediates-dir-for,PACKAGING,unzip_dexopt_symbols)/unzip.stamp
 
-$(dexopt_symbols_unzip_stamp): $(all_dexopt_symbols_zips) $(HOST_OUT_EXECUTABLES)/zipsync
+$(dexopt_symbols_unzip_stamp): PRIVATE_LEGACY_DEXOPT_SYMBOLS := $(my_legacy_dexopt_symbols)
+$(dexopt_symbols_unzip_stamp): $(all_dexopt_symbols_zips) $(HOST_OUT_EXECUTABLES)/zipsync $(foreach pair,$(my_legacy_dexopt_symbols),$(call word-colon,1,$(pair)))
 	@echo "Extracting dexopt symbols"
 	$(hide) $(HOST_OUT_EXECUTABLES)/zipsync -d $(PRODUCT_OUT)/symbols/dexopt $(all_dexopt_symbols_zips)
+	$(foreach pair,$(PRIVATE_LEGACY_DEXOPT_SYMBOLS),\
+	  mkdir -p $(dir $(PRODUCT_OUT)$(call word-colon,2,$(pair))) && \
+	  cp $(call word-colon,1,$(pair)) $(PRODUCT_OUT)$(call word-colon,2,$(pair)) &&) true
 	$(hide) mkdir -p $(dir $@) && touch $@
+
+my_legacy_dexopt_symbols :=
 
 droidcore-unbundled: $(dexopt_symbols_unzip_stamp)
 

@@ -662,6 +662,15 @@ ifeq ($(RELEASE_ZYGOTE_AWARE_PAGE_TABLE_SHARING),true)
         libzygote_bundle
 endif
 
+# Conditionally include profcollect in user builds
+ifeq ($(RELEASE_ALLOW_PROFCOLLECT_IN_USER),true)
+  ifeq ($(PRODUCT_WANTS_PROFCOLLECT_IN_USER),true)
+    PRODUCT_PACKAGES += \
+        profcollectd \
+        profcollectctl
+  endif
+endif
+
 PRODUCT_PRODUCT_PROPERTIES +=  \
     android.transparency.roots_url=https://android.googleapis.com/attestation/root
 
