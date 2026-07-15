@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-use anyhow::{ensure, Result};
+use anyhow::{Result, ensure};
 use serde::Serialize;
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -25,7 +25,7 @@ use aconfig_protos::{
     ProtoParsedFlag,
 };
 
-use crate::codegen::{self, get_flag_offset_in_storage_file, CodegenMode};
+use crate::codegen::{self, CodegenMode, get_flag_offset_in_storage_file};
 use crate::commands::OutputFile;
 
 pub fn generate_cpp_code(
@@ -86,17 +86,18 @@ pub fn generate_cpp_code(
         group_packages,
     };
 
+    let source_template = match codegen_mode {
+        CodegenMode::Test => include_str!("../../templates/cpp_test_source_file.template"),
+        _ => include_str!("../../templates/cpp_source_file.template"),
+    };
+
     let files = [
         FileSpec {
             name: &format!("{header}.h"),
             template: include_str!("../../templates/cpp_exported_header.template"),
             dir: "include",
         },
-        FileSpec {
-            name: &format!("{header}.cc"),
-            template: include_str!("../../templates/cpp_source_file.template"),
-            dir: "",
-        },
+        FileSpec { name: &format!("{header}.cc"), template: source_template, dir: "" },
     ];
     files.iter().map(|file| generate_file(file, &context)).collect()
 }
