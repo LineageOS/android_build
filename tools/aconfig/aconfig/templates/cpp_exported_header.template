@@ -69,7 +69,7 @@ inline {item.type_info.cpp_type} {item.flag_name}() \{
     {{ -if item.is_fixed_read_only }}
     return {package_macro}_{item.flag_macro};
     {{ -else }}
-    return {item.default_value};
+    return {{ if item.is_grouped -}}{item.group_default_value}{{ -else -}}{item.default_value}{{ -endif }};
     {{ -endif }}
     {{ -endif }}
     {{ -endif }}

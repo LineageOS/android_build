@@ -1,0 +1,106 @@
+#pragma once
+
+
+// Avoid destruction for thread safety.
+// Only enable this with clang.
+#if defined(__clang__)
+#ifndef ACONFIG_NO_DESTROY
+#define ACONFIG_NO_DESTROY [[clang::no_destroy]]
+#endif
+#else
+#warning "not built with clang disable no_destroy"
+#ifndef ACONFIG_NO_DESTROY
+#define ACONFIG_NO_DESTROY
+#endif
+#endif
+
+#ifndef COM_ANDROID_ACONFIG_TEST
+#define COM_ANDROID_ACONFIG_TEST(FLAG) COM_ANDROID_ACONFIG_TEST_##FLAG
+#endif
+
+#ifndef COM_ANDROID_ACONFIG_TEST_ENABLED_FIXED_RO
+#define COM_ANDROID_ACONFIG_TEST_ENABLED_FIXED_RO true
+#endif
+#ifndef COM_ANDROID_ACONFIG_TEST_ENABLED_FIXED_RO_EXPORTED
+#define COM_ANDROID_ACONFIG_TEST_ENABLED_FIXED_RO_EXPORTED true
+#endif
+
+#ifdef __cplusplus
+
+#include <memory>
+
+namespace com::android::aconfig::test {
+
+class flag_provider_interface {
+public:
+    virtual ~flag_provider_interface() = default;
+    virtual bool disabled_ro() = 0;
+    virtual bool disabled_rw() = 0;
+    virtual bool disabled_rw_exported() = 0;
+    virtual bool disabled_rw_in_other_namespace() = 0;
+    virtual bool enabled_fixed_ro() = 0;
+    virtual bool enabled_fixed_ro_exported() = 0;
+    virtual bool enabled_ro() = 0;
+    virtual bool enabled_ro_exported() = 0;
+    virtual bool enabled_rw() = 0;
+    virtual int64_t ro_int_flag() = 0;
+    virtual int64_t rw_int_flag() = 0;
+};
+
+ACONFIG_NO_DESTROY extern std::unique_ptr<flag_provider_interface> provider_;
+
+
+inline bool disabled_ro() {
+    return false;
+}
+inline bool disabled_rw() {
+    return provider_->disabled_rw();
+}
+inline bool disabled_rw_exported() {
+    return provider_->disabled_rw_exported();
+}
+inline bool disabled_rw_in_other_namespace() {
+    return provider_->disabled_rw_in_other_namespace();
+}
+constexpr inline bool enabled_fixed_ro() {
+    return COM_ANDROID_ACONFIG_TEST_ENABLED_FIXED_RO;
+}
+constexpr inline bool enabled_fixed_ro_exported() {
+    return COM_ANDROID_ACONFIG_TEST_ENABLED_FIXED_RO_EXPORTED;
+}
+inline bool enabled_ro() {
+    return true;
+}
+inline bool enabled_ro_exported() {
+    return true;
+}
+inline bool enabled_rw() {
+    return provider_->enabled_rw();
+}
+inline int64_t ro_int_flag() {
+    return -11;
+}
+inline int64_t rw_int_flag() {
+    return provider_->rw_int_flag();
+}
+
+}
+
+extern "C" {
+#endif // __cplusplus
+bool com_android_aconfig_test_disabled_ro();
+bool com_android_aconfig_test_disabled_rw();
+bool com_android_aconfig_test_disabled_rw_exported();
+bool com_android_aconfig_test_disabled_rw_in_other_namespace();
+bool com_android_aconfig_test_enabled_fixed_ro();
+bool com_android_aconfig_test_enabled_fixed_ro_exported();
+bool com_android_aconfig_test_enabled_ro();
+bool com_android_aconfig_test_enabled_ro_exported();
+bool com_android_aconfig_test_enabled_rw();
+int64_t com_android_aconfig_test_ro_int_flag();
+int64_t com_android_aconfig_test_rw_int_flag();
+
+#ifdef __cplusplus
+} // extern "C"
+#endif
+
