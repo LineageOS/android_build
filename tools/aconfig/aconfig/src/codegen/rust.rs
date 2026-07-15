@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-use anyhow::{Result, ensure};
+use anyhow::{ensure, Result};
 use serde::Serialize;
 use tinytemplate::TinyTemplate;
 
@@ -25,25 +25,29 @@ use aconfig_protos::{
 
 use std::collections::HashMap;
 
-use crate::codegen::{self, CodegenMode, get_flag_offset_in_storage_file};
+use crate::codegen::{self, get_flag_offset_in_storage_file, CodegenMode};
 use crate::commands::OutputFile;
 
-pub fn generate_rust_code<I>(
+pub fn generate_rust_code(
     package: &str,
     flag_ids: HashMap<String, u16>,
-    parsed_flags_iter: I,
+    parsed_flags: &[ProtoParsedFlag],
     codegen_mode: CodegenMode,
     package_fingerprint: Option<u64>,
-) -> Result<OutputFile>
-where
-    I: Iterator<Item = ProtoParsedFlag>,
-{
-    let template_flags = parsed_flags_iter
-        .map(|pf| TemplateParsedFlag::new(package, flag_ids.clone(), &pf))
+) -> Result<OutputFile> {
+    let member_flags: Vec<&ProtoParsedFlag> =
+        parsed_flags.iter().filter(|pf| pf.package() == package).collect();
+
+    let template_flags = member_flags
+        .iter()
+        .map(|pf| TemplateParsedFlag::new(package, flag_ids.clone(), pf, parsed_flags))
         .collect::<Result<Vec<TemplateParsedFlag>>>()?;
     let has_readwrite = template_flags.iter().any(|item| item.readwrite);
     let container = (template_flags.first().expect("zero template flags").container).to_string();
     let use_package_fingerprint = package_fingerprint.is_some();
+
+    let group_packages = create_group_packages(&template_flags);
+
     let context = TemplateContext {
         package: package.to_string(),
         template_flags,
@@ -52,6 +56,7 @@ where
         container,
         use_package_fingerprint,
         package_fingerprint: package_fingerprint.unwrap_or_default(),
+        group_packages,
     };
     let mut template = TinyTemplate::new();
     template.add_template(
@@ -77,6 +82,35 @@ struct TemplateContext {
     pub container: String,
     pub use_package_fingerprint: bool,
     pub package_fingerprint: u64,
+    pub group_packages: Vec<GroupPackageElement>,
+}
+
+#[derive(Serialize, Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct GroupPackageElement {
+    pub package: String,
+    pub package_ident: String,
+    pub package_ident_static: String,
+    pub fingerprint: String,
+}
+
+fn create_group_packages(template_flags: &[TemplateParsedFlag]) -> Vec<GroupPackageElement> {
+    let mut group_packages_map = std::collections::HashMap::new();
+    for fe in template_flags {
+        if fe.is_grouped {
+            group_packages_map.insert(
+                fe.group_package.clone(),
+                GroupPackageElement {
+                    package: fe.group_package.clone(),
+                    package_ident: fe.group_package_ident.clone(),
+                    package_ident_static: fe.group_package_ident_static.clone(),
+                    fingerprint: fe.group_package_fingerprint.clone(),
+                },
+            );
+        }
+    }
+    let mut group_packages: Vec<GroupPackageElement> = group_packages_map.into_values().collect();
+    group_packages.sort_by(|a, b| a.package.cmp(&b.package));
+    group_packages
 }
 
 // Encapsulates type-specific information required for rust code generation.
@@ -119,33 +153,90 @@ struct TemplateParsedFlag {
     pub device_config_namespace: String,
     pub device_config_flag: String,
     pub type_info: &'static FlagTypeInfo,
+    pub is_grouped: bool,
+    pub group_package: String,
+    pub group_package_ident: String,
+    pub group_package_ident_static: String,
+    pub group_name: String,
+    pub group_offset: u16,
+    pub group_package_fingerprint: String,
+    pub group_default_value: String,
 }
 
 impl TemplateParsedFlag {
     #[allow(clippy::nonminimal_bool)]
-    fn new(package: &str, flag_ids: HashMap<String, u16>, pf: &ProtoParsedFlag) -> Result<Self> {
+    fn new(
+        package: &str,
+        flag_ids: HashMap<String, u16>,
+        pf: &ProtoParsedFlag,
+        parsed_flags: &[ProtoParsedFlag],
+    ) -> Result<Self> {
         ensure!(
             pf.metadata.storage() != ProtoFlagStorageBackend::DEVICE_CONFIG,
             "device config storage backend cannot be used in native codegen for flag {}",
             pf.fully_qualified_name()
         );
+
+        let mut is_grouped = false;
+        let mut group_package = String::new();
+        let mut group_package_ident = String::new();
+        let mut group_package_ident_static = String::new();
+        let mut group_name = String::new();
+        let mut group_offset = 0_u16;
+        let mut group_package_fingerprint = "0".to_string();
+        let mut group_default_value = String::new();
+
+        if let Some(gi) = pf.group_info.as_ref() {
+            if gi.is_group_activated() {
+                if let Some(group) = gi.group.as_ref() {
+                    is_grouped = true;
+                    group_package = group.package().to_string();
+                    group_package_ident = group_package.replace('.', "_");
+                    group_package_ident_static = group_package_ident.to_ascii_uppercase();
+                    group_name = group.name().to_string();
+                    group_offset =
+                        codegen::get_group_flag_offset(parsed_flags, &group_package, &group_name)?;
+                    let fp = codegen::get_group_package_fingerprint(parsed_flags, &group_package);
+                    group_package_fingerprint = fp.to_string();
+
+                    if let Some(group_flag) =
+                        codegen::find_flag_in_cache(parsed_flags, &group_package, &group_name)
+                    {
+                        group_default_value = match group_flag.state() {
+                            ProtoFlagState::ENABLED => "true".to_string(),
+                            ProtoFlagState::DISABLED => "false".to_string(),
+                        };
+                    } else {
+                        anyhow::bail!(
+                            "group flag {}.{} not found in cache",
+                            group_package,
+                            group_name
+                        );
+                    }
+                }
+            }
+        }
+
         let type_info = match pf.type_() {
             ProtoFlagType::FLAG_TYPE_BOOLEAN | ProtoFlagType::FLAG_TYPE_UNSPECIFIED => {
                 &BOOL_TYPE_INFO
             }
             ProtoFlagType::FLAG_TYPE_INTEGER => &INT_TYPE_INFO,
         };
+
+        let default_value = match pf.type_() {
+            ProtoFlagType::FLAG_TYPE_BOOLEAN | ProtoFlagType::FLAG_TYPE_UNSPECIFIED => {
+                match pf.state() {
+                    ProtoFlagState::ENABLED => "true".to_string(),
+                    ProtoFlagState::DISABLED => "false".to_string(),
+                }
+            }
+            ProtoFlagType::FLAG_TYPE_INTEGER => pf.value_int().to_string(),
+        };
+
         Ok(Self {
             readwrite: pf.permission() == ProtoFlagPermission::READ_WRITE,
-            default_value: match pf.type_() {
-                ProtoFlagType::FLAG_TYPE_BOOLEAN | ProtoFlagType::FLAG_TYPE_UNSPECIFIED => {
-                    match pf.state() {
-                        ProtoFlagState::ENABLED => "true".to_string(),
-                        ProtoFlagState::DISABLED => "false".to_string(),
-                    }
-                }
-                ProtoFlagType::FLAG_TYPE_INTEGER => pf.value_int().to_string(),
-            },
+            default_value,
             name: pf.name().to_string(),
             container: pf.container().to_string(),
             flag_offset: get_flag_offset_in_storage_file(&flag_ids, pf)?,
@@ -153,6 +244,14 @@ impl TemplateParsedFlag {
             device_config_flag: codegen::create_device_config_ident(package, pf.name())
                 .expect("values checked at flag parse time"),
             type_info,
+            is_grouped,
+            group_package,
+            group_package_ident,
+            group_package_ident_static,
+            group_name,
+            group_offset,
+            group_package_fingerprint,
+            group_default_value,
         })
     }
 }
@@ -1099,7 +1198,7 @@ pub fn rw_int_flag() -> i64 {
         let generated = generate_rust_code(
             crate::test::TEST_PACKAGE,
             flag_ids,
-            modified_parsed_flags.into_iter(),
+            &modified_parsed_flags,
             mode,
             None,
         )
@@ -1124,5 +1223,255 @@ pub fn rw_int_flag() -> i64 {
     #[test]
     fn test_generate_rust_code_for_force_read_only() {
         test_generate_rust_code(CodegenMode::ForceReadOnly, FORCE_READ_ONLY_EXPECTED);
+    }
+
+    #[test]
+    fn test_generate_rust_code_grouped_flag() {
+        let textproto = r#"
+parsed_flag {
+  package: "com.android.aconfig.test.group"
+  name: "a_flag"
+  namespace: "aconfig_test"
+  description: "Other flag in group package"
+  bug: "123"
+  state: ENABLED
+  permission: READ_WRITE
+  container: "system"
+  metadata {
+    purpose: PURPOSE_UNSPECIFIED
+    storage: ACONFIGD
+  }
+  type: FLAG_TYPE_BOOLEAN
+  trace {
+    source: "tests/group.aconfig"
+    state: ENABLED
+    permission: READ_WRITE
+  }
+}
+parsed_flag {
+  package: "com.android.aconfig.test.group"
+  name: "group_flag"
+  namespace: "aconfig_test"
+  description: "Group flag"
+  bug: "123"
+  state: ENABLED
+  permission: READ_WRITE
+  container: "system"
+  metadata {
+    purpose: PURPOSE_FLAG_GROUP
+    storage: ACONFIGD
+  }
+  type: FLAG_TYPE_BOOLEAN
+  trace {
+    source: "tests/group.aconfig"
+    state: ENABLED
+    permission: READ_WRITE
+  }
+}
+parsed_flag {
+  package: "com.android.aconfig.test"
+  name: "member_flag"
+  namespace: "aconfig_test"
+  description: "Member flag"
+  bug: "123"
+  state: DISABLED
+  permission: READ_WRITE
+  container: "system"
+  metadata {
+    purpose: PURPOSE_UNSPECIFIED
+    storage: ACONFIGD
+  }
+  type: FLAG_TYPE_BOOLEAN
+  group_info {
+    is_group_activated: true
+    group {
+      package: "com.android.aconfig.test.group"
+      name: "group_flag"
+    }
+  }
+  trace {
+    source: "tests/test.aconfig"
+    state: DISABLED
+    permission: READ_WRITE
+  }
+}
+parsed_flag {
+  package: "com.android.aconfig.test"
+  name: "non_grouped_flag"
+  namespace: "aconfig_test"
+  description: "Non-grouped flag"
+  bug: "123"
+  state: ENABLED
+  permission: READ_WRITE
+  container: "system"
+  metadata {
+    purpose: PURPOSE_UNSPECIFIED
+    storage: ACONFIGD
+  }
+  type: FLAG_TYPE_BOOLEAN
+  trace {
+    source: "tests/test.aconfig"
+    state: ENABLED
+    permission: READ_WRITE
+  }
+}
+"#;
+        let mut parsed_flags =
+            aconfig_protos::parsed_flags::try_from_text_proto(textproto).unwrap();
+        aconfig_protos::parsed_flags::sort_parsed_flags(&mut parsed_flags);
+
+        let modified_parsed_flags = crate::commands::modify_parsed_flags_based_on_mode(
+            parsed_flags,
+            CodegenMode::Production,
+        )
+        .unwrap();
+
+        let member_flags: Vec<&ProtoParsedFlag> = modified_parsed_flags
+            .iter()
+            .filter(|pf| pf.package() == crate::test::TEST_PACKAGE)
+            .collect();
+        let flag_ids =
+            assign_flag_ids(crate::test::TEST_PACKAGE, member_flags.into_iter()).unwrap();
+
+        let generated = generate_rust_code(
+            crate::test::TEST_PACKAGE,
+            flag_ids,
+            &modified_parsed_flags,
+            CodegenMode::Production,
+            None,
+        )
+        .unwrap();
+
+        let expected = r#"
+//! codegenerated rust flag lib
+use aconfig_storage_read_api::{Mmap, AconfigStorageError, StorageFileType, PackageReadContext, get_mapped_storage_file, get_boolean_flag_value, get_int64_flag_value, get_package_read_context};
+use std::path::Path;
+use std::io::Write;
+use std::sync::LazyLock;
+use log::{log, LevelFilter, Level};
+
+/// flag provider
+pub struct FlagProvider;
+
+static PACKAGE_CONTEXT: LazyLock<Result<Option<PackageReadContext>, AconfigStorageError>> = LazyLock::new(|| unsafe {
+    get_mapped_storage_file("system", StorageFileType::PackageMap)
+    .and_then(|package_map| get_package_read_context(&package_map, "com.android.aconfig.test"))
+});
+
+static COM_ANDROID_ACONFIG_TEST_GROUP_PACKAGE_CONTEXT: LazyLock<Result<Option<PackageReadContext>, AconfigStorageError>> = LazyLock::new(|| unsafe {
+    get_mapped_storage_file("system", StorageFileType::PackageMap)
+    .and_then(|package_map| get_package_read_context(&package_map, "com.android.aconfig.test.group"))
+});
+
+static FLAG_VAL_MAP: LazyLock<Result<Mmap, AconfigStorageError>> = LazyLock::new(|| unsafe {
+    get_mapped_storage_file("system", StorageFileType::FlagVal)
+});
+
+/// flag value cache for member_flag
+static CACHED_member_flag: LazyLock<bool> = LazyLock::new(|| {
+
+    let flag_value_result = FLAG_VAL_MAP
+        .as_ref()
+        .map_err(|err| format!("failed to get flag val map: {err}"))
+        .and_then(|flag_val_map| {
+            COM_ANDROID_ACONFIG_TEST_GROUP_PACKAGE_CONTEXT
+                .as_ref()
+                .map_err(|err| format!("failed to get package read context: {err}"))
+                .and_then(|package_context| {
+                    match package_context {
+                        Some(context) => {
+                            get_boolean_flag_value(&flag_val_map, context.boolean_start_index + 1)
+                                .map_err(|err| format!("failed to get flag: {err}"))
+                        },
+                        None => {
+                            log!(Level::Error, "no context found for package com.android.aconfig.test.group");
+                            Err(format!("failed to flag package com.android.aconfig.test.group"))
+                        }
+                    }
+                })
+            });
+
+    match flag_value_result {
+        Ok(flag_value) => {
+            return flag_value;
+        },
+        Err(err) => {
+            log!(Level::Error, "aconfig_rust_codegen: error: {err}");
+            return true;
+        }
+    }
+
+});
+
+/// flag value cache for non_grouped_flag
+static CACHED_non_grouped_flag: LazyLock<bool> = LazyLock::new(|| {
+
+    let flag_value_result = FLAG_VAL_MAP
+        .as_ref()
+        .map_err(|err| format!("failed to get flag val map: {err}"))
+        .and_then(|flag_val_map| {
+            PACKAGE_CONTEXT
+                .as_ref()
+                .map_err(|err| format!("failed to get package read context: {err}"))
+                .and_then(|package_context| {
+                    match package_context {
+                        Some(context) => {
+                            get_boolean_flag_value(&flag_val_map, context.boolean_start_index + 1)
+                                .map_err(|err| format!("failed to get flag: {err}"))
+                        },
+                        None => {
+                            log!(Level::Error, "no context found for package com.android.aconfig.test");
+                            Err(format!("failed to flag package com.android.aconfig.test"))
+                        }
+                    }
+                })
+            });
+
+    match flag_value_result {
+        Ok(flag_value) => {
+            return flag_value;
+        },
+        Err(err) => {
+            log!(Level::Error, "aconfig_rust_codegen: error: {err}");
+            return true;
+        }
+    }
+
+});
+
+impl FlagProvider {
+
+    /// query flag member_flag
+    pub fn member_flag(&self) -> bool {
+        *CACHED_member_flag
+    }
+
+    /// query flag non_grouped_flag
+    pub fn non_grouped_flag(&self) -> bool {
+        *CACHED_non_grouped_flag
+    }
+
+}
+
+/// flag provider
+pub static PROVIDER: FlagProvider = FlagProvider;
+
+/// query flag member_flag
+#[inline(always)]
+pub fn member_flag() -> bool {
+    PROVIDER.member_flag()
+}
+
+/// query flag non_grouped_flag
+#[inline(always)]
+pub fn non_grouped_flag() -> bool {
+    PROVIDER.non_grouped_flag()
+}
+"#;
+        assert_eq!("src/lib.rs", format!("{}", generated.path.display()));
+        crate::test::assert_no_significant_code_diff(
+            expected,
+            &String::from_utf8(generated.contents).unwrap(),
+        );
     }
 }
