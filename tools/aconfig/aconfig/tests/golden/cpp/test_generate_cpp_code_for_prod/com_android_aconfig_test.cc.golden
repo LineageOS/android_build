@@ -23,6 +23,7 @@ namespace com::android::aconfig::test {
             , int64_cache_(1)
             , int_start_index_()
             
+            
             , package_exists_in_storage_(true) {
             for (size_t i = 0; i < 4; i++) {
                 boolean_cache_[i] = -1;

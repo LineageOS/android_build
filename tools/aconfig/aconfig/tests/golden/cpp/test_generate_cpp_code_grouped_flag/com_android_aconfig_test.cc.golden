@@ -24,6 +24,7 @@ namespace com::android::aconfig::test {
             , com_android_aconfig_test_group_boolean_start_index_()
             , com_android_aconfig_test_group_package_exists_in_storage_(true)
             , com_android_aconfig_test_group_fingerprint_matches_(true)
+            
             , package_exists_in_storage_(true) {
             for (size_t i = 0; i < 2; i++) {
                 boolean_cache_[i] = -1;

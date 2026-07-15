@@ -23,6 +23,7 @@ namespace com::android::aconfig::test {
         
         
         uint32_t int_start_index_;
+        
         std::unique_ptr<aconfig_storage::MappedStorageFile> flag_value_file_;
         bool package_exists_in_storage_;
         
@@ -36,6 +37,7 @@ namespace com::android::aconfig::test {
             
             
             , int_start_index_()
+            
             , flag_value_file_(nullptr)
             
             , package_exists_in_storage_(true) {

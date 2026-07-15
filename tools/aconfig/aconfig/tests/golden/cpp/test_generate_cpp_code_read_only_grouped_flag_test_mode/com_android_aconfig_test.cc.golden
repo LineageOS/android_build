@@ -1,0 +1,83 @@
+#include "com_android_aconfig_test.h"
+
+
+
+#include <unordered_map>
+#include <string>
+
+
+namespace com::android::aconfig::test {
+
+    class flag_provider : public flag_provider_interface {
+    private:
+        std::unordered_map<std::string, bool> bool_overrides_;
+        std::unordered_map<std::string, int64_t> i64_overrides_;
+
+    
+
+    public:
+    
+        flag_provider()
+            : bool_overrides_()
+            , i64_overrides_()
+        {}
+
+    
+        virtual bool ro_grouped_flag() override {
+            auto it = bool_overrides_.find("ro_grouped_flag");
+            if (it != bool_overrides_.end()) {
+                return it->second;
+            } else {
+                return true;
+            }
+        }
+
+        virtual void ro_grouped_flag(bool val) override {
+            bool_overrides_["ro_grouped_flag"] = val;
+        }
+    
+        virtual bool ro_non_grouped_flag() override {
+            auto it = bool_overrides_.find("ro_non_grouped_flag");
+            if (it != bool_overrides_.end()) {
+                return it->second;
+            } else {
+                return true;
+            }
+        }
+
+        virtual void ro_non_grouped_flag(bool val) override {
+            bool_overrides_["ro_non_grouped_flag"] = val;
+        }
+    
+
+        virtual void reset_flags() override {
+            bool_overrides_.clear();
+            i64_overrides_.clear();
+        }
+    };
+
+    static flag_provider_interface* get_provider_instance() {
+        static flag_provider* instance_ = new flag_provider();
+        return instance_;
+    }
+
+    std::unique_ptr<flag_provider_interface> provider_(get_provider_instance());
+}
+bool com_android_aconfig_test_ro_grouped_flag() {
+    return com::android::aconfig::test::ro_grouped_flag();
+}
+
+void set_com_android_aconfig_test_ro_grouped_flag(bool val) {
+    com::android::aconfig::test::ro_grouped_flag(val);
+}
+bool com_android_aconfig_test_ro_non_grouped_flag() {
+    return com::android::aconfig::test::ro_non_grouped_flag();
+}
+
+void set_com_android_aconfig_test_ro_non_grouped_flag(bool val) {
+    com::android::aconfig::test::ro_non_grouped_flag(val);
+}
+
+void com_android_aconfig_test_reset_flags() {
+     com::android::aconfig::test::reset_flags();
+}
