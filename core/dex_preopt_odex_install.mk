@@ -64,6 +64,10 @@ ifeq (true,$(WITH_DEXPREOPT_ART_BOOT_IMG_ONLY))
   LOCAL_DEX_PREOPT :=
 endif
 
+ifndef LOCAL_DEX_PREOPT
+  ALL_MODULES.$(my_register_name).DEXPREOPT_DISABLED := true
+endif
+
 my_process_profile :=
 my_profile_is_text_listing :=
 
