@@ -20,6 +20,7 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.assertFalse;
 
+import com.android.soong.api.common.PropertyType;
 import com.android.soong.api.db.Dao;
 import com.android.soong.api.db.SQLiteDao;
 import com.android.soong.api.proto.GetAllModulesRequest;
@@ -80,6 +81,14 @@ public class ServerTest {
             String jsonBar = "{ \"name\": \"app_bar\", \"type\": \"android_app\", \"path\": \"src/bar\", " +
                              "  \"install_files\": [\"/system/app/Bar.apk\"] }";
             stmt.execute(String.format("INSERT INTO modules (name, type, metadata) VALUES ('app_bar', 'android_app', '%s')", jsonBar));
+
+            // Populate properties table for testing
+            stmt.execute("CREATE TABLE properties (id INTEGER NOT NULL, module_id INTEGER NOT NULL, value TEXT NOT NULL)");
+            stmt.execute("CREATE INDEX idx_properties_module_id ON properties(module_id)");
+            stmt.execute("CREATE INDEX idx_properties_value ON properties(value)");
+
+            stmt.execute("INSERT INTO properties (id, module_id, value) SELECT " + PropertyType.INSTALL_FILES.getId() + ", m.id, j.value FROM modules m, json_each(metadata, '$.install_files') j");
+            stmt.execute("INSERT INTO properties (id, module_id, value) SELECT " + PropertyType.BUILT_FILES.getId() + ", m.id, j.value FROM modules m, json_each(metadata, '$.built_files') j");
         }
 
         Dao dao = new SQLiteDao(connection);

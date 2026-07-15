@@ -17,6 +17,7 @@
 package com.android.soong.api.db;
 
 import com.android.soong.api.common.NormalizedModuleName;
+import com.android.soong.api.common.PropertyType;
 import com.android.soong.api.proto.Config;
 import com.android.soong.api.proto.Config.Value;
 import com.android.soong.api.proto.Module;
@@ -98,12 +99,16 @@ public class SQLiteDao implements Dao {
     @Override
     public List<Module> getModulesByInstallPaths(List<String> installPaths) throws SQLException {
         String placeholders = String.join(",", Collections.nCopies(installPaths.size(), "?"));
-        String sql = "SELECT id, metadata FROM modules WHERE EXISTS (" +
-                     "  SELECT 1 FROM json_each(modules.metadata, '$.install_files') " +
-                     "  WHERE value IN (" + placeholders + ")" +
+        String sql = "SELECT id, metadata FROM modules WHERE id IN (" +
+                     "  SELECT DISTINCT module_id FROM properties " +
+                     "  WHERE id = ? AND value IN (" + placeholders + ")" +
                      ")";
 
-        return executeQuery(sql, installPaths);
+        List<String> params = new ArrayList<>(installPaths.size() + 1);
+        params.add(String.valueOf(PropertyType.INSTALL_FILES.getId()));
+        params.addAll(installPaths);
+
+        return executeQuery(sql, params);
     }
 
     /**
@@ -112,12 +117,16 @@ public class SQLiteDao implements Dao {
     @Override
     public List<Module> getModulesByBuiltFiles(List<String> builtFiles) throws SQLException {
         String placeholders = String.join(",", Collections.nCopies(builtFiles.size(), "?"));
-        String sql = "SELECT id, metadata FROM modules WHERE EXISTS (" +
-                     "  SELECT 1 FROM json_each(modules.metadata, '$.built_files') " +
-                     "  WHERE value IN (" + placeholders + ")" +
+        String sql = "SELECT id, metadata FROM modules WHERE id IN (" +
+                     "  SELECT DISTINCT module_id FROM properties " +
+                     "  WHERE id = ? AND value IN (" + placeholders + ")" +
                      ")";
 
-        return executeQuery(sql, builtFiles);
+        List<String> params = new ArrayList<>(builtFiles.size() + 1);
+        params.add(String.valueOf(PropertyType.BUILT_FILES.getId()));
+        params.addAll(builtFiles);
+
+        return executeQuery(sql, params);
     }
 
     /**
