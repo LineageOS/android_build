@@ -3229,13 +3229,18 @@ INTERNAL_VENDOR_RAMDISK_RECOVERY_MEDIA_TARGET := $(call intermediates-dir-for,PA
 INSTALLED_VENDOR_BOOT_RECOVERY_MEDIA_TARGET := $(PRODUCT_OUT)/vendor_boot_recovery_media.img
 
 MEDIA_INSTALLER_DEPS := \
+    $(TARGET_OUT_EXECUTABLES)/dmctl \
     $(TARGET_OUT_VENDOR_EXECUTABLES)/cgpt \
     $(TARGET_OUT_VENDOR_EXECUTABLES)/partition-common.sh \
     $(TARGET_OUT_VENDOR_EXECUTABLES)/partition-script.sh \
     $(TARGET_OUT_VENDOR_EXECUTABLES)/partition-common-cgpt.sh \
 
+MEDIA_INSTALLER_LIBS := \
+    $(TARGET_OUT_SHARED_LIBRARIES)/libcrypto_utils.so \
+    $(TARGET_OUT_SHARED_LIBRARIES)/liblp.so
+
 $(INTERNAL_VENDOR_RAMDISK_RECOVERY_MEDIA_TARGET): PRIVATE_STAGING_DIR := $(call intermediates-dir-for,PACKAGING,vendor_boot_recovery_media_ramdisk)
-$(INTERNAL_VENDOR_RAMDISK_RECOVERY_MEDIA_TARGET): $(MKBOOTFS) $(CUSTOM_RECOVERY_MEDIA_BINARY) $(CUSTOM_RECOVERY_MEDIA_RC) $(INTERNAL_VENDOR_RAMDISK_TARGET) $(INTERNAL_VENDOR_RAMDISK_FRAGMENT_TARGETS) $(MEDIA_INSTALLER_DEPS) | $(COMPRESSION_COMMAND_DEPS)
+$(INTERNAL_VENDOR_RAMDISK_RECOVERY_MEDIA_TARGET): $(MKBOOTFS) $(CUSTOM_RECOVERY_MEDIA_BINARY) $(CUSTOM_RECOVERY_MEDIA_RC) $(INTERNAL_VENDOR_RAMDISK_TARGET) $(INTERNAL_VENDOR_RAMDISK_FRAGMENT_TARGETS) $(MEDIA_INSTALLER_DEPS) $(MEDIA_INSTALLER_LIBS) | $(COMPRESSION_COMMAND_DEPS)
 	@echo "Target vendor ramdisk fragment (all merged for media): $@"
 	$(hide) rm -rf $(PRIVATE_STAGING_DIR) && mkdir -p $(PRIVATE_STAGING_DIR)
 	$(hide) if [ -n "$(INTERNAL_VENDOR_RAMDISK_TARGET)" ]; then \
@@ -3251,17 +3256,21 @@ $(INTERNAL_VENDOR_RAMDISK_RECOVERY_MEDIA_TARGET): $(MKBOOTFS) $(CUSTOM_RECOVERY_
 	$(hide) rm -f $(PRIVATE_STAGING_DIR)/system/bin/strace
 	$(hide) rm -rf $(PRIVATE_STAGING_DIR)/res/images
 
-	$(hide) mkdir -p $(PRIVATE_STAGING_DIR)/system/bin $(PRIVATE_STAGING_DIR)/vendor/bin $(PRIVATE_STAGING_DIR)/system/lib64 $(PRIVATE_STAGING_DIR)/vendor/etc/init
+	$(hide) mkdir -p $(PRIVATE_STAGING_DIR)/system/bin $(PRIVATE_STAGING_DIR)/vendor/bin $(PRIVATE_STAGING_DIR)/system/lib64 $(PRIVATE_STAGING_DIR)/vendor/lib64 $(PRIVATE_STAGING_DIR)/vendor/etc/init
 	$(hide) cp -f $(CUSTOM_RECOVERY_MEDIA_BINARY) $(PRIVATE_STAGING_DIR)/system/bin/recovery
 	$(hide) cp -f $(CUSTOM_RECOVERY_MEDIA_BINARY) $(PRIVATE_STAGING_DIR)/vendor/bin/recovery_media
 	$(hide) cp -f $(CUSTOM_RECOVERY_MEDIA_RC) $(PRIVATE_STAGING_DIR)/vendor/etc/init/recovery_media.rc
 
 	$(hide) cp -f $(MEDIA_INSTALLER_DEPS) $(PRIVATE_STAGING_DIR)/system/bin/
+	$(hide) cp -f $(MEDIA_INSTALLER_LIBS) $(PRIVATE_STAGING_DIR)/system/lib64/
+	$(hide) cp -f $(MEDIA_INSTALLER_LIBS) $(PRIVATE_STAGING_DIR)/vendor/lib64/
 
 	$(hide) if [ -d $(PRIVATE_STAGING_DIR)/first_stage_ramdisk ]; then \
-	    mkdir -p $(PRIVATE_STAGING_DIR)/first_stage_ramdisk/system/bin $(PRIVATE_STAGING_DIR)/first_stage_ramdisk/vendor/bin; \
+	    mkdir -p $(PRIVATE_STAGING_DIR)/first_stage_ramdisk/system/bin $(PRIVATE_STAGING_DIR)/first_stage_ramdisk/vendor/bin $(PRIVATE_STAGING_DIR)/first_stage_ramdisk/system/lib64 $(PRIVATE_STAGING_DIR)/first_stage_ramdisk/vendor/lib64; \
 	    cp -f $(CUSTOM_RECOVERY_MEDIA_BINARY) $(PRIVATE_STAGING_DIR)/first_stage_ramdisk/system/bin/recovery; \
 	    cp -f $(CUSTOM_RECOVERY_MEDIA_BINARY) $(PRIVATE_STAGING_DIR)/first_stage_ramdisk/vendor/bin/recovery_media; \
+	    cp -f $(MEDIA_INSTALLER_LIBS) $(PRIVATE_STAGING_DIR)/first_stage_ramdisk/system/lib64/; \
+	    cp -f $(MEDIA_INSTALLER_LIBS) $(PRIVATE_STAGING_DIR)/first_stage_ramdisk/vendor/lib64/; \
 	fi
 	$(hide) $(MKBOOTFS) $(PRIVATE_STAGING_DIR) | $(COMPRESSION_COMMAND) > $@
 
