@@ -20,10 +20,18 @@ public final class Flags \{
 {{ for item in flag_elements}}
 {{ -if not item.is_read_write }}
 {{ -if item.type_info.is_boolean }}
+{{ -if item.is_grouped }}
+{{ -if item.group_default_value }}
+    @com.android.aconfig.annotations.AssumeTrueForR8
+{{ -else }}
+    @com.android.aconfig.annotations.AssumeFalseForR8
+{{ -endif }}
+{{ -else }}
 {{ -if item.default_value }}
     @com.android.aconfig.annotations.AssumeTrueForR8
 {{ -else }}
     @com.android.aconfig.annotations.AssumeFalseForR8
+{{ -endif }}
 {{ -endif }}
 {{ -endif }}
 {{ -endif }}
@@ -48,7 +56,7 @@ public final class Flags \{
         return FEATURE_FLAGS.{item.method_name}();
         {{ -else }}
         {{ -if optimize_read_only_getter }}
-        return {item.default_value};
+        return {{ if item.is_grouped -}}{item.group_default_value}{{ -else -}}{item.default_value}{{ -endif }};
         {{ -else }}
         return FEATURE_FLAGS.{item.method_name}();
         {{ -endif }}

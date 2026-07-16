@@ -18,10 +18,10 @@ use crate::commands::{assign_flag_ids, should_include_flag};
 use crate::storage::FlagPackage;
 use aconfig_protos::ProtoFlagPermission;
 use aconfig_storage_file::{
-    FlagInfoHeader, FlagInfoList, FlagInfoNode, INT_FLAG_MIN_VERSION, StorageFileType,
-    check_int_flag_support,
+    check_int_flag_support, FlagInfoHeader, FlagInfoList, FlagInfoNode, StorageFileType,
+    INT_FLAG_MIN_VERSION,
 };
-use anyhow::{Result, anyhow};
+use anyhow::{anyhow, Result};
 
 fn new_header(
     container: &str,

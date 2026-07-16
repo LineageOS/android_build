@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-use anyhow::{Context, Result, anyhow, bail, ensure};
+use anyhow::{anyhow, bail, ensure, Context, Result};
 use convert_finalized_flags::FinalizedFlagMap;
 use itertools::Itertools;
 use protobuf::Message;
@@ -26,10 +26,10 @@ use std::hash::Hasher;
 use std::io::Read;
 use std::path::PathBuf;
 
-use crate::codegen::CodegenMode;
 use crate::codegen::cpp::generate_cpp_code;
-use crate::codegen::java::{JavaCodegenConfig, generate_java_code};
+use crate::codegen::java::{generate_java_code, JavaCodegenConfig};
 use crate::codegen::rust::generate_rust_code;
+use crate::codegen::CodegenMode;
 use crate::dump::{DumpFormat, DumpPredicate};
 use crate::storage::generate_storage_file;
 use aconfig_protos::{
@@ -37,8 +37,8 @@ use aconfig_protos::{
     ProtoFlagStorageBackend, ProtoFlagType, ProtoGroupInfo, ProtoParsedFlag, ProtoParsedFlags,
     ProtoTracepoint,
 };
-use aconfig_storage_file::StorageFileType;
 use aconfig_storage_file::sip_hasher13::SipHasher13;
+use aconfig_storage_file::StorageFileType;
 
 pub struct Input {
     pub source: String,
@@ -466,10 +466,7 @@ pub fn create_java_lib(
     let modified_parsed_flags =
         modify_parsed_flags_based_on_mode(parsed_flags.clone(), codegen_mode)?;
 
-    let member_flags: Vec<ProtoParsedFlag> =
-        modified_parsed_flags.iter().filter(|pf| pf.package() == package).cloned().collect();
-
-    if member_flags.is_empty() {
+    if !modified_parsed_flags.iter().any(|pf| pf.package() == package) {
         bail!("No flags found for package {}", package);
     }
 
@@ -479,7 +476,10 @@ pub fn create_java_lib(
 
     let mut flag_names = extract_flag_names(member_parsed_flags_proto)?;
     let package_fingerprint = compute_flags_fingerprint(&mut flag_names);
-    let flag_ids = assign_flag_ids(package, member_flags.iter())?;
+    let flag_ids = assign_flag_ids(
+        package,
+        modified_parsed_flags.iter().filter(|pf| pf.package() == package),
+    )?;
     let optimize_read_only_getter =
         cfg!(optimize_read_only_java) && codegen_mode != CodegenMode::Test;
     let config = JavaCodegenConfig {
@@ -491,7 +491,7 @@ pub fn create_java_lib(
         finalized_flags,
         optimize_read_only_getter,
     };
-    generate_java_code(package, member_flags.into_iter(), config)
+    generate_java_code(package, &modified_parsed_flags, config)
 }
 
 pub fn create_cpp_lib(
@@ -508,14 +508,14 @@ pub fn create_cpp_lib(
     let modified_parsed_flags =
         modify_parsed_flags_based_on_mode(parsed_flags.clone(), codegen_mode)?;
 
-    let member_flags: Vec<ProtoParsedFlag> =
-        modified_parsed_flags.iter().filter(|pf| pf.package() == package).cloned().collect();
-
-    if member_flags.is_empty() {
+    if !modified_parsed_flags.iter().any(|pf| pf.package() == package) {
         bail!("No flags found for package {}", package);
     }
 
-    let flag_ids = assign_flag_ids(package, member_flags.iter())?;
+    let flag_ids = assign_flag_ids(
+        package,
+        modified_parsed_flags.iter().filter(|pf| pf.package() == package),
+    )?;
     let package_fingerprint: Option<u64> = if cfg!(enable_fingerprint_cpp) {
         let mut member_parsed_flags_proto = ProtoParsedFlags::new();
         member_parsed_flags_proto.parsed_flag =
@@ -525,13 +525,7 @@ pub fn create_cpp_lib(
     } else {
         None
     };
-    generate_cpp_code(
-        package,
-        member_flags.into_iter(),
-        codegen_mode,
-        flag_ids,
-        package_fingerprint,
-    )
+    generate_cpp_code(package, &modified_parsed_flags, codegen_mode, flag_ids, package_fingerprint)
 }
 
 pub fn create_rust_lib(
@@ -548,10 +542,7 @@ pub fn create_rust_lib(
     let modified_parsed_flags =
         modify_parsed_flags_based_on_mode(parsed_flags.clone(), codegen_mode)?;
 
-    let member_flags: Vec<ProtoParsedFlag> =
-        modified_parsed_flags.iter().filter(|pf| pf.package() == package).cloned().collect();
-
-    if member_flags.is_empty() {
+    if !modified_parsed_flags.iter().any(|pf| pf.package() == package) {
         bail!("No flags found for package {}", package);
     }
 
@@ -563,14 +554,11 @@ pub fn create_rust_lib(
         Some(compute_flags_fingerprint(&mut flag_names))
     };
 
-    let flag_ids = assign_flag_ids(package, member_flags.iter())?;
-    generate_rust_code(
+    let flag_ids = assign_flag_ids(
         package,
-        flag_ids,
-        member_flags.into_iter(),
-        codegen_mode,
-        package_fingerprint,
-    )
+        modified_parsed_flags.iter().filter(|pf| pf.package() == package),
+    )?;
+    generate_rust_code(package, flag_ids, &modified_parsed_flags, codegen_mode, package_fingerprint)
 }
 
 pub fn create_storage(
@@ -1158,10 +1146,8 @@ mod tests {
             /*allow_int= */ true,
         )
         .unwrap_err();
-        assert!(
-            format!("{:?}", error)
-                .contains("is a group flag, so it cannot be grouped by another flag")
-        );
+        assert!(format!("{:?}", error)
+            .contains("is a group flag, so it cannot be grouped by another flag"));
     }
 
     #[test]
@@ -1238,10 +1224,8 @@ mod tests {
             /*allow_int= */ false,
         );
         assert!(result.is_err());
-        assert!(
-            format!("{:?}", result.unwrap_err())
-                .contains("bad flag declaration: int flag usage is not enabled")
-        );
+        assert!(format!("{:?}", result.unwrap_err())
+            .contains("bad flag declaration: int flag usage is not enabled"));
     }
 
     #[test]
