@@ -31,6 +31,11 @@ RE_FINALIZE_PREVIOUS_SDK_MINOR=1
 temp_set_sdk_version_full "$RE_FINALIZE_PREVIOUS_SDK_MAJOR" "$RE_FINALIZE_PREVIOUS_SDK_MINOR"
 temp_set_prospective_sdk_version_full "$MAJOR.$MINOR"
 
+if ! test -e "$TOP/prebuilts/sdk/$MAJOR.$MINOR"; then
+    info "re-finalize-platform-sdk-with-deps: prebuilts/sdk/$MAJOR.$MINOR does not exist, nothing to re-finalize"
+    return
+fi
+
 # resources
 tmp=$(mktemp)
 trap "rm -f $tmp" EXIT
