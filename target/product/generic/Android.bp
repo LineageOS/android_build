@@ -676,6 +676,8 @@ system_image_defaults {
         "preloaded-classes", // ok
         "privapp-permissions-platform.xml", // base_system
         "prng_seeder", // base_system
+        "profcollectctl", // base_system
+        "profcollectd", // base_system
         "public.libraries.android.txt",
         "recovery-persist", // base_system
         "recovery-refresh", // generic_system
@@ -758,8 +760,6 @@ system_image_defaults {
             "ot-ctl",
             "overlay_remounter",
             "procrank",
-            "profcollectctl",
-            "profcollectd",
             "record_binder",
             "sanitizer-status",
             "servicedispatcher",
