@@ -20,6 +20,11 @@ import com.android.soong.api.db.Dao;
 import com.android.soong.api.db.SQLiteDao;
 import io.grpc.protobuf.services.ProtoReflectionService;
 import io.grpc.ServerBuilder;
+import io.grpc.netty.shaded.io.grpc.netty.NettyServerBuilder;
+import io.grpc.netty.shaded.io.netty.channel.EventLoopGroup;
+import io.grpc.netty.shaded.io.netty.channel.epoll.EpollEventLoopGroup;
+import io.grpc.netty.shaded.io.netty.channel.epoll.EpollServerDomainSocketChannel;
+import io.grpc.netty.shaded.io.netty.channel.unix.DomainSocketAddress;
 
 import java.io.File;
 import java.io.IOException;
@@ -28,19 +33,22 @@ import java.nio.file.Path;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.SQLException;
+import java.time.Instant;
 import java.util.concurrent.TimeUnit;
 
 /**
  * Main entry point for the Soong API Server (SNAPI).
  * <p>
- * Usage: {@code soong_api_server --db_path <path> [--port <port>] [--timestamp <token>]}
+ * Usage: {@code soong_api_server --db_path <path> [--socket <path>] [--port <port>] [--timestamp_file <token>]}
  */
 public class Server {
     private io.grpc.Server server;
     private Connection connection;
     private Path timestampFilePath;
+    private Path socketFilePath;
+    private EventLoopGroup eventLoopGroup;
 
-    private void start(int port, String dbPath, String timestampFile) throws IOException, SQLException {
+    private void start(String socketPath, Integer port, String dbPath, String timestampFile) throws IOException, SQLException {
         // 1. Initialize DB Connection
         String url = "jdbc:sqlite:" + dbPath;
         connection = DriverManager.getConnection(url);
@@ -50,22 +58,46 @@ public class Server {
         Dao dao = new SQLiteDao(connection);
         ServiceImpl service = new ServiceImpl(dao);
 
-        // 3. Build and Start gRPC Server
-        // Port 0 (default) allows the system to assign a random free ephemeral port
-        server = ServerBuilder.forPort(port)
-                .addService(service)
-                .addService(ProtoReflectionService.newInstance())
-                .maxInboundMessageSize(1024 * 1024 * 1024) // 1GB limit for large metadata
-                .build()
-                .start();
+        // 3. Dispatch Transport Mode
+        if (socketPath != null && !socketPath.isEmpty()) {
+            // Unix Domain Socket Mode
+            Path sockPath = Path.of(socketPath);
+            Files.deleteIfExists(sockPath);
+            this.socketFilePath = sockPath;
 
-        int actualPort = server.getPort();
-        System.out.println("Soong API Server started, listening on " + actualPort);
+            eventLoopGroup = new EpollEventLoopGroup();
+            server = NettyServerBuilder.forAddress(new DomainSocketAddress(socketPath))
+                    .channelType(EpollServerDomainSocketChannel.class)
+                    .workerEventLoopGroup(eventLoopGroup)
+                    .bossEventLoopGroup(eventLoopGroup)
+                    .addService(service)
+                    .addService(ProtoReflectionService.newInstance())
+                    .maxInboundMessageSize(1024 * 1024 * 1024) // 1GB limit for large metadata
+                    .build()
+                    .start();
 
-        // 4. Write the actual port to a temp file for the client to discover
-        writePortToFile(actualPort, timestampFile);
+            System.out.println("Soong API Server started, listening on Unix Domain Socket: " + socketPath);
+            if (timestampFile != null) {
+                writeReadySignalToFile(socketPath, timestampFile);
+            }
+        } else {
+            // TCP Mode (Default fallback when --socket is not specified)
+            int tcpPort = (port != null) ? port : 0;
+            server = ServerBuilder.forPort(tcpPort)
+                    .addService(service)
+                    .addService(ProtoReflectionService.newInstance())
+                    .maxInboundMessageSize(1024 * 1024 * 1024) // 1GB limit for large metadata
+                    .build()
+                    .start();
 
-        // 5. Add Shutdown Hook for graceful termination
+            int actualPort = server.getPort();
+            System.out.println("Soong API Server started, listening on port " + actualPort);
+            if (timestampFile != null) {
+                writeReadySignalToFile(String.valueOf(actualPort), timestampFile);
+            }
+        }
+
+        // 4. Add Shutdown Hook for graceful termination
         Runtime.getRuntime().addShutdownHook(new Thread(() -> {
             System.err.println("*** shutting down SNAPI server since JVM is shutting down");
             try {
@@ -78,11 +110,11 @@ public class Server {
         }));
     }
 
-    private void writePortToFile(int port, String timestampFile) throws IOException {
+    private void writeReadySignalToFile(String content, String timestampFile) throws IOException {
         this.timestampFilePath = Path.of(timestampFile);
 
-        Files.writeString(this.timestampFilePath, String.valueOf(port));
-        System.out.println("Port information written to: " + timestampFilePath);
+        Files.writeString(this.timestampFilePath, content);
+        System.out.println("Ready signal written to: " + timestampFilePath);
     }
 
     private void stop() throws InterruptedException {
@@ -90,12 +122,25 @@ public class Server {
             server.shutdown().awaitTermination(30, TimeUnit.SECONDS);
         }
 
-        // Clean up the port file
+        if (eventLoopGroup != null) {
+            eventLoopGroup.shutdownGracefully();
+        }
+
+        // Clean up the socket file
+        if (socketFilePath != null) {
+            try {
+                Files.deleteIfExists(socketFilePath);
+            } catch (IOException e) {
+                System.err.println("Failed to delete socket file: " + e.getMessage());
+            }
+        }
+
+        // Clean up the ready signal file
         if (timestampFilePath != null) {
             try {
                 Files.deleteIfExists(timestampFilePath);
             } catch (IOException e) {
-                System.err.println("Failed to delete port file: " + e.getMessage());
+                System.err.println("Failed to delete timestamp file: " + e.getMessage());
             }
         }
 
@@ -115,8 +160,20 @@ public class Server {
         }
     }
 
+    private static void printUsageAndExit(int exitCode) {
+        System.err.println("Usage: soong_api_server --db_path <metadata.db> [--socket <socket_path> | --port <port>] [--timestamp_file <file_path>]");
+        System.err.println();
+        System.err.println("Options:");
+        System.err.println("  --db_path <path>         Path to soong_api.db (required)");
+        System.err.println("  --socket <socket_path>   Bind server to Unix Domain Socket at specified path");
+        System.err.println("  --port <port>            Bind server to TCP port (default: 0 for ephemeral port assignment)");
+        System.err.println("  --timestamp_file <path>  File path to write readiness signal (bound port or socket path)");
+        System.exit(exitCode);
+    }
+
     public static void main(String[] args) throws IOException, InterruptedException, SQLException {
-        int port = 0; // Default to 0 to enable ephemeral port assignment
+        String socketPath = null;
+        Integer port = null;
         String dbPath = null;
         String timestampFile = null;
 
@@ -124,18 +181,27 @@ public class Server {
             if ("--db_path".equals(args[i]) && i + 1 < args.length) {
                 dbPath = args[i + 1];
                 i++;
+            } else if ("--socket".equals(args[i]) && i + 1 < args.length) {
+                socketPath = args[i + 1];
+                i++;
             } else if ("--port".equals(args[i]) && i + 1 < args.length) {
                 port = Integer.parseInt(args[i + 1]);
                 i++;
             } else if ("--timestamp_file".equals(args[i]) && i + 1 < args.length) {
                 timestampFile = args[i + 1];
                 i++;
+            } else if ("--help".equals(args[i]) || "-h".equals(args[i])) {
+                printUsageAndExit(0);
             }
         }
 
+        if (socketPath != null && port != null) {
+            System.err.println("Error: Cannot specify both --socket and --port. Please specify either --socket or --port, not both.");
+            printUsageAndExit(1);
+        }
+
         if (dbPath == null) {
-            System.err.println("Usage: soong_api_server --db_path <metadata.db> [--port <port>] [--timestamp_file <file_path>]");
-            System.exit(1);
+            printUsageAndExit(1);
         }
 
         if (!new File(dbPath).exists()) {
@@ -145,7 +211,7 @@ public class Server {
 
         final Server server = new Server();
         try {
-            server.start(port, dbPath, timestampFile);
+            server.start(socketPath, port, dbPath, timestampFile);
             server.blockUntilShutdown();
         } catch (Exception e) {
             System.err.println("SNAPI Server failed to start: " + e.getMessage());
