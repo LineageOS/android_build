@@ -27,13 +27,16 @@ from pathlib import Path
 import soong_api_pb2
 import soong_api_pb2_grpc
 
+# Allow up to 1GB messages to accommodate large Android target metadata
+MAX_MESSAGE_LENGTH = 1024 * 1024 * 1024
+
 class SoongApiClient:
     """
     A Python Client for the Soong API gRPC Service.
 
     This client handles the lifecycle of the local gRPC server automatically.
-    The server is started on an ephemeral port (assigned by the OS), and the
-    port is communicated back via a temporary file.
+    The server can listen on Unix Domain Socket (UDS) or TCP port depending on
+    configuration.
 
     Environment Variables:
         SOONG_API_CLIENT_TIMEOUT (float): Timeout in seconds to wait for the local
@@ -44,7 +47,7 @@ class SoongApiClient:
     DEFAULT_OUT_DIR = "out"
     DEFAULT_HOST_OUT_REL = "out/host/linux-x86"
 
-    def __init__(self, db_path=None, rebuild=True, verbose=True):
+    def __init__(self, db_path=None, rebuild=True, verbose=True, use_uds=False):
         """
         Initializes the client.
         Args:
@@ -52,6 +55,8 @@ class SoongApiClient:
                 If provided, build automation is bypassed.
             rebuild (bool): Whether to trigger 'm soong_api.db' when using
                 the standard path. Defaults to True.
+            verbose (bool): Print debug logs.
+            use_uds (bool): If True, use Unix Domain Socket (UDS). Defaults to False (TCP).
         """
         self._check_os()
         self.android_top = self._find_android_top()
@@ -67,10 +72,21 @@ class SoongApiClient:
             self._is_custom_db = False
 
         self.verbose = verbose
+        self.use_uds = use_uds
         self.server_process = None
         self.channel = None
         self.stub = None
         self._port = None
+
+        timestamp = time.strftime('%Y%m%dT%H%M%S', time.localtime())
+        pid = os.getpid()
+        tmp_dir = Path(tempfile.gettempdir())
+        self.timestamp_file = tmp_dir / f"SoongApiServer-{pid}-{timestamp}"
+
+        if self.use_uds:
+            self._socket_path = tmp_dir / f"snapi-{pid}-{timestamp}.sock"
+        else:
+            self._socket_path = None
 
         self._ensure_build_artifacts(rebuild)
         self._start_server()
@@ -83,8 +99,13 @@ class SoongApiClient:
 
     @property
     def port(self):
-        """Returns the port number the local server is listening on."""
+        """Returns the port number if connected via TCP, else None."""
         return self._port
+
+    @property
+    def socket_path(self):
+        """Returns the socket path if connected via UDS, else None."""
+        return self._socket_path
 
     def close(self):
         if self.channel:
@@ -97,6 +118,12 @@ class SoongApiClient:
                 self.server_process.wait(timeout=2)
             except subprocess.TimeoutExpired:
                 self.server_process.kill()
+
+        if self.use_uds and self._socket_path.exists():
+            try:
+                self._socket_path.unlink()
+            except OSError:
+                pass
 
     def log(self, message):
         if self.verbose:
@@ -278,36 +305,31 @@ class SoongApiClient:
             raise RuntimeError(f"Build failed with exit code: {e.returncode}") from e
 
     def _start_server(self):
-        timestamp = time.strftime('%Y%m%dT%H%M%S', time.localtime())
-        pid = os.getpid()
-        tmp_dir = Path(tempfile.gettempdir())
-        timestamp_file = tmp_dir / f"SoongApiServer-{pid}-{timestamp}"
-
-        self.log(f"Starting soong_api_server...")
+        self.log("Starting soong_api_server...")
 
         cmd = [
             str(self.server_path),
             "--db_path", str(self.db_path),
-            "--timestamp_file", str(timestamp_file)
+            "--timestamp_file", str(self.timestamp_file),
         ]
+        if self.use_uds:
+            cmd.extend(["--socket", str(self._socket_path)])
+
         self.server_process = subprocess.Popen(
             cmd,
             stdout=subprocess.DEVNULL,
             stderr=subprocess.STDOUT
         )
 
-        self._port = self._wait_for_port_file(timestamp_file)
-        self.log(f"Server detected on port {self._port}.")
-        self._create_channel(self._port)
+        ready_content = self._wait_for_ready_file(self.timestamp_file)
+        self._create_channel(ready_content)
 
-    def _wait_for_port_file(self, timestamp_file):
-        """Waits for the server to create a file containing the bound port.
+    def _wait_for_ready_file(self, timestamp_file):
+        """Waits for the server to write a ready signal file.
 
         The timeout can be configured using the SOONG_API_CLIENT_TIMEOUT environment
         variable. Defaults to 60.0 seconds.
         """
-        timestamp_file = timestamp_file
-
         start_time = time.time()
         timeout_env = os.environ.get("SOONG_API_CLIENT_TIMEOUT")
         try:
@@ -323,7 +345,7 @@ class SoongApiClient:
                 try:
                     content = timestamp_file.read_text().strip()
                     if content:
-                        return int(content)
+                        return len(content) if self.use_uds else int(content)
                 except (ValueError, OSError):
                     # File might be partially written or locked
                     pass
@@ -331,17 +353,23 @@ class SoongApiClient:
             time.sleep(0.1)
 
         raise TimeoutError(
-            f"Timed out waiting for port file: {timestamp_file}. "
+            f"Timed out waiting for server startup file: {timestamp_file}. "
             f"If the server takes too long to start, try increasing the timeout "
             f"by setting the SOONG_API_CLIENT_TIMEOUT environment variable (in seconds)."
         )
 
-    def _create_channel(self, port):
-        # Allow up to 1GB messages to accommodate large Android target metadata
-        MAX_MESSAGE_LENGTH = 1024 * 1024 * 1024
+    def _create_channel(self, ready_content):
         options = [
             ('grpc.max_receive_message_length', MAX_MESSAGE_LENGTH),
             ('grpc.max_send_message_length', MAX_MESSAGE_LENGTH),
         ]
-        self.channel = grpc.insecure_channel(f'localhost:{port}', options=options)
+        if self.use_uds:
+            target_path = str(self._socket_path)
+            self.channel = grpc.insecure_channel(f'unix:{target_path}', options=options)
+            self.log(f"Server detected on Unix Domain Socket: {target_path}.")
+        else:
+            self._port = int(ready_content)
+            self.channel = grpc.insecure_channel(f'localhost:{self._port}', options=options)
+            self.log(f"Server detected on TCP port {self._port}.")
+
         self.stub = soong_api_pb2_grpc.SoongApiServiceStub(self.channel)

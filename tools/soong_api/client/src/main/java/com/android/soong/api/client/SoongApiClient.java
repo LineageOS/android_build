@@ -35,6 +35,11 @@ import com.android.soong.api.proto.GetConfigResponse;
 import com.android.soong.api.proto.SoongApiServiceGrpc;
 import io.grpc.ManagedChannel;
 import io.grpc.ManagedChannelBuilder;
+import io.grpc.netty.shaded.io.grpc.netty.NettyChannelBuilder;
+import io.grpc.netty.shaded.io.netty.channel.EventLoopGroup;
+import io.grpc.netty.shaded.io.netty.channel.epoll.EpollDomainSocketChannel;
+import io.grpc.netty.shaded.io.netty.channel.epoll.EpollEventLoopGroup;
+import io.grpc.netty.shaded.io.netty.channel.unix.DomainSocketAddress;
 import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -42,6 +47,7 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 
@@ -51,8 +57,7 @@ import java.util.concurrent.TimeUnit;
  * <p>This client handles the lifecycle of the local gRPC server automatically.
  * On initialization, it checks for the existence of {@code soong_api.db}. By default,
  * it triggers a build using the Android build system to ensure data freshness.
- * The server is started on an ephemeral port, and the port is communicated
- * back to the client via a token-based temporary file.
+ * The server can listen on Unix Domain Socket (UDS) or TCP port depending on configuration.
  *
  * <p>The startup timeout can be configured using the environment variable
  * {@code SOONG_API_CLIENT_TIMEOUT} (in seconds). Defaults to 60 seconds.
@@ -66,14 +71,19 @@ public class SoongApiClient implements AutoCloseable {
     // Default relative paths if environment variables are not set.
     private static final String DEFAULT_HOST_OUT_REL = "out/host/linux-x86";
     private static final String DEFAULT_OUT_DIR_REL = "out";
+    private static final int MAX_MESSAGE_SIZE = 1024 * 1024 * 1024; // 1GB limit
 
     private final Path androidTop;
     private final Path serverBinary;
     private final Path databasePath;
     private final boolean isCustomDb;
+    private final boolean useUds;
+    private final File timestampFile;
+    private final File socketFile;
 
     private Process serverProcess;
     private ManagedChannel channel;
+    private EventLoopGroup eventLoopGroup;
     private SoongApiServiceGrpc.SoongApiServiceBlockingStub blockingStub;
     private int port;
     private boolean verbose;
@@ -82,7 +92,7 @@ public class SoongApiClient implements AutoCloseable {
      * Standard constructor using environment build paths and enabling rebuild by default.
      */
     public SoongApiClient() throws IOException, InterruptedException {
-        this(null, true);
+        this(null, true, true, false);
     }
 
     /**
@@ -92,11 +102,16 @@ public class SoongApiClient implements AutoCloseable {
      * @param rebuild Whether to trigger 'm soong_api.db' when using standard paths.
      */
     public SoongApiClient(String customDbPath, boolean rebuild) throws IOException, InterruptedException {
-        this(customDbPath, rebuild, true);
+        this(customDbPath, rebuild, true, false);
     }
 
     public SoongApiClient(String customDbPath, boolean rebuild, boolean verbose) throws IOException, InterruptedException {
+        this(customDbPath, rebuild, verbose, false);
+    }
+
+    public SoongApiClient(String customDbPath, boolean rebuild, boolean verbose, boolean useUds) throws IOException, InterruptedException {
         this.verbose = verbose;
+        this.useUds = useUds;
         checkOs();
         this.androidTop = findAndroidTop();
         this.serverBinary = resolveServerBinary();
@@ -109,8 +124,21 @@ public class SoongApiClient implements AutoCloseable {
             this.isCustomDb = false;
         }
 
+        String timestamp = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd'T'HHmmss"));
+        String pid = String.valueOf(ProcessHandle.current().pid());
+        String tempDirPath = System.getProperty("java.io.tmpdir");
+        this.timestampFile = new File(tempDirPath, "SoongApiServer-" + pid + "-" + timestamp);
+        this.socketFile = this.useUds ? new File(tempDirPath, "snapi-" + pid + "-"  + timestamp + ".sock") : null;
+
         ensureBuildArtifacts(rebuild);
         startServer();
+    }
+
+    /**
+     * Returns the socket file if connected via UDS.
+     */
+    public File getSocketFile() {
+        return this.socketFile;
     }
 
     /**
@@ -305,26 +333,25 @@ public class SoongApiClient implements AutoCloseable {
     private void startServer() throws IOException {
         log("Starting soong_api_server...");
 
-        String timestamp = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd'T'HHmmss"));
-        String pid = String.valueOf(ProcessHandle.current().pid());
-        String tempDirPath = System.getProperty("java.io.tmpdir");
-        File timestampFile = new File(tempDirPath, "SoongApiServer-" + pid + "-" + timestamp);
+        List<String> cmd = new ArrayList<>(List.of(
+            serverBinary.toString(),
+            "--db_path", databasePath.toString(),
+            "--timestamp_file", timestampFile.toString()
+        ));
+        if (this.useUds) {
+            cmd.addAll(List.of("--socket", socketFile.toString()));
+        }
 
-        ProcessBuilder pb = new ProcessBuilder(
-                serverBinary.toString(),
-                "--db_path", databasePath.toString(),
-                "--timestamp_file", timestampFile.toString());
-
+        ProcessBuilder pb = new ProcessBuilder(cmd);
         pb.redirectErrorStream(true);
         serverProcess = pb.start();
 
-        // Wait for the server to write its bound port to the temporary file
-        this.port = waitForPortFile(timestampFile);
-        log("Server detected on port " + port + ".");
-        createChannel(port);
+        // Wait for the server to write its transport content to the temporary file
+        int readyResult = waitForReadyFile(timestampFile);
+        createChannel(readyResult);
     }
 
-    private int waitForPortFile(File timestampFile) throws IOException {
+    private int waitForReadyFile(File timestampFile) throws IOException {
         long start = System.currentTimeMillis();
         long timeoutMs = 60000; // Default 60 seconds
 
@@ -345,7 +372,11 @@ public class SoongApiClient implements AutoCloseable {
                 try {
                     String content = Files.readString(timestampFile.toPath()).trim();
                     if (!content.isEmpty()) {
-                        return Integer.parseInt(content);
+                        if (!this.useUds) {
+                            return Integer.parseInt(content);
+                        } else {
+                            return content.length();
+                        }
                     }
                 } catch (NumberFormatException ignored) {
                     // File might be in the middle of being written
@@ -355,21 +386,33 @@ public class SoongApiClient implements AutoCloseable {
                 TimeUnit.MILLISECONDS.sleep(100);
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
-                throw new IOException("Interrupted while waiting for server port file.", e);
+                throw new IOException("Interrupted while waiting for server ready file.", e);
             }
         }
         throw new IOException(
-                "Timed out waiting for port file: " + timestampFile + ". "
+                "Timed out waiting for server ready file: " + timestampFile + ". "
                 + "If the server takes too long to start, try increasing the timeout "
                 + "by setting the SOONG_API_CLIENT_TIMEOUT environment variable (in seconds)."
         );
     }
 
-    private void createChannel(int port) {
-        this.channel = ManagedChannelBuilder.forAddress("localhost", port)
+    private void createChannel(int readyResult) {
+        if (this.useUds) {
+            String sockPathStr = this.socketFile.getAbsolutePath();
+            this.eventLoopGroup = new EpollEventLoopGroup();
+            this.channel = NettyChannelBuilder.forAddress(new DomainSocketAddress(sockPathStr))
+                .channelType(EpollDomainSocketChannel.class)
+                .eventLoopGroup(eventLoopGroup)
                 .usePlaintext()
-                .maxInboundMessageSize(1024 * 1024 * 1024) // 1GB limit for large metadata
+                .maxInboundMessageSize(MAX_MESSAGE_SIZE)
                 .build();
+        } else {
+            this.port = readyResult;
+            this.channel = ManagedChannelBuilder.forAddress("localhost", this.port)
+                .usePlaintext()
+                .maxInboundMessageSize(MAX_MESSAGE_SIZE)
+                .build();
+        }
         this.blockingStub = SoongApiServiceGrpc.newBlockingStub(channel);
     }
 
@@ -383,6 +426,15 @@ public class SoongApiClient implements AutoCloseable {
                 }
             } catch (InterruptedException e) {
                 channel.shutdownNow();
+            }
+        }
+
+        if (this.useUds) {
+            if (eventLoopGroup != null) {
+                eventLoopGroup.shutdownGracefully();
+            }
+            if (socketFile.exists()) {
+                socketFile.delete();
             }
         }
 

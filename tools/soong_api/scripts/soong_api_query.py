@@ -22,6 +22,7 @@ from google.protobuf.json_format import MessageToJson
 
 # Import the client library and generated stubs
 from soong_api_client import SoongApiClient
+import soong_api_pb2
 import soong_api_pb2_grpc
 
 class SoongApiQuery:
@@ -34,13 +35,19 @@ class SoongApiQuery:
             formatter_class=argparse.RawDescriptionHelpFormatter,
             epilog="""
 Usage Examples:
-  1. Start a persistent server:
-     $ soong_api_query -i
+  Example 1: Start a persistent server listening on TCP (default):
+    1. Start Soong API server in a terminal:
+       $ soong_api_query -i
+    2. Query the running server in another terminal:
+       $ soong_api_query GetModules --name libc --port <PORT_NUMBER>
 
-  2. Query a running server (in another terminal):
-     $ soong_api_query GetModules --name libc --port <PORT_NUMBER>
+  Example 2: Start a persistent server listening on Unix Domain Socket:
+    1. Start Soong API server in a terminal:
+       $ soong_api_query -i --uds
+    2. Query the running server in another terminal:
+       $ soong_api_query GetModules --name libc --socket <SOCKET_PATH>
 
-  3. One-shot query (starts and stops a private server automatically):
+  Example 3: Run one-shot query (starts and stops a private server automatically):
      $ soong_api_query GetModules --name libc
             """
         )
@@ -50,11 +57,25 @@ Usage Examples:
             action="store_true",
             help="Keep the gRPC server running for external clients."
         )
+
         parser.add_argument(
+            "--uds",
+            action="store_true",
+            help="Start the persistent server using Unix Domain Socket (UDS) instead of TCP."
+        )
+
+        conn_group = parser.add_mutually_exclusive_group()
+        conn_group.add_argument(
             "--port",
             type=int,
             help="Connect to an existing server on this port instead of starting a new one."
         )
+        conn_group.add_argument(
+            "--socket",
+            type=str,
+            help="Connect to an existing server on this Unix Domain Socket path instead of starting a new one."
+        )
+
         parser.add_argument(
             "--rebuild",
             action=argparse.BooleanOptionalAction,
@@ -70,18 +91,18 @@ Usage Examples:
         args, unknown = parser.parse_known_args()
 
         try:
-            # Scenario A: Connect to an existing port (Client-only mode)
-            if args.port:
+            # Scenario A: Connect to an existing port or socket (Client-only mode)
+            if args.port or args.socket:
                 if not args.method:
-                    print("Error: A method name is required when using --port.")
+                    print("Error: A method name is required when using --port or --socket.")
                     sys.exit(1)
-                self._execute_remote_query(args.port, args.method, unknown)
+                self._execute_remote_query(args.port, args.socket, args.method, unknown)
                 return
 
             # Scenario B: Lifecycle management mode (Starts a server)
-            with SoongApiClient(rebuild=args.rebuild) as client:
+            with SoongApiClient(rebuild=args.rebuild, use_uds=args.uds) as client:
                 if args.interactive or not args.method:
-                    self._show_server_info(client.port)
+                    self._show_server_info(client)
                     try:
                         while True:
                             time.sleep(1)
@@ -97,50 +118,61 @@ Usage Examples:
             print(f"Fatal Error: {e}")
             sys.exit(1)
 
-    def _show_server_info(self, port):
+    def _show_server_info(self, client):
         """Prints clear instructions on how to query the active server."""
-        print(f"\n🚀 Soong API Server is active on localhost:{port}")
+        if client.socket_path:
+            conn_target = f"Unix Domain Socket: {client.socket_path}"
+            conn_flag = f"--socket {client.socket_path}"
+        else:
+            conn_target = f"localhost:{client.port}"
+            conn_flag = f"--port {client.port}"
+
+        print(f"\n🚀 Soong API Server is active on {conn_target}")
         print("=" * 70)
         print("The server is ready. To run queries, open ANOTHER terminal and run:")
-        print(f"\n  soong_api_query GetModules --name <MODULE_NAME> --port {port}")
-        print(f"  soong_api_query GetAllModules --port {port}")
+        print(f"\n  soong_api_query GetModules --name <MODULE_NAME> {conn_flag}")
+        print(f"  soong_api_query GetAllModules {conn_flag}")
         print("\nOr use external tools:")
-        print(f"  - Postman: Create gRPC request to 'localhost:{port}'")
+        if client.port:
+            print(f"  - Postman: Create gRPC request to 'localhost:{client.port}'")
+        else:
+            print(f"  - Postman / gRPC CLI: Connect via 'unix:{client.socket_path}'")
         print("=" * 70)
         print("Press Ctrl+C to shut down the server.")
 
-    def _execute_remote_query(self, port, method_name, raw_params):
-        """Connects to an existing port and executes a query."""
+    def _execute_remote_query(self, port, socket_path, method_name, raw_params):
+        """Connects to an existing port or socket and executes a query."""
         # Allow up to 1GB messages to accommodate large Android target metadata
         MAX_MESSAGE_LENGTH = 1024 * 1024 * 1024
         options = [
             ('grpc.max_receive_message_length', MAX_MESSAGE_LENGTH),
             ('grpc.max_send_message_length', MAX_MESSAGE_LENGTH),
         ]
-        channel = grpc.insecure_channel(f'localhost:{port}', options=options)
+        target = f'unix:{socket_path}' if socket_path else f'localhost:{port}'
+        channel = grpc.insecure_channel(target, options=options)
         stub = soong_api_pb2_grpc.SoongApiServiceStub(channel)
 
         # We need a dummy client object that has the stub but didn't start a server
         class RemoteClient:
             def __init__(self, stub):
                 self.stub = stub
+
             def GetAllModules(self):
-                import soong_api_pb2
                 return self.stub.GetAllModules(soong_api_pb2.GetAllModulesRequest()).modules
+
             def GetModules(self, names=None, **kwargs):
-                import soong_api_pb2
                 return self.stub.GetModules(soong_api_pb2.GetModulesRequest(names=names)).modules
+
             def GetModulesByInstallPaths(self, install_paths=None, **kwargs):
-                import soong_api_pb2
                 return self.stub.GetModulesByInstallPaths(soong_api_pb2.GetModulesByInstallPathsRequest(install_paths=install_paths)).modules
+
             def GetModulesByBuiltFiles(self, built_files=None, **kwargs):
-                import soong_api_pb2
                 return self.stub.GetModulesByBuiltFiles(soong_api_pb2.GetModulesByBuiltFilesRequest(built_files=built_files)).modules
+
             def GetModulesByTypes(self, types=None, **kwargs):
-                import soong_api_pb2
                 return self.stub.GetModulesByTypes(soong_api_pb2.GetModulesByTypesRequest(types=types)).modules
+
             def GetModulesByIds(self, ids=None, **kwargs):
-                import soong_api_pb2
                 response = self.stub.GetModulesByIds(soong_api_pb2.GetModulesByIdsRequest(ids=ids))
                 return response.modules
 
