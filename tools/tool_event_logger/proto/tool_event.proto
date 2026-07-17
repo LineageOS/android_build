@@ -30,6 +30,14 @@ message ToolEvent {
   // Name of the host workstation.
   string host_name = 7;
 
+  enum Caller {
+    UNKNOWN = 0;
+    HUMAN = 1;
+    AGENT = 2;
+  }
+  // The caller of the tool invocation.
+  Caller caller = 8;
+
   oneof event {
     InvocationStarted invocation_started = 4;
     InvocationStopped invocation_stopped = 5;

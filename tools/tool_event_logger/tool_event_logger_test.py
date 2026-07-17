@@ -16,6 +16,7 @@
 
 import datetime
 import logging
+import os
 import unittest
 from unittest import mock
 
@@ -59,6 +60,7 @@ class ToolEventLoggerTest(unittest.TestCase):
         self.clearcut_client.get_last_sent_event().event_time_ms, 100101
     )
 
+  @mock.patch.dict(os.environ, {'ANTIGRAVITY_AGENT': ''})
   def test_log_event_basic_information(self):
     with self.logger:
       self.logger.log_invocation_started(TEST_EVENT_TIMESTAMP, 'test_command')
@@ -70,6 +72,16 @@ class ToolEventLoggerTest(unittest.TestCase):
     self.assertEqual(log_event.host_name, TEST_HOST_NAME)
     self.assertEqual(log_event.tool_tag, TEST_TOOL_TAG)
     self.assertEqual(log_event.source_root, TEST_SOURCE_ROOT)
+    self.assertEqual(log_event.caller, tool_event_pb2.ToolEvent.HUMAN)
+
+  @mock.patch.dict(os.environ, {'ANTIGRAVITY_AGENT': '1'})
+  def test_log_event_agent_caller(self):
+    with self.logger:
+      self.logger.log_invocation_started(TEST_EVENT_TIMESTAMP, 'test_command')
+
+    sent_event = self.clearcut_client.get_last_sent_event()
+    log_event = tool_event_pb2.ToolEvent.FromString(sent_event.source_extension)
+    self.assertEqual(log_event.caller, tool_event_pb2.ToolEvent.AGENT)
 
   def test_log_invocation_started(self):
     expected_invocation_started = tool_event_pb2.ToolEvent.InvocationStarted(
