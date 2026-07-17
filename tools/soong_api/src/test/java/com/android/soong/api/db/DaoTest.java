@@ -23,6 +23,7 @@ import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
 import com.android.soong.api.common.NormalizedModuleName;
+import com.android.soong.api.common.PropertyType;
 import com.android.soong.api.proto.Module;
 import org.junit.After;
 import org.junit.Before;
@@ -51,7 +52,6 @@ public class DaoTest {
 
         try (Statement stmt = connection.createStatement()) {
             stmt.execute("CREATE TABLE modules (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, type TEXT, metadata TEXT)");
-
             // 1. libfoo
             insertModule(stmt, "libfoo", "cc_library",
                 "{ \"name\": \"libfoo\", \"type\": \"cc_library\", \"path\": \"src/foo\", \"install_files\": [\"/lib64/libfoo.so\"], \"built_files\": [\"out/soong/.intermediates/libfoo.cil\"] }");
@@ -77,6 +77,14 @@ public class DaoTest {
             // 6. Module with namespace to test FQNM
             insertModule(stmt, "my_ns_module", "cc_binary",
                 "{ \"name\": \"my_ns_module\", \"type\": \"cc_binary\", \"path\": \"src/ns_mod\", \"namespace\": \"my/namespace\" }");
+
+            // Populate properties table for testing
+            stmt.execute("CREATE TABLE properties (id INTEGER NOT NULL, module_id INTEGER NOT NULL, value TEXT NOT NULL)");
+            stmt.execute("CREATE INDEX idx_properties_module_id ON properties(module_id)");
+            stmt.execute("CREATE INDEX idx_properties_value ON properties(value)");
+
+            stmt.execute("INSERT INTO properties (id, module_id, value) SELECT " + PropertyType.INSTALL_FILES.getId() + ", m.id, j.value FROM modules m, json_each(metadata, '$.install_files') j");
+            stmt.execute("INSERT INTO properties (id, module_id, value) SELECT " + PropertyType.BUILT_FILES.getId() + ", m.id, j.value FROM modules m, json_each(metadata, '$.built_files') j");
         }
 
         dao = new SQLiteDao(connection);
