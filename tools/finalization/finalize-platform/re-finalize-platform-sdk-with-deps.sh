@@ -17,19 +17,24 @@
 # The SDK version we're re-finalizing
 # This overrides the value set in config.sh
 MAJOR=37
-MINOR=1
-SDK_EXT_VERSION=23
+MINOR=2
+SDK_EXT_VERSION=24
 MARKETING_VERSION=17
-BUG=480974361
-TARGET_RELEASE=cp3a
+BUG=511977987
+TARGET_RELEASE=cp4a
 BRANCH="finalization"
 
 # Reset to what the version was before finalization (this hides the prebuilts/sdk/<TARGET_SDK> folder)
 RE_FINALIZE_PREVIOUS_SDK_MAJOR=37
-RE_FINALIZE_PREVIOUS_SDK_MINOR=0
+RE_FINALIZE_PREVIOUS_SDK_MINOR=1
 
 temp_set_sdk_version_full "$RE_FINALIZE_PREVIOUS_SDK_MAJOR" "$RE_FINALIZE_PREVIOUS_SDK_MINOR"
 temp_set_prospective_sdk_version_full "$MAJOR.$MINOR"
+
+if ! test -e "$TOP/prebuilts/sdk/$MAJOR.$MINOR"; then
+    info "re-finalize-platform-sdk-with-deps: prebuilts/sdk/$MAJOR.$MINOR does not exist, nothing to re-finalize"
+    return
+fi
 
 # resources
 tmp=$(mktemp)
