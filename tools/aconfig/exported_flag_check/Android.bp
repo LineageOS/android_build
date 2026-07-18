@@ -10,10 +10,12 @@ rust_defaults {
     lints: "android",
     crate_root: "src/main.rs",
     srcs: [
+        "src/**/*.rs",
         "non_api_flags_list.txt",
         "non_api_flags_packages.txt",
         "skip_api_filter_list.txt",
     ],
+    use_expansive_default_srcs: false,
     rustlibs: [
         "libaconfig_protos",
         "libanyhow",

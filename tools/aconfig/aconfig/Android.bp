@@ -12,8 +12,9 @@ rust_defaults {
     srcs: [
         ":finalized_flags_record.json",
         "templates/*.template",
-
+        "src/**/*.rs",
     ],
+    use_expansive_default_srcs: false,
     rustlibs: [
         "libaconfig_protos",
         "libanyhow",
