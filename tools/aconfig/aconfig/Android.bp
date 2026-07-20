@@ -80,6 +80,7 @@ rust_test_host {
     test_suites: ["general-tests"],
     data: [
         "tests/golden/java/**/*.java.golden",
+        "tests/golden/cpp/**/*.golden",
     ],
 }
 

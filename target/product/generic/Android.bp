@@ -678,6 +678,7 @@ system_image_defaults {
         "prng_seeder", // base_system
         "profcollectctl", // base_system
         "profcollectd", // base_system
+        "openxr_active_runtime.json",
         "public.libraries.android.txt",
         "recovery-persist", // base_system
         "recovery-refresh", // generic_system
@@ -1034,6 +1035,7 @@ system_image_defaults {
                 "libGLESv3", // base_system
                 "libOpenMAXAL", // base_system
                 "libOpenSLES", // base_system
+                "libopenxr", // base_system
                 "libaaudio", // base_system
                 "libalarm_jni", // base_system
                 "libamidi", // base_system
@@ -1066,6 +1068,7 @@ system_image_defaults {
                 "libgui", // base_system
                 "libhardware", // base_system
                 "libhardware_legacy", // base_system
+                "libhid_jni", // base_system
                 "libhidltransport", // generic_system
                 "libhwbinder", // generic_system
                 "libinput", // base_system

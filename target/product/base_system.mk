@@ -178,6 +178,7 @@ PRODUCT_PACKAGES += \
     libgui \
     libhardware \
     libhardware_legacy \
+    libhid_jni \
     libincident \
     libinput \
     libinputflinger \
@@ -196,6 +197,8 @@ PRODUCT_PACKAGES += \
     libneuralnetworks_packageinfo \
     libOpenMAXAL \
     libOpenSLES \
+    libopenxr \
+    openxr_active_runtime.json \
     libpdfium \
     libpower \
     libpowermanager \

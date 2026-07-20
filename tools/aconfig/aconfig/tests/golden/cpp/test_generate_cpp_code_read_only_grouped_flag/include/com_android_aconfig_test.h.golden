@@ -1,0 +1,41 @@
+#pragma once
+
+
+
+
+
+
+#ifdef __cplusplus
+
+#include <memory>
+
+namespace com::android::aconfig::test {
+
+class flag_provider_interface {
+public:
+    virtual ~flag_provider_interface() = default;
+    virtual bool ro_grouped_flag() = 0;
+    virtual bool ro_non_grouped_flag() = 0;
+};
+
+ extern std::unique_ptr<flag_provider_interface> provider_;
+
+
+inline bool ro_grouped_flag() {
+    return true;
+}
+inline bool ro_non_grouped_flag() {
+    return true;
+}
+
+}
+
+extern "C" {
+#endif // __cplusplus
+bool com_android_aconfig_test_ro_grouped_flag();
+bool com_android_aconfig_test_ro_non_grouped_flag();
+
+#ifdef __cplusplus
+} // extern "C"
+#endif
+
