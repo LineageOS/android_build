@@ -1,0 +1,60 @@
+#pragma once
+
+
+
+
+#ifndef COM_ANDROID_ACONFIG_TEST
+#define COM_ANDROID_ACONFIG_TEST(FLAG) COM_ANDROID_ACONFIG_TEST_##FLAG
+#endif
+
+#ifndef COM_ANDROID_ACONFIG_TEST_DISABLED_FIXED_RO
+#define COM_ANDROID_ACONFIG_TEST_DISABLED_FIXED_RO false
+#endif
+#ifndef COM_ANDROID_ACONFIG_TEST_ENABLED_FIXED_RO
+#define COM_ANDROID_ACONFIG_TEST_ENABLED_FIXED_RO true
+#endif
+
+#ifdef __cplusplus
+
+#include <memory>
+
+namespace com::android::aconfig::test {
+
+class flag_provider_interface {
+public:
+    virtual ~flag_provider_interface() = default;
+    virtual bool disabled_fixed_ro() = 0;
+    virtual bool disabled_ro() = 0;
+    virtual bool enabled_fixed_ro() = 0;
+    virtual bool enabled_ro() = 0;
+};
+
+ extern std::unique_ptr<flag_provider_interface> provider_;
+
+
+constexpr inline bool disabled_fixed_ro() {
+    return COM_ANDROID_ACONFIG_TEST_DISABLED_FIXED_RO;
+}
+inline bool disabled_ro() {
+    return false;
+}
+constexpr inline bool enabled_fixed_ro() {
+    return COM_ANDROID_ACONFIG_TEST_ENABLED_FIXED_RO;
+}
+inline bool enabled_ro() {
+    return true;
+}
+
+}
+
+extern "C" {
+#endif // __cplusplus
+bool com_android_aconfig_test_disabled_fixed_ro();
+bool com_android_aconfig_test_disabled_ro();
+bool com_android_aconfig_test_enabled_fixed_ro();
+bool com_android_aconfig_test_enabled_ro();
+
+#ifdef __cplusplus
+} // extern "C"
+#endif
+

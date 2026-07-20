@@ -1,0 +1,52 @@
+#pragma once
+
+
+// Avoid destruction for thread safety.
+// Only enable this with clang.
+#if defined(__clang__)
+#ifndef ACONFIG_NO_DESTROY
+#define ACONFIG_NO_DESTROY [[clang::no_destroy]]
+#endif
+#else
+#warning "not built with clang disable no_destroy"
+#ifndef ACONFIG_NO_DESTROY
+#define ACONFIG_NO_DESTROY
+#endif
+#endif
+
+
+
+#ifdef __cplusplus
+
+#include <memory>
+
+namespace com::android::aconfig::test {
+
+class flag_provider_interface {
+public:
+    virtual ~flag_provider_interface() = default;
+    virtual bool member_flag_1() = 0;
+    virtual bool member_flag_2() = 0;
+};
+
+ACONFIG_NO_DESTROY extern std::unique_ptr<flag_provider_interface> provider_;
+
+
+inline bool member_flag_1() {
+    return provider_->member_flag_1();
+}
+inline bool member_flag_2() {
+    return provider_->member_flag_2();
+}
+
+}
+
+extern "C" {
+#endif // __cplusplus
+bool com_android_aconfig_test_member_flag_1();
+bool com_android_aconfig_test_member_flag_2();
+
+#ifdef __cplusplus
+} // extern "C"
+#endif
+

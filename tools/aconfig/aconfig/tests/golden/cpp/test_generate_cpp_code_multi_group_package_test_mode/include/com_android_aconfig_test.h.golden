@@ -1,0 +1,58 @@
+#pragma once
+
+
+
+
+
+#ifdef __cplusplus
+
+#include <memory>
+
+namespace com::android::aconfig::test {
+
+class flag_provider_interface {
+public:
+    virtual ~flag_provider_interface() = default;
+    virtual bool member_flag_1() = 0;
+    virtual bool member_flag_2() = 0;
+    virtual void member_flag_1(bool val) = 0;
+    virtual void member_flag_2(bool val) = 0;
+
+    virtual void reset_flags() {}
+};
+
+ extern std::unique_ptr<flag_provider_interface> provider_;
+
+
+inline bool member_flag_1() {
+    return provider_->member_flag_1();
+}
+inline void member_flag_1(bool val) {
+    provider_->member_flag_1(val);
+}
+inline bool member_flag_2() {
+    return provider_->member_flag_2();
+}
+inline void member_flag_2(bool val) {
+    provider_->member_flag_2(val);
+}
+inline void reset_flags() {
+    return provider_->reset_flags();
+}
+
+}
+
+extern "C" {
+#endif // __cplusplus
+bool com_android_aconfig_test_member_flag_1();
+
+void set_com_android_aconfig_test_member_flag_1(bool val);
+bool com_android_aconfig_test_member_flag_2();
+
+void set_com_android_aconfig_test_member_flag_2(bool val);
+void com_android_aconfig_test_reset_flags();
+
+#ifdef __cplusplus
+} // extern "C"
+#endif
+
