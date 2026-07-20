@@ -178,6 +178,7 @@ PRODUCT_PACKAGES += \
     libgui \
     libhardware \
     libhardware_legacy \
+    libhid_jni \
     libincident \
     libinput \
     libinputflinger \
