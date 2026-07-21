@@ -302,7 +302,7 @@ current_product_makefile :=
 # TODO(b/308187268): Remove this denylist mechanism
 # Use PRODUCT_PACKAGES to determine if this is an aosp product. aosp products do not use google signed apexes.
 ignore_apex_contributions :=
-ifeq (,$(filter com.google.android.conscrypt% com.google.android.go.conscrypt% com.google.android.extservices% com.google.android.go.extservices%,$(PRODUCT_PACKAGES)))
+ifeq (,$(filter com.google.android.conscrypt% com.google.android.go.conscrypt% com.google.android.extservices% com.google.android.go.extservices% com.google.android.tzdata%,$(PRODUCT_PACKAGES)))
   ignore_apex_contributions := true
 endif
 ifeq (true,$(PRODUCT_MODULE_BUILD_FROM_SOURCE))
