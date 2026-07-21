@@ -263,7 +263,6 @@ pub mod flag_value {
             );
         } else {
             ensure!(fv.has_state(), "bad flag value: missing state");
-            ensure!(fv.has_permission(), "bad flag value: missing permission");
         }
 
         let values_check = [fv.state() == ProtoFlagState::ENABLED, fv.has_value_int()];
@@ -964,8 +963,8 @@ flag_value {
         assert_eq!(error.to_string(), "bad flag value: missing state");
         assert!(format!("{error:?}").contains("bad flag value: missing state"));
 
-        // bad input: missing permission in flag value
-        let error = flag_values::try_from_text_proto(
+        // valid input: missing permission in flag value (inherits build default permission)
+        let flag_values = flag_values::try_from_text_proto(
             r#"
 flag_value {
     package: "com.first"
@@ -974,9 +973,8 @@ flag_value {
 }
 "#,
         )
-        .unwrap_err();
-        assert_eq!(error.to_string(), "bad flag value: missing permission");
-        assert!(format!("{error:?}").contains("bad flag value: missing permission"));
+        .unwrap();
+        assert_eq!(flag_values.flag_value.len(), 1);
 
         // valid input: valid flag values of all types.
         let flag_values = flag_values::try_from_text_proto(
