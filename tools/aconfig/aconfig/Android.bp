@@ -81,6 +81,7 @@ rust_test_host {
     data: [
         "tests/golden/java/**/*.java.golden",
         "tests/golden/cpp/**/*.golden",
+        "tests/golden/rust/**/*.golden",
     ],
 }
 
