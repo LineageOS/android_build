@@ -7,6 +7,9 @@
 #ifdef __cplusplus
 
 #include <memory>
+#include <string>
+
+
 
 namespace com::android::aconfig::test {
 
@@ -22,6 +25,22 @@ public:
 };
 
  extern std::unique_ptr<flag_provider_interface> provider_;
+
+/**
+ * Creates a flag provider instance for internal testing purposes.
+ *
+ * This allows test suites and integration harnesses to instantiate a provider
+ * configured with a custom storage directory rather than the default system storage.
+ *
+ * Safety & Security Note:
+ * On Android devices, specifying a custom storage directory (different from "/metadata/aconfig")
+ * is strictly restricted to debuggable builds (ro.debuggable=1). On non-debuggable user builds,
+ * custom directory requests will log an error and fall back to "/metadata/aconfig".
+ *
+ * @param storage_dir The custom storage root path, or empty to use the default.
+ * @return A unique_ptr to the newly instantiated flag_provider_interface.
+ */
+std::unique_ptr<flag_provider_interface> get_flag_provider_for_internal_testing(const std::string& storage_dir = "");
 
 
 inline bool member_flag_1() {

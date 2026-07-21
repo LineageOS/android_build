@@ -7,29 +7,24 @@
 #define ALOGE(...) __android_log_print(ANDROID_LOG_ERROR, LOG_TAG, __VA_ARGS__)
 #define ALOGI(...) __android_log_print(ANDROID_LOG_INFO, LOG_TAG, __VA_ARGS__)
 
+#if defined(__ANDROID__)
+#include <sys/system_properties.h>
+#include <cstring>
+#endif
+
 #include <unordered_map>
 #include <string>
 #include <cstdint>
 
 namespace com::android::aconfig::test {
 
-    class flag_provider : public flag_provider_interface {
-    private:
-        std::unordered_map<std::string, bool> bool_overrides_;
-        std::unordered_map<std::string, int64_t> i64_overrides_;
-
-    
-        uint32_t boolean_start_index_;
-        
-        
-        uint32_t int_start_index_;
-        
-        std::unique_ptr<aconfig_storage::MappedStorageFile> flag_value_file_;
-        bool package_exists_in_storage_;
-        
-
+class flag_provider : public flag_provider_interface {
     public:
-    flag_provider()
+        flag_provider()
+            : flag_provider("/metadata/aconfig")
+        {}
+
+        flag_provider(const std::string& storage_dir)
             : bool_overrides_()
             , i64_overrides_()
             
@@ -42,12 +37,251 @@ namespace com::android::aconfig::test {
             
             , package_exists_in_storage_(true) {
 
-// Storage files are only available on Android, not on host.
+            init_storage(storage_dir);
+        }
+
+        virtual ~flag_provider() = default;
+
+        
+        virtual bool disabled_ro() override {
+            auto it = bool_overrides_.find("disabled_ro");
+            if (it != bool_overrides_.end()) {
+                return it->second;
+            } else {
+                return false;
+            }
+        }
+
+        virtual void disabled_ro(bool val) override {
+            bool_overrides_["disabled_ro"] = val;
+        }
+        
+        virtual bool disabled_rw() override {
+            auto it = bool_overrides_.find("disabled_rw");
+            if (it != bool_overrides_.end()) {
+                return it->second;
+            } else {
+                if (!package_exists_in_storage_) {
+                        return false;
+                    }
+                    
+                    auto value = aconfig_storage::get_boolean_flag_value(
+                        *flag_value_file_,
+                        boolean_start_index_ + 0);
+
+                    if (!value.ok()) {
+                        ALOGE("error: failed to read flag value: %s", value.error().c_str());
+                        return false;
+                    } else {
+                        return *value;
+                    }
+            }
+        }
+
+        virtual void disabled_rw(bool val) override {
+            bool_overrides_["disabled_rw"] = val;
+        }
+        
+        virtual bool disabled_rw_exported() override {
+            auto it = bool_overrides_.find("disabled_rw_exported");
+            if (it != bool_overrides_.end()) {
+                return it->second;
+            } else {
+                if (!package_exists_in_storage_) {
+                        return false;
+                    }
+                    
+                    auto value = aconfig_storage::get_boolean_flag_value(
+                        *flag_value_file_,
+                        boolean_start_index_ + 1);
+
+                    if (!value.ok()) {
+                        ALOGE("error: failed to read flag value: %s", value.error().c_str());
+                        return false;
+                    } else {
+                        return *value;
+                    }
+            }
+        }
+
+        virtual void disabled_rw_exported(bool val) override {
+            bool_overrides_["disabled_rw_exported"] = val;
+        }
+        
+        virtual bool disabled_rw_in_other_namespace() override {
+            auto it = bool_overrides_.find("disabled_rw_in_other_namespace");
+            if (it != bool_overrides_.end()) {
+                return it->second;
+            } else {
+                if (!package_exists_in_storage_) {
+                        return false;
+                    }
+                    
+                    auto value = aconfig_storage::get_boolean_flag_value(
+                        *flag_value_file_,
+                        boolean_start_index_ + 2);
+
+                    if (!value.ok()) {
+                        ALOGE("error: failed to read flag value: %s", value.error().c_str());
+                        return false;
+                    } else {
+                        return *value;
+                    }
+            }
+        }
+
+        virtual void disabled_rw_in_other_namespace(bool val) override {
+            bool_overrides_["disabled_rw_in_other_namespace"] = val;
+        }
+        
+        virtual bool enabled_fixed_ro() override {
+            auto it = bool_overrides_.find("enabled_fixed_ro");
+            if (it != bool_overrides_.end()) {
+                return it->second;
+            } else {
+                return true;
+            }
+        }
+
+        virtual void enabled_fixed_ro(bool val) override {
+            bool_overrides_["enabled_fixed_ro"] = val;
+        }
+        
+        virtual bool enabled_fixed_ro_exported() override {
+            auto it = bool_overrides_.find("enabled_fixed_ro_exported");
+            if (it != bool_overrides_.end()) {
+                return it->second;
+            } else {
+                return true;
+            }
+        }
+
+        virtual void enabled_fixed_ro_exported(bool val) override {
+            bool_overrides_["enabled_fixed_ro_exported"] = val;
+        }
+        
+        virtual bool enabled_ro() override {
+            auto it = bool_overrides_.find("enabled_ro");
+            if (it != bool_overrides_.end()) {
+                return it->second;
+            } else {
+                return true;
+            }
+        }
+
+        virtual void enabled_ro(bool val) override {
+            bool_overrides_["enabled_ro"] = val;
+        }
+        
+        virtual bool enabled_ro_exported() override {
+            auto it = bool_overrides_.find("enabled_ro_exported");
+            if (it != bool_overrides_.end()) {
+                return it->second;
+            } else {
+                return true;
+            }
+        }
+
+        virtual void enabled_ro_exported(bool val) override {
+            bool_overrides_["enabled_ro_exported"] = val;
+        }
+        
+        virtual bool enabled_rw() override {
+            auto it = bool_overrides_.find("enabled_rw");
+            if (it != bool_overrides_.end()) {
+                return it->second;
+            } else {
+                if (!package_exists_in_storage_) {
+                        return true;
+                    }
+                    
+                    auto value = aconfig_storage::get_boolean_flag_value(
+                        *flag_value_file_,
+                        boolean_start_index_ + 7);
+
+                    if (!value.ok()) {
+                        ALOGE("error: failed to read flag value: %s", value.error().c_str());
+                        return true;
+                    } else {
+                        return *value;
+                    }
+            }
+        }
+
+        virtual void enabled_rw(bool val) override {
+            bool_overrides_["enabled_rw"] = val;
+        }
+        
+        virtual int64_t ro_int_flag() override {
+            auto it = i64_overrides_.find("ro_int_flag");
+            if (it != i64_overrides_.end()) {
+                return it->second;
+            } else {
+                return -11;
+            }
+        }
+
+        virtual void ro_int_flag(int64_t val) override {
+            i64_overrides_["ro_int_flag"] = val;
+        }
+        
+        virtual int64_t rw_int_flag() override {
+            auto it = i64_overrides_.find("rw_int_flag");
+            if (it != i64_overrides_.end()) {
+                return it->second;
+            } else {
+                if (!package_exists_in_storage_) {
+                        return 44;
+                    }
+                    
+                    auto value = aconfig_storage::get_int64_flag_value(
+                        *flag_value_file_,
+                        int_start_index_ + 9);
+
+                    if (!value.ok()) {
+                        ALOGE("error: failed to read flag value: %s", value.error().c_str());
+                        return 44;
+                    } else {
+                        return *value;
+                    }
+            }
+        }
+
+        virtual void rw_int_flag(int64_t val) override {
+            i64_overrides_["rw_int_flag"] = val;
+        }
+        
+
+        virtual void reset_flags() override {
+            bool_overrides_.clear();
+            i64_overrides_.clear();
+        }
+
+    private:
+        void init_storage(const std::string& storage_dir) {
+            // Storage files are only available on Android, not on host.
 #ifndef __ANDROID__
             package_exists_in_storage_ = false;
             return;
 #endif
-            auto package_map_file_ret = aconfig_storage::get_mapped_file(
+
+            std::string resolved_dir = storage_dir.empty() ? "/metadata/aconfig" : storage_dir;
+
+#if defined(__ANDROID__)
+            if (resolved_dir != "/metadata/aconfig") {
+                char prop_val[PROP_VALUE_MAX];
+                memset(prop_val, 0, sizeof(prop_val));
+                int len = __system_property_get("ro.debuggable", prop_val);
+                bool is_debuggable = (len > 0 && strcmp(prop_val, "1") == 0);
+                if (!is_debuggable) {
+                    ALOGE("error: custom storage directory '%s' is only allowed on debuggable builds", resolved_dir.c_str());
+                    resolved_dir = "/metadata/aconfig";
+                }
+            }
+#endif
+
+            auto package_map_file_ret = aconfig_storage::private_internal_api::get_mapped_file_impl(
+                 resolved_dir,
                  "system",
                  aconfig_storage::StorageFileType::package_map);
 
@@ -74,7 +308,8 @@ namespace com::android::aconfig::test {
                 int_start_index_ = context->int_start_index;
             }
 
-            auto flag_value_file = aconfig_storage::get_mapped_file(
+            auto flag_value_file = aconfig_storage::private_internal_api::get_mapped_file_impl(
+                resolved_dir,
                 "system",
                 aconfig_storage::StorageFileType::flag_val);
             if (!flag_value_file.ok()) {
@@ -89,221 +324,23 @@ namespace com::android::aconfig::test {
 
         }
 
-    
-        virtual bool disabled_ro() override {
-            auto it = bool_overrides_.find("disabled_ro");
-            if (it != bool_overrides_.end()) {
-                return it->second;
-            } else {
-                return false;
-            }
-        }
-
-        virtual void disabled_ro(bool val) override {
-            bool_overrides_["disabled_ro"] = val;
-        }
-    
-        virtual bool disabled_rw() override {
-            auto it = bool_overrides_.find("disabled_rw");
-            if (it != bool_overrides_.end()) {
-                return it->second;
-            } else {
-                if (!package_exists_in_storage_) {
-                        return false;
-                    }
-                    
-                    auto value = aconfig_storage::get_boolean_flag_value(
-                        *flag_value_file_,
-                        boolean_start_index_ + 0);
-
-                    if (!value.ok()) {
-                        ALOGE("error: failed to read flag value: %s", value.error().c_str());
-                        return false;
-                    } else {
-                        return *value;
-                    }
-            }
-        }
-
-        virtual void disabled_rw(bool val) override {
-            bool_overrides_["disabled_rw"] = val;
-        }
-    
-        virtual bool disabled_rw_exported() override {
-            auto it = bool_overrides_.find("disabled_rw_exported");
-            if (it != bool_overrides_.end()) {
-                return it->second;
-            } else {
-                if (!package_exists_in_storage_) {
-                        return false;
-                    }
-                    
-                    auto value = aconfig_storage::get_boolean_flag_value(
-                        *flag_value_file_,
-                        boolean_start_index_ + 1);
-
-                    if (!value.ok()) {
-                        ALOGE("error: failed to read flag value: %s", value.error().c_str());
-                        return false;
-                    } else {
-                        return *value;
-                    }
-            }
-        }
-
-        virtual void disabled_rw_exported(bool val) override {
-            bool_overrides_["disabled_rw_exported"] = val;
-        }
-    
-        virtual bool disabled_rw_in_other_namespace() override {
-            auto it = bool_overrides_.find("disabled_rw_in_other_namespace");
-            if (it != bool_overrides_.end()) {
-                return it->second;
-            } else {
-                if (!package_exists_in_storage_) {
-                        return false;
-                    }
-                    
-                    auto value = aconfig_storage::get_boolean_flag_value(
-                        *flag_value_file_,
-                        boolean_start_index_ + 2);
-
-                    if (!value.ok()) {
-                        ALOGE("error: failed to read flag value: %s", value.error().c_str());
-                        return false;
-                    } else {
-                        return *value;
-                    }
-            }
-        }
-
-        virtual void disabled_rw_in_other_namespace(bool val) override {
-            bool_overrides_["disabled_rw_in_other_namespace"] = val;
-        }
-    
-        virtual bool enabled_fixed_ro() override {
-            auto it = bool_overrides_.find("enabled_fixed_ro");
-            if (it != bool_overrides_.end()) {
-                return it->second;
-            } else {
-                return true;
-            }
-        }
-
-        virtual void enabled_fixed_ro(bool val) override {
-            bool_overrides_["enabled_fixed_ro"] = val;
-        }
-    
-        virtual bool enabled_fixed_ro_exported() override {
-            auto it = bool_overrides_.find("enabled_fixed_ro_exported");
-            if (it != bool_overrides_.end()) {
-                return it->second;
-            } else {
-                return true;
-            }
-        }
-
-        virtual void enabled_fixed_ro_exported(bool val) override {
-            bool_overrides_["enabled_fixed_ro_exported"] = val;
-        }
-    
-        virtual bool enabled_ro() override {
-            auto it = bool_overrides_.find("enabled_ro");
-            if (it != bool_overrides_.end()) {
-                return it->second;
-            } else {
-                return true;
-            }
-        }
-
-        virtual void enabled_ro(bool val) override {
-            bool_overrides_["enabled_ro"] = val;
-        }
-    
-        virtual bool enabled_ro_exported() override {
-            auto it = bool_overrides_.find("enabled_ro_exported");
-            if (it != bool_overrides_.end()) {
-                return it->second;
-            } else {
-                return true;
-            }
-        }
-
-        virtual void enabled_ro_exported(bool val) override {
-            bool_overrides_["enabled_ro_exported"] = val;
-        }
-    
-        virtual bool enabled_rw() override {
-            auto it = bool_overrides_.find("enabled_rw");
-            if (it != bool_overrides_.end()) {
-                return it->second;
-            } else {
-                if (!package_exists_in_storage_) {
-                        return true;
-                    }
-                    
-                    auto value = aconfig_storage::get_boolean_flag_value(
-                        *flag_value_file_,
-                        boolean_start_index_ + 7);
-
-                    if (!value.ok()) {
-                        ALOGE("error: failed to read flag value: %s", value.error().c_str());
-                        return true;
-                    } else {
-                        return *value;
-                    }
-            }
-        }
-
-        virtual void enabled_rw(bool val) override {
-            bool_overrides_["enabled_rw"] = val;
-        }
-    
-        virtual int64_t ro_int_flag() override {
-            auto it = i64_overrides_.find("ro_int_flag");
-            if (it != i64_overrides_.end()) {
-                return it->second;
-            } else {
-                return -11;
-            }
-        }
-
-        virtual void ro_int_flag(int64_t val) override {
-            i64_overrides_["ro_int_flag"] = val;
-        }
-    
-        virtual int64_t rw_int_flag() override {
-            auto it = i64_overrides_.find("rw_int_flag");
-            if (it != i64_overrides_.end()) {
-                return it->second;
-            } else {
-                if (!package_exists_in_storage_) {
-                        return 44;
-                    }
-                    
-                    auto value = aconfig_storage::get_int64_flag_value(
-                        *flag_value_file_,
-                        int_start_index_ + 9);
-
-                    if (!value.ok()) {
-                        ALOGE("error: failed to read flag value: %s", value.error().c_str());
-                        return 44;
-                    } else {
-                        return *value;
-                    }
-            }
-        }
-
-        virtual void rw_int_flag(int64_t val) override {
-            i64_overrides_["rw_int_flag"] = val;
-        }
-    
-
-        virtual void reset_flags() override {
-            bool_overrides_.clear();
-            i64_overrides_.clear();
-        }
+    private:
+        std::unordered_map<std::string, bool> bool_overrides_;
+        std::unordered_map<std::string, int64_t> i64_overrides_;
+        
+        uint32_t boolean_start_index_;
+        
+        
+        uint32_t int_start_index_;
+        
+        std::unique_ptr<aconfig_storage::MappedStorageFile> flag_value_file_;
+        bool package_exists_in_storage_;
+        
     };
+
+    std::unique_ptr<flag_provider_interface> get_flag_provider_for_internal_testing(const std::string& storage_dir) {
+        return std::make_unique<flag_provider>(storage_dir);
+    }
 
     static flag_provider_interface* get_provider_instance() {
         static flag_provider* instance_ = new flag_provider();
