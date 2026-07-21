@@ -1,0 +1,44 @@
+//! codegenerated rust flag lib
+use aconfig_storage_read_api::{Mmap, AconfigStorageError, StorageFileType, PackageReadContext, get_mapped_storage_file, get_boolean_flag_value, get_int64_flag_value, get_package_read_context};
+use std::path::Path;
+use std::io::Write;
+use std::sync::LazyLock;
+use log::{log, LevelFilter, Level};
+
+/// flag provider
+pub struct FlagProvider;
+
+
+
+impl FlagProvider {
+
+
+    /// query flag ro_grouped_flag
+    pub fn ro_grouped_flag(&self) -> bool {
+        true
+    }
+
+    /// query flag ro_non_grouped_flag
+    pub fn ro_non_grouped_flag(&self) -> bool {
+        true
+    }
+
+
+}
+
+/// flag provider
+pub static PROVIDER: FlagProvider = FlagProvider;
+
+
+/// query flag ro_grouped_flag
+#[inline(always)]
+pub fn ro_grouped_flag() -> bool {
+    true
+}
+
+/// query flag ro_non_grouped_flag
+#[inline(always)]
+pub fn ro_non_grouped_flag() -> bool {
+    true
+}
+

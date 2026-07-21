@@ -1,0 +1,134 @@
+//! codegenerated rust flag lib
+use aconfig_storage_read_api::{Mmap, AconfigStorageError, StorageFileType, PackageReadContext, get_mapped_storage_file, get_boolean_flag_value, get_int64_flag_value, get_package_read_context};
+use std::collections::BTreeMap;
+use std::path::Path;
+use std::io::Write;
+use std::sync::{LazyLock, Mutex};
+use log::{log, LevelFilter, Level};
+
+/// flag provider
+pub struct FlagProvider {
+    bool_overrides: BTreeMap<&'static str, bool>,
+    i64_overrides: BTreeMap<&'static str, i64>,
+}
+
+static PACKAGE_CONTEXT: LazyLock<Result<Option<PackageReadContext>, AconfigStorageError>> = LazyLock::new(|| unsafe {
+    get_mapped_storage_file("system", StorageFileType::PackageMap)
+    .and_then(|package_map| get_package_read_context(&package_map, "com.android.aconfig.test"))
+});
+static COM_ANDROID_ACONFIG_TEST_GROUP_PACKAGE_CONTEXT: LazyLock<Result<Option<PackageReadContext>, AconfigStorageError>> = LazyLock::new(|| unsafe {
+    get_mapped_storage_file("system", StorageFileType::PackageMap)
+    .and_then(|package_map| get_package_read_context(&package_map, "com.android.aconfig.test.group"))
+});
+
+static FLAG_VAL_MAP: LazyLock<Result<Mmap, AconfigStorageError>> = LazyLock::new(|| unsafe {
+    get_mapped_storage_file("system", StorageFileType::FlagVal)
+});
+/// flag value cache for rw_grouped_flag
+static CACHED_rw_grouped_flag: LazyLock<bool> = LazyLock::new(|| {
+
+    let flag_value_result = FLAG_VAL_MAP
+        .as_ref()
+        .map_err(|err| format!("failed to get flag val map: {err}"))
+        .and_then(|flag_val_map| {
+            COM_ANDROID_ACONFIG_TEST_GROUP_PACKAGE_CONTEXT
+                .as_ref()
+                .map_err(|err| format!("failed to get package read context: {err}"))
+                .and_then(|package_context| {
+                    match package_context {
+                        Some(context) => {
+                            get_boolean_flag_value(&flag_val_map, context.boolean_start_index + 0)
+                                .map_err(|err| format!("failed to get flag: {err}"))
+                        },
+                        None => {
+                            log!(Level::Error, "no context found for package com.android.aconfig.test.group");
+                            Err(format!("failed to flag package com.android.aconfig.test.group"))
+                        }
+                    }
+                })
+            });
+
+    match flag_value_result {
+        Ok(flag_value) => {
+            return flag_value;
+        },
+        Err(err) => {
+            log!(Level::Error, "aconfig_rust_codegen: error: {err}");
+            return true;
+        }
+    }
+
+});
+
+impl FlagProvider {
+
+    /// query flag ro_grouped_flag
+    pub fn ro_grouped_flag(&self) -> bool {
+        self.bool_overrides.get("ro_grouped_flag").copied().unwrap_or(
+        true
+        )
+    }
+
+    /// set flag ro_grouped_flag
+    pub fn set_ro_grouped_flag(&mut self, val: bool) {
+        self.bool_overrides.insert("ro_grouped_flag", val);
+    }
+
+    /// query flag rw_grouped_flag
+    pub fn rw_grouped_flag(&self) -> bool {
+        self.bool_overrides.get("rw_grouped_flag").copied().unwrap_or(
+        *CACHED_rw_grouped_flag
+        )
+    }
+
+    /// set flag rw_grouped_flag
+    pub fn set_rw_grouped_flag(&mut self, val: bool) {
+        self.bool_overrides.insert("rw_grouped_flag", val);
+    }
+
+
+    /// clear all flag overrides
+    pub fn reset_flags(&mut self) {
+        self.bool_overrides.clear();
+        self.i64_overrides.clear();
+    }
+}
+
+/// flag provider
+pub static PROVIDER: Mutex<FlagProvider> = Mutex::new(
+    FlagProvider {
+        bool_overrides: BTreeMap::new(),
+        i64_overrides: BTreeMap::new(),
+    }
+);
+
+
+/// query flag ro_grouped_flag
+#[inline(always)]
+pub fn ro_grouped_flag() -> bool {
+    PROVIDER.lock().unwrap().ro_grouped_flag()
+}
+
+/// set flag ro_grouped_flag
+#[inline(always)]
+pub fn set_ro_grouped_flag(val: bool) {
+    PROVIDER.lock().unwrap().set_ro_grouped_flag(val);
+}
+
+/// query flag rw_grouped_flag
+#[inline(always)]
+pub fn rw_grouped_flag() -> bool {
+    PROVIDER.lock().unwrap().rw_grouped_flag()
+}
+
+/// set flag rw_grouped_flag
+#[inline(always)]
+pub fn set_rw_grouped_flag(val: bool) {
+    PROVIDER.lock().unwrap().set_rw_grouped_flag(val);
+}
+
+
+/// clear all flag override
+pub fn reset_flags() {
+    PROVIDER.lock().unwrap().reset_flags()
+}

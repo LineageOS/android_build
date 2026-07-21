@@ -1,0 +1,125 @@
+//! codegenerated rust flag lib
+use aconfig_storage_read_api::{Mmap, AconfigStorageError, StorageFileType, PackageReadContext, get_mapped_storage_file, get_boolean_flag_value, get_int64_flag_value, get_package_read_context};
+use std::path::Path;
+use std::io::Write;
+use std::sync::LazyLock;
+use log::{log, LevelFilter, Level};
+
+/// flag provider
+pub struct FlagProvider;
+
+static PACKAGE_CONTEXT: LazyLock<Result<Option<PackageReadContext>, AconfigStorageError>> = LazyLock::new(|| unsafe {
+    get_mapped_storage_file("system", StorageFileType::PackageMap)
+    .and_then(|package_map| get_package_read_context(&package_map, "com.android.aconfig.test"))
+});
+static COM_ANDROID_ACONFIG_TEST_GROUP_PACKAGE_CONTEXT: LazyLock<Result<Option<PackageReadContext>, AconfigStorageError>> = LazyLock::new(|| unsafe {
+    get_mapped_storage_file("system", StorageFileType::PackageMap)
+    .and_then(|package_map| get_package_read_context(&package_map, "com.android.aconfig.test.group"))
+});
+
+static FLAG_VAL_MAP: LazyLock<Result<Mmap, AconfigStorageError>> = LazyLock::new(|| unsafe {
+    get_mapped_storage_file("system", StorageFileType::FlagVal)
+});
+/// flag value cache for member_flag
+static CACHED_member_flag: LazyLock<bool> = LazyLock::new(|| {
+
+    let flag_value_result = FLAG_VAL_MAP
+        .as_ref()
+        .map_err(|err| format!("failed to get flag val map: {err}"))
+        .and_then(|flag_val_map| {
+            COM_ANDROID_ACONFIG_TEST_GROUP_PACKAGE_CONTEXT
+                .as_ref()
+                .map_err(|err| format!("failed to get package read context: {err}"))
+                .and_then(|package_context| {
+                    match package_context {
+                        Some(context) => {
+                            get_boolean_flag_value(&flag_val_map, context.boolean_start_index + 1)
+                                .map_err(|err| format!("failed to get flag: {err}"))
+                        },
+                        None => {
+                            log!(Level::Error, "no context found for package com.android.aconfig.test.group");
+                            Err(format!("failed to flag package com.android.aconfig.test.group"))
+                        }
+                    }
+                })
+            });
+
+    match flag_value_result {
+        Ok(flag_value) => {
+            return flag_value;
+        },
+        Err(err) => {
+            log!(Level::Error, "aconfig_rust_codegen: error: {err}");
+            return true;
+        }
+    }
+
+});
+/// flag value cache for non_grouped_flag
+static CACHED_non_grouped_flag: LazyLock<bool> = LazyLock::new(|| {
+
+    let flag_value_result = FLAG_VAL_MAP
+        .as_ref()
+        .map_err(|err| format!("failed to get flag val map: {err}"))
+        .and_then(|flag_val_map| {
+            PACKAGE_CONTEXT
+                .as_ref()
+                .map_err(|err| format!("failed to get package read context: {err}"))
+                .and_then(|package_context| {
+                    match package_context {
+                        Some(context) => {
+                            get_boolean_flag_value(&flag_val_map, context.boolean_start_index + 1)
+                                .map_err(|err| format!("failed to get flag: {err}"))
+                        },
+                        None => {
+                            log!(Level::Error, "no context found for package com.android.aconfig.test");
+                            Err(format!("failed to flag package com.android.aconfig.test"))
+                        }
+                    }
+                })
+            });
+
+    match flag_value_result {
+        Ok(flag_value) => {
+            return flag_value;
+        },
+        Err(err) => {
+            log!(Level::Error, "aconfig_rust_codegen: error: {err}");
+            return true;
+        }
+    }
+
+});
+
+impl FlagProvider {
+
+
+    /// query flag member_flag
+    pub fn member_flag(&self) -> bool {
+        *CACHED_member_flag
+    }
+
+    /// query flag non_grouped_flag
+    pub fn non_grouped_flag(&self) -> bool {
+        *CACHED_non_grouped_flag
+    }
+
+
+}
+
+/// flag provider
+pub static PROVIDER: FlagProvider = FlagProvider;
+
+
+/// query flag member_flag
+#[inline(always)]
+pub fn member_flag() -> bool {
+    PROVIDER.member_flag()
+}
+
+/// query flag non_grouped_flag
+#[inline(always)]
+pub fn non_grouped_flag() -> bool {
+    PROVIDER.non_grouped_flag()
+}
+
