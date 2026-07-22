@@ -440,7 +440,8 @@ def generate_sbom_for_unbundled_apk():
     reader = csv.DictReader(sbom_metadata_file)
     doc = sbom_data.Document(name=args.build_version,
                              namespace=f'https://www.google.com/sbom/spdx/android/{args.build_version}',
-                             creators=['Organization: ' + args.product_mfr])
+                             creators=['Organization: ' + args.product_mfr,
+                                       'Tool: Android Build Systems generate-sbom'])
     for installed_file_metadata in reader:
       installed_file = installed_file_metadata['installed_file']
       if args.output_file != installed_file_metadata['build_output_path'] + '.spdx.json':
@@ -502,7 +503,8 @@ def main():
     doc_name = f'{args.build_version}/{args.module_name}'
   doc = sbom_data.Document(name=doc_name,
                            namespace=f'https://www.google.com/sbom/spdx/android/{doc_name}',
-                           creators=['Organization: ' + args.product_mfr],
+                           creators=['Organization: ' + args.product_mfr,
+                                     'Tool: Android Build Systems generate-sbom'],
                            describes=product_package_id)
   if not args.unbundled_apex:
     doc.packages.append(product_package)
