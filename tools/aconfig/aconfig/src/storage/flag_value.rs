@@ -14,13 +14,13 @@
  * limitations under the License.
  */
 
-use crate::commands::{assign_flag_ids, should_include_flag, UNINITIALIZED_INT_FLAG_VALUE};
+use crate::commands::{UNINITIALIZED_INT_FLAG_VALUE, assign_flag_ids, should_include_flag};
 use crate::storage::FlagPackage;
 use aconfig_protos::ProtoFlagState;
 use aconfig_storage_file::{
-    check_int_flag_support, FlagValueHeader, FlagValueList, StorageFileType, INT_FLAG_MIN_VERSION,
+    FlagValueHeader, FlagValueList, INT_FLAG_MIN_VERSION, StorageFileType, check_int_flag_support,
 };
-use anyhow::{anyhow, Result};
+use anyhow::{Result, anyhow};
 
 fn new_header(
     container: &str,

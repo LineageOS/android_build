@@ -17,7 +17,7 @@
 use anyhow::Result;
 
 use aconfig_storage_file::{
-    get_table_size, PackageTable, PackageTableHeader, PackageTableNode, StorageFileType,
+    PackageTable, PackageTableHeader, PackageTableNode, StorageFileType, get_table_size,
 };
 
 use crate::storage::FlagPackage;

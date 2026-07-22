@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-use anyhow::{ensure, Result};
+use anyhow::{Result, ensure};
 use serde::Serialize;
 use tinytemplate::TinyTemplate;
 
@@ -25,7 +25,7 @@ use aconfig_protos::{
 
 use std::collections::HashMap;
 
-use crate::codegen::{self, get_flag_offset_in_storage_file, CodegenMode};
+use crate::codegen::{self, CodegenMode, get_flag_offset_in_storage_file};
 use crate::commands::OutputFile;
 
 pub fn generate_rust_code(

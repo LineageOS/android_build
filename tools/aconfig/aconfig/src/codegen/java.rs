@@ -14,13 +14,13 @@
 * limitations under the License.
 */
 
-use anyhow::{ensure, Result};
+use anyhow::{Result, ensure};
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 use tinytemplate::TinyTemplate;
 
-use crate::codegen::{self, get_flag_offset_in_storage_file, CodegenMode};
+use crate::codegen::{self, CodegenMode, get_flag_offset_in_storage_file};
 use crate::commands::OutputFile;
 use aconfig_protos::{
     ProtoFlagPermission, ProtoFlagState, ProtoFlagStorageBackend, ProtoFlagType, ProtoParsedFlag,

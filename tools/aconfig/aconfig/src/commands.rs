@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-use anyhow::{anyhow, bail, ensure, Context, Result};
+use anyhow::{Context, Result, anyhow, bail, ensure};
 use convert_finalized_flags::FinalizedFlagMap;
 use itertools::Itertools;
 use protobuf::Message;
@@ -26,10 +26,10 @@ use std::hash::Hasher;
 use std::io::Read;
 use std::path::PathBuf;
 
-use crate::codegen::cpp::generate_cpp_code;
-use crate::codegen::java::{generate_java_code, JavaCodegenConfig};
-use crate::codegen::rust::generate_rust_code;
 use crate::codegen::CodegenMode;
+use crate::codegen::cpp::generate_cpp_code;
+use crate::codegen::java::{JavaCodegenConfig, generate_java_code};
+use crate::codegen::rust::generate_rust_code;
 use crate::dump::{DumpFormat, DumpPredicate};
 use crate::storage::generate_storage_file;
 use aconfig_protos::{
@@ -37,8 +37,8 @@ use aconfig_protos::{
     ProtoFlagStorageBackend, ProtoFlagType, ProtoGroupInfo, ProtoParsedFlag, ProtoParsedFlags,
     ProtoTracepoint,
 };
-use aconfig_storage_file::sip_hasher13::SipHasher13;
 use aconfig_storage_file::StorageFileType;
+use aconfig_storage_file::sip_hasher13::SipHasher13;
 
 pub struct Input {
     pub source: String,
@@ -430,6 +430,25 @@ pub fn parse_flags(
                     .any(|other| other.fully_qualified_name() == parsed_flag.fully_qualified_name())
                 {
                     parsed_flags.parsed_flag.push(parsed_flag);
+                }
+            }
+        }
+    }
+
+    for i in 0..parsed_flags.parsed_flag.len() {
+        if let Some(gi) = parsed_flags.parsed_flag[i].group_info.as_ref() {
+            if gi.is_group_activated() {
+                if let Some(group) = gi.group.as_ref() {
+                    let group_package = group.package().to_string();
+                    let group_name = group.name().to_string();
+                    if let Some(group_flag) = parsed_flags
+                        .parsed_flag
+                        .iter()
+                        .find(|pf| pf.package() == group_package && pf.name() == group_name)
+                    {
+                        let group_perm = group_flag.permission();
+                        parsed_flags.parsed_flag[i].set_permission(group_perm);
+                    }
                 }
             }
         }
@@ -1146,8 +1165,10 @@ mod tests {
             /*allow_int= */ true,
         )
         .unwrap_err();
-        assert!(format!("{:?}", error)
-            .contains("is a group flag, so it cannot be grouped by another flag"));
+        assert!(
+            format!("{:?}", error)
+                .contains("is a group flag, so it cannot be grouped by another flag")
+        );
     }
 
     #[test]
@@ -1224,8 +1245,10 @@ mod tests {
             /*allow_int= */ false,
         );
         assert!(result.is_err());
-        assert!(format!("{:?}", result.unwrap_err())
-            .contains("bad flag declaration: int flag usage is not enabled"));
+        assert!(
+            format!("{:?}", result.unwrap_err())
+                .contains("bad flag declaration: int flag usage is not enabled")
+        );
     }
 
     #[test]
@@ -2474,6 +2497,99 @@ parsed_flag {
         assert!(parsed_flags.parsed_flag.iter().any(|f| f.name() == "first"));
         assert!(parsed_flags.parsed_flag.iter().any(|f| f.name() == "group_flag"));
         assert!(parsed_flags.parsed_flag.iter().any(|f| f.name() == "regular_flag"));
+    }
+
+    #[test]
+    fn test_parse_flags_grouped_flag_inherits_permission_from_group_flag() {
+        let flag_declarations = r#"
+        package: "com.first"
+        container: "test"
+        flag {
+            name: "first"
+            namespace: "first_ns"
+            description: "This is the description of the first flag."
+            bug: "123"
+            group {
+                package: "com.group.cache"
+                name: "group_flag"
+            }
+        }
+        "#;
+        let flag_values = r#"
+        flag_value {
+            package: "com.first"
+            name: "first"
+            grouped_by {
+                package: "com.group.cache"
+                name: "group_flag"
+            }
+        }
+        "#;
+        let declaration = vec![Input {
+            source: "declaration".to_string(),
+            reader: Box::new(flag_declarations.as_bytes()),
+        }];
+        let value =
+            vec![Input { source: "value".to_string(), reader: Box::new(flag_values.as_bytes()) }];
+
+        let group_parsed_flags = aconfig_protos::parsed_flags::try_from_text_proto(
+            r#"
+            parsed_flag {
+                package: "com.group.cache"
+                name: "group_flag"
+                namespace: "group_ns"
+                description: "Group flag"
+                bug: "456"
+                state: DISABLED
+                permission: READ_WRITE
+                type: FLAG_TYPE_BOOLEAN
+                container: "test"
+                metadata {
+                    storage: NONE
+                    purpose: PURPOSE_FLAG_GROUP
+                }
+                trace {
+                    source: "group.aconfig"
+                    state: DISABLED
+                    permission: READ_WRITE
+                }
+            }
+            "#,
+        )
+        .unwrap();
+
+        let group_caches = vec![Input {
+            source: "group_cache".to_string(),
+            reader: Box::new(std::io::Cursor::new(group_parsed_flags.write_to_bytes().unwrap())),
+        }];
+
+        let extended_permissions_options = ExtendedPermissionsOptions {
+            default_permission: ProtoFlagPermission::READ_ONLY,
+            allow_read_write: true,
+            force_read_only: false,
+        };
+
+        let flags_bytes = crate::commands::parse_flags(
+            "com.first",
+            "test",
+            declaration,
+            value,
+            None,
+            group_caches,
+            extended_permissions_options,
+            /*allow_int= */ true,
+        )
+        .unwrap();
+
+        let parsed_flags =
+            aconfig_protos::parsed_flags::try_from_binary_proto(&flags_bytes).unwrap();
+
+        let member_flag = parsed_flags
+            .parsed_flag
+            .iter()
+            .find(|f| f.fully_qualified_name() == "com.first.first")
+            .unwrap();
+        assert_eq!(ProtoFlagPermission::READ_WRITE, member_flag.permission());
     }
     #[test]
     fn test_create_rust_lib_with_explicit_package() {

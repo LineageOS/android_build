@@ -29,7 +29,7 @@ use crate::storage::{
     package_table::create_package_table,
 };
 use aconfig_protos::{ProtoFlagType, ProtoParsedFlag, ProtoParsedFlags};
-use aconfig_storage_file::{StorageFileType, INT_FLAG_MIN_VERSION};
+use aconfig_storage_file::{INT_FLAG_MIN_VERSION, StorageFileType};
 
 #[derive(Clone)]
 pub struct FlagPackage<'a> {
