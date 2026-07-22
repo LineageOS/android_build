@@ -87,7 +87,7 @@ pub struct Class {
     #[serde(rename = "sdks")]
     pub sdks: Option<String>,
     #[serde(rename = "module")]
-    pub modelue_text: Option<String>,
+    pub module_text: Option<String>,
     #[serde(default)]
     pub extends: Vec<Extends>,
     #[serde(rename = "method", deserialize_with = "to_map_using_name", default)]

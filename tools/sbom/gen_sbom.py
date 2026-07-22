@@ -747,7 +747,8 @@ def main():
     doc_name = f'{args.build_version}/{args.unbundled_module}'
   doc = sbom_data.Document(name=doc_name,
                            namespace=f'https://www.google.com/sbom/spdx/android/{doc_name}',
-                           creators=['Organization: ' + args.product_mfr],
+                           creators=['Organization: ' + args.product_mfr,
+                                     'Tool: Android Build Systems gen_sbom'],
                            describes=product_package_id)
 
   if not args.unbundled_module:

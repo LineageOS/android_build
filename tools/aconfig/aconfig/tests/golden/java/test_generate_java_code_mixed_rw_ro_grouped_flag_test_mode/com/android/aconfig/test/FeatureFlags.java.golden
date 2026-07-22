@@ -1,0 +1,12 @@
+package com.android.aconfig.test;
+@android.annotation.Hide
+public interface FeatureFlags {
+
+    @com.android.aconfig.annotations.AssumeFalseForR8
+    @com.android.aconfig.annotations.AconfigFlagAccessor
+    boolean roGroupedFlag();
+
+    @com.android.aconfig.annotations.AconfigFlagAccessor
+    boolean rwGroupedFlag();
+
+}

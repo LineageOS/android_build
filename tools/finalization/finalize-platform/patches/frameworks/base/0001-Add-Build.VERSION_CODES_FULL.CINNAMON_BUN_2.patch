@@ -6,7 +6,6 @@ Subject: [PATCH] Add Build.VERSION_CODES_FULL.CINNAMON_BUN_2
 Bug: 511977987
 Test: N/A
 Flag: NONE platform SDK finalization
-Change-Id: I36337a79687fcf864babf23051b5ef86296f57b2
 ---
  core/api/current.txt            | 1 +
  core/java/android/os/Build.java | 7 +++++++
