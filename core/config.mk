@@ -1328,7 +1328,7 @@ endif
 #   1) correctly support SOONG_ONLY=false && USE_BUILD_TIME_DEXOPT=true && USE_SOONG_DEFINED_SYSTEM_IMAGE, or
 #   2) forbid the use of SOONG_ONLY=false && USE_SOONG_DEFINED_SYSTEM_IMAGE.
 ifeq ($(USE_SOONG_DEFINED_SYSTEM_IMAGE),true)
-  ifneq ($(SOONG_ONLY),true)
+  ifneq ($(firstword $(SOONG_ONLY) $(PRODUCT_SOONG_ONLY)),true)
     ifeq ($(USE_BUILD_TIME_DEXOPT),true)
       $(warning Disabling USE_BUILD_TIME_DEXOPT because USE_SOONG_DEFINED_SYSTEM_IMAGE is true and SOONG_ONLY is false; see b/521336985)
       USE_BUILD_TIME_DEXOPT := false
