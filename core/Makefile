@@ -3261,6 +3261,13 @@ $(INTERNAL_VENDOR_RAMDISK_RECOVERY_MEDIA_TARGET): $(MKBOOTFS) $(CUSTOM_RECOVERY_
 	$(hide) cp -f $(CUSTOM_RECOVERY_MEDIA_BINARY) $(PRIVATE_STAGING_DIR)/vendor/bin/recovery_media
 	$(hide) cp -f $(CUSTOM_RECOVERY_MEDIA_RC) $(PRIVATE_STAGING_DIR)/vendor/etc/init/recovery_media.rc
 
+# Add public key for recovery_media AVB verification
+	$(if $(BOARD_AVB_KEY_PATH),,$(error BOARD_AVB_KEY_PATH is not defined))
+	$(hide) mkdir -p $(PRIVATE_STAGING_DIR)/system/etc/security/avb
+	$(hide) $(AVBTOOL) extract_public_key \
+	    --key "$(BOARD_AVB_KEY_PATH)" \
+	    --output $(PRIVATE_STAGING_DIR)/system/etc/security/avb/recovery_media_public_key.bin
+
 	$(hide) cp -f $(MEDIA_INSTALLER_DEPS) $(PRIVATE_STAGING_DIR)/system/bin/
 	$(hide) cp -f $(MEDIA_INSTALLER_LIBS) $(PRIVATE_STAGING_DIR)/system/lib64/
 	$(hide) cp -f $(MEDIA_INSTALLER_LIBS) $(PRIVATE_STAGING_DIR)/vendor/lib64/
