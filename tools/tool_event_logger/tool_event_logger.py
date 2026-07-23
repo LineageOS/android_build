@@ -109,12 +109,18 @@ class ToolEventLogger:
     self._clearcut_client.flush_events()
 
   def _create_tool_event(self):
+    caller = (
+        tool_event_pb2.ToolEvent.AGENT
+        if os.environ.get('ANTIGRAVITY_AGENT') == '1'
+        else tool_event_pb2.ToolEvent.HUMAN
+    )
     return tool_event_pb2.ToolEvent(
         tool_tag=self.tool_tag,
         invocation_id=self.invocation_id,
         user_name=self.user_name,
         host_name=self.host_name,
         source_root=self.source_root,
+        caller=caller,
     )
 
   def _log_clearcut_event(
