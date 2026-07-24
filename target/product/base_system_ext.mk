@@ -37,6 +37,11 @@ ifeq (,$(RELEASE_REMOVE_APPFUNCTION_SIDECAR))
     $(call inherit-product, $(SRC_TARGET_DIR)/product/app_function_extensions.mk)
 endif
 
+# Safety Evaluator System Extension
+ifeq ($(RELEASE_SAFETY_EVALUATOR_EXTENSION),true)
+    $(call inherit-product, $(SRC_TARGET_DIR)/product/safety_evaluator_extensions.mk)
+endif
+
 ifeq ($(RELEASE_DISABLE_WIFICOND),true)
     # Devices shipping API Level 33 and below may rely on wificond to
     # implement libwifikeystorehal
