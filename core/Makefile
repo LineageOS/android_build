@@ -2267,6 +2267,7 @@ $(if $(BOARD_$(_var)IMAGE_EROFS_COMPRESSOR),$(hide) echo "$(1)_erofs_compressor=
 $(if $(BOARD_$(_var)IMAGE_EROFS_COMPRESS_HINTS),$(hide) echo "$(1)_erofs_compress_hints=$(BOARD_$(_var)IMAGE_EROFS_COMPRESS_HINTS)" >> $(2))
 $(if $(BOARD_$(_var)IMAGE_EROFS_PCLUSTER_SIZE),$(hide) echo "$(1)_erofs_pcluster_size=$(BOARD_$(_var)IMAGE_EROFS_PCLUSTER_SIZE)" >> $(2))
 $(if $(BOARD_$(_var)IMAGE_EROFS_ENABLE_DEDUPE),$(hide) echo "$(1)_erofs_enable_dedupe=$(BOARD_$(_var)IMAGE_EROFS_ENABLE_DEDUPE)" >> $(2))
+$(if $(BOARD_$(_var)IMAGE_EROFS_ENABLE_FRAGMENTS),$(hide) echo "$(1)_erofs_enable_fragments=$(BOARD_$(_var)IMAGE_EROFS_ENABLE_FRAGMENTS)" >> $(2))
 $(if $(BOARD_$(_var)IMAGE_EROFS_BLOCKSIZE),$(hide) echo "$(1)_erofs_blocksize=$(BOARD_$(_var)IMAGE_EROFS_BLOCKSIZE)" >> $(2))
 $(if $(BOARD_$(_var)IMAGE_EXTFS_INODE_COUNT),$(hide) echo "$(1)_extfs_inode_count=$(BOARD_$(_var)IMAGE_EXTFS_INODE_COUNT)" >> $(2))
 $(if $(BOARD_$(_var)IMAGE_EXTFS_RSV_PCT),$(hide) echo "$(1)_extfs_rsv_pct=$(BOARD_$(_var)IMAGE_EXTFS_RSV_PCT)" >> $(2))
@@ -2357,6 +2358,7 @@ $(if $(BOARD_EROFS_BLOCKSIZE),$(hide) echo "erofs_blocksize=$(BOARD_EROFS_BLOCKS
 $(if $(BOARD_EROFS_SHARE_DUP_BLOCKS),$(hide) echo "erofs_share_dup_blocks=$(BOARD_EROFS_SHARE_DUP_BLOCKS)" >> $(1))
 $(if $(BOARD_EROFS_USE_LEGACY_COMPRESSION),$(hide) echo "erofs_use_legacy_compression=$(BOARD_EROFS_USE_LEGACY_COMPRESSION)" >> $(1))
 $(if $(BOARD_EROFS_ENABLE_DEDUPE),$(hide) echo "erofs_enable_dedupe=$(BOARD_EROFS_ENABLE_DEDUPE)" >> $(1))
+$(if $(BOARD_EROFS_ENABLE_FRAGMENTS),$(hide) echo "erofs_enable_fragments=$(BOARD_EROFS_ENABLE_FRAGMENTS)" >> $(1))
 $(if $(BOARD_EXT4_SHARE_DUP_BLOCKS),$(hide) echo "ext4_share_dup_blocks=$(BOARD_EXT4_SHARE_DUP_BLOCKS)" >> $(1))
 $(if $(BOARD_F2FS_BLOCKSIZE),$(hide) echo "f2fs_blocksize=$(BOARD_F2FS_BLOCKSIZE)" >> $(1))
 $(if $(BOARD_F2FS_PACKED_SSA),$(hide) echo "f2fs_packed_ssa=$(BOARD_F2FS_PACKED_SSA)" >> $(1))
@@ -3260,6 +3262,13 @@ $(INTERNAL_VENDOR_RAMDISK_RECOVERY_MEDIA_TARGET): $(MKBOOTFS) $(CUSTOM_RECOVERY_
 	$(hide) cp -f $(CUSTOM_RECOVERY_MEDIA_BINARY) $(PRIVATE_STAGING_DIR)/system/bin/recovery
 	$(hide) cp -f $(CUSTOM_RECOVERY_MEDIA_BINARY) $(PRIVATE_STAGING_DIR)/vendor/bin/recovery_media
 	$(hide) cp -f $(CUSTOM_RECOVERY_MEDIA_RC) $(PRIVATE_STAGING_DIR)/vendor/etc/init/recovery_media.rc
+
+# Add public key for recovery_media AVB verification
+	$(if $(BOARD_AVB_KEY_PATH),,$(error BOARD_AVB_KEY_PATH is not defined))
+	$(hide) mkdir -p $(PRIVATE_STAGING_DIR)/system/etc/security/avb
+	$(hide) $(AVBTOOL) extract_public_key \
+	    --key "$(BOARD_AVB_KEY_PATH)" \
+	    --output $(PRIVATE_STAGING_DIR)/system/etc/security/avb/recovery_media_public_key.bin
 
 	$(hide) cp -f $(MEDIA_INSTALLER_DEPS) $(PRIVATE_STAGING_DIR)/system/bin/
 	$(hide) cp -f $(MEDIA_INSTALLER_LIBS) $(PRIVATE_STAGING_DIR)/system/lib64/

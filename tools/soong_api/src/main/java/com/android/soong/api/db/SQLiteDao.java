@@ -49,7 +49,7 @@ public class SQLiteDao implements Dao {
      * Retrieves all modules from the database.
      */
     @Override
-    public List<Module> getAllModules() throws SQLException {
+    public List<Module> getAllModules(String buildId, String target) throws SQLException {
         String sql = "SELECT id, metadata FROM modules";
         return executeQuery(sql, null);
     }
@@ -58,7 +58,7 @@ public class SQLiteDao implements Dao {
      * Retrieves modules by a list of parsed and validated query objects. Returns all distinct variants found.
      */
     @Override
-    public List<Module> getModules(List<NormalizedModuleName> queries) throws SQLException {
+    public List<Module> getModules(String buildId, String target, List<NormalizedModuleName> queries) throws SQLException {
         if (queries.isEmpty()) {
             return Collections.emptyList();
         }
@@ -97,7 +97,7 @@ public class SQLiteDao implements Dao {
      * Retrieves modules that install specific files.
      */
     @Override
-    public List<Module> getModulesByInstallPaths(List<String> installPaths) throws SQLException {
+    public List<Module> getModulesByInstallPaths(String buildId, String target, List<String> installPaths) throws SQLException {
         String placeholders = String.join(",", Collections.nCopies(installPaths.size(), "?"));
         String sql = "SELECT id, metadata FROM modules WHERE id IN (" +
                      "  SELECT DISTINCT module_id FROM properties " +
@@ -115,7 +115,7 @@ public class SQLiteDao implements Dao {
      * Retrieves modules that match specific built files.
      */
     @Override
-    public List<Module> getModulesByBuiltFiles(List<String> builtFiles) throws SQLException {
+    public List<Module> getModulesByBuiltFiles(String buildId, String target, List<String> builtFiles) throws SQLException {
         String placeholders = String.join(",", Collections.nCopies(builtFiles.size(), "?"));
         String sql = "SELECT id, metadata FROM modules WHERE id IN (" +
                      "  SELECT DISTINCT module_id FROM properties " +
@@ -133,7 +133,7 @@ public class SQLiteDao implements Dao {
      * Retrieves modules by a list of types. Returns all distinct variants found.
      */
     @Override
-    public List<Module> getModulesByTypes(List<String> types) throws SQLException {
+    public List<Module> getModulesByTypes(String buildId, String target, List<String> types) throws SQLException {
         String placeholders = String.join(",", Collections.nCopies(types.size(), "?"));
         String sql = "SELECT id, metadata FROM modules WHERE type IN (" + placeholders + ") " +
                      "OR json_extract(metadata, '$.base_type') IN (" + placeholders + ")";
@@ -148,13 +148,14 @@ public class SQLiteDao implements Dao {
      * Retrieves modules by a list of database IDs.
      */
     @Override
-    public List<Module> getModulesByIds(List<String> ids) throws SQLException {
+    public List<Module> getModulesByIds(String buildId, String target, List<String> ids) throws SQLException {
         String placeholders = String.join(",", Collections.nCopies(ids.size(), "?"));
         String sql = "SELECT id, metadata FROM modules WHERE id IN (" + placeholders + ")";
         return executeQuery(sql, ids);
     }
 
-    public Config getConfig() throws SQLException {
+    @Override
+    public Config getConfig(String buildId, String target) throws SQLException {
         String sql = "SELECT config FROM configs ORDER BY name";
         List<String> configs = new ArrayList<>();
         try (PreparedStatement ps = connection.prepareStatement(sql)) {
