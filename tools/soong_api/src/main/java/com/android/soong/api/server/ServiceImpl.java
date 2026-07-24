@@ -58,7 +58,7 @@ public class ServiceImpl extends SoongApiServiceGrpc.SoongApiServiceImplBase {
     @Override
     public void getAllModules(GetAllModulesRequest request, StreamObserver<GetAllModulesResponse> responseObserver) {
         try {
-            List<Module> modules = dao.getAllModules();
+            List<Module> modules = dao.getAllModules(request.getBuildId(), request.getTarget());
             GetAllModulesResponse response = GetAllModulesResponse.newBuilder()
                     .addAllModules(modules)
                     .build();
@@ -93,7 +93,7 @@ public class ServiceImpl extends SoongApiServiceGrpc.SoongApiServiceImplBase {
                 queries.add(NormalizedModuleName.parse(name));
             }
             // Batch Query: fetch by a list of parsed queries
-            List<Module> modules = dao.getModules(queries);
+            List<Module> modules = dao.getModules(request.getBuildId(), request.getTarget(), queries);
             GetModulesResponse response = GetModulesResponse.newBuilder()
                     .addAllModules(modules)
                     .build();
@@ -128,7 +128,7 @@ public class ServiceImpl extends SoongApiServiceGrpc.SoongApiServiceImplBase {
 
         try {
             // Batch Query: fetch by a list of install paths
-            List<Module> modules = dao.getModulesByInstallPaths(request.getInstallPathsList());
+            List<Module> modules = dao.getModulesByInstallPaths(request.getBuildId(), request.getTarget(), request.getInstallPathsList());
             GetModulesByInstallPathsResponse response = GetModulesByInstallPathsResponse.newBuilder()
                     .addAllModules(modules)
                     .build();
@@ -154,7 +154,7 @@ public class ServiceImpl extends SoongApiServiceGrpc.SoongApiServiceImplBase {
         }
 
         try {
-            List<Module> modules = dao.getModulesByBuiltFiles(builtFiles);
+            List<Module> modules = dao.getModulesByBuiltFiles(request.getBuildId(), request.getTarget(), builtFiles);
             GetModulesByBuiltFilesResponse response = GetModulesByBuiltFilesResponse.newBuilder()
                     .addAllModules(modules)
                     .build();
@@ -180,7 +180,7 @@ public class ServiceImpl extends SoongApiServiceGrpc.SoongApiServiceImplBase {
         }
 
         try {
-            List<Module> modules = dao.getModulesByTypes(types);
+            List<Module> modules = dao.getModulesByTypes(request.getBuildId(), request.getTarget(), types);
             GetModulesByTypesResponse response = GetModulesByTypesResponse.newBuilder()
                     .addAllModules(modules)
                     .build();
@@ -206,7 +206,7 @@ public class ServiceImpl extends SoongApiServiceGrpc.SoongApiServiceImplBase {
         }
 
         try {
-            List<Module> modules = dao.getModulesByIds(ids);
+            List<Module> modules = dao.getModulesByIds(request.getBuildId(), request.getTarget(), ids);
             GetModulesByIdsResponse response = GetModulesByIdsResponse.newBuilder()
                     .addAllModules(modules)
                     .build();
@@ -223,7 +223,7 @@ public class ServiceImpl extends SoongApiServiceGrpc.SoongApiServiceImplBase {
     public void getConfig(GetConfigRequest request, StreamObserver<GetConfigResponse> responseObserver) {
         try {
             GetConfigResponse.Builder responseBuilder = GetConfigResponse.newBuilder();
-            responseBuilder.setConfig(dao.getConfig());
+            responseBuilder.setConfig(dao.getConfig(request.getBuildId(), request.getTarget()));
             responseObserver.onNext(responseBuilder.build());
             responseObserver.onCompleted();
         } catch (Exception e) {

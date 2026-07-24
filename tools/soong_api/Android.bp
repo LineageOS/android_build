@@ -21,9 +21,13 @@ package {
 // Soong API Protobuf Message
 java_library_host {
     name: "soong_api_proto",
-    srcs: ["proto/soong_api.proto"],
+    srcs: [
+        "proto/soong_api.proto",
+        "proto/module.proto",
+    ],
     proto: {
         type: "full",
+        local_include_dirs: ["proto"],
         include_dirs: ["external/protobuf/src"],
     },
     libs: ["libprotobuf-java-full"],
@@ -32,9 +36,13 @@ java_library_host {
 // Soong API gRPC Service Stubs
 java_library_host {
     name: "soong_api_grpc_proto",
-    srcs: ["proto/soong_api.proto"],
+    srcs: [
+        "proto/soong_api.proto",
+        "proto/module.proto",
+    ],
     proto: {
         plugin: "grpc-java-plugin",
+        local_include_dirs: ["proto"],
         include_dirs: ["external/protobuf/src"],
     },
     static_libs: [
@@ -167,10 +175,12 @@ genrule {
     ],
     srcs: [
         "proto/soong_api.proto",
+        "proto/module.proto",
     ],
     out: [
         "soong_api_pb2.py",
         "soong_api_pb2_grpc.py",
+        "module_pb2.py",
     ],
     // Note: We strip the proto/ prefix so the generated files are at the root of the genDir
     // allowing direct 'import soong_api_pb2' in the python code.
@@ -179,5 +189,5 @@ genrule {
         "--python_out=$(genDir) " +
         "--grpc_out=$(genDir) " +
         "-I $$(dirname $(location proto/soong_api.proto)) " +
-        "$(location proto/soong_api.proto)",
+        "$(in)",
 }

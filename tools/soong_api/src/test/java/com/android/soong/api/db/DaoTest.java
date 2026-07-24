@@ -43,6 +43,9 @@ import java.util.List;
 @RunWith(JUnit4.class)
 public class DaoTest {
 
+    private static final String TEST_BUILD_ID = "test_build_id";
+    private static final String TEST_TARGET = "test_target";
+
     private Connection connection;
     private Dao dao;
 
@@ -111,7 +114,7 @@ public class DaoTest {
     @Test
     public void testGetModules_batchQuery() throws Exception {
         // Query multiple modules
-        List<Module> modules = dao.getModules(parseQueries("libfoo", "bar"));
+        List<Module> modules = dao.getModules(TEST_BUILD_ID, TEST_TARGET, parseQueries("libfoo", "bar"));
 
         // Expected: 3 for libfoo, 1 for bar
         assertEquals(4, modules.size());
@@ -124,14 +127,14 @@ public class DaoTest {
     @Test
     public void testGetModules_fqpmQuery() throws Exception {
         // Query by FQPM: path:module (Rule 3)
-        List<Module> fqModules = dao.getModules(parseQueries("src/foo:libfoo"));
+        List<Module> fqModules = dao.getModules(TEST_BUILD_ID, TEST_TARGET, parseQueries("src/foo:libfoo"));
 
         // Expected: only the 2 variants of libfoo residing under "src/foo" path
         assertEquals(2, fqModules.size());
         assertTrue(fqModules.stream().allMatch(m -> m.getPath().equals("src/foo")));
 
         // Query by standard name without package path
-        List<Module> allModules = dao.getModules(parseQueries("libfoo"));
+        List<Module> allModules = dao.getModules(TEST_BUILD_ID, TEST_TARGET, parseQueries("libfoo"));
 
         // Expected: all 3 variants across both "src/foo" and "src/other_foo" paths
         assertEquals(3, allModules.size());
@@ -140,7 +143,7 @@ public class DaoTest {
     @Test
     public void testGetModules_fqnmQuery() throws Exception {
         // Query by FQNM: //namespace:module (Rule 4)
-        List<Module> fqnmModules = dao.getModules(parseQueries("//my/namespace:my_ns_module"));
+        List<Module> fqnmModules = dao.getModules(TEST_BUILD_ID, TEST_TARGET, parseQueries("//my/namespace:my_ns_module"));
 
         assertEquals(1, fqnmModules.size());
         assertEquals("my_ns_module", fqnmModules.get(0).getName());
@@ -150,7 +153,7 @@ public class DaoTest {
     @Test
     public void testGetModules_packageQuery() throws Exception {
         // Query by package name: //src/bar (Rule 2)
-        List<Module> pkgModules = dao.getModules(parseQueries("//src/bar"));
+        List<Module> pkgModules = dao.getModules(TEST_BUILD_ID, TEST_TARGET, parseQueries("//src/bar"));
 
         assertEquals(1, pkgModules.size());
         assertEquals("//src/bar", pkgModules.get(0).getName());
@@ -178,7 +181,7 @@ public class DaoTest {
 
     @Test
     public void testGetModulesByInstallPaths_batchQuery() throws Exception {
-        List<Module> modules = dao.getModulesByInstallPaths(Arrays.asList("/lib64/libfoo.so", "/app/Videos.apk"));
+        List<Module> modules = dao.getModulesByInstallPaths(TEST_BUILD_ID, TEST_TARGET, Arrays.asList("/lib64/libfoo.so", "/app/Videos.apk"));
         assertEquals(2, modules.size());
 
         boolean hasLibFoo = modules.stream().anyMatch(m -> m.getName().equals("libfoo"));
@@ -190,7 +193,7 @@ public class DaoTest {
 
     @Test
     public void testGetModulesByBuiltFiles_batchQuery() throws Exception {
-        List<Module> modules = dao.getModulesByBuiltFiles(Arrays.asList("out/soong/.intermediates/libfoo.cil", "out/soong/.intermediates/Videos.cil"));
+        List<Module> modules = dao.getModulesByBuiltFiles(TEST_BUILD_ID, TEST_TARGET, Arrays.asList("out/soong/.intermediates/libfoo.cil", "out/soong/.intermediates/Videos.cil"));
         assertEquals(2, modules.size());
 
         boolean hasLibFoo = modules.stream().anyMatch(m -> m.getName().equals("libfoo"));
@@ -202,7 +205,7 @@ public class DaoTest {
 
     @Test
     public void testGetModulesByTypes_batchQuery() throws Exception {
-        List<Module> modules = dao.getModulesByTypes(Arrays.asList("cc_library", "java_library"));
+        List<Module> modules = dao.getModulesByTypes(TEST_BUILD_ID, TEST_TARGET, Arrays.asList("cc_library", "java_library"));
         assertEquals(4, modules.size()); // 3 libfoo (cc_library) + 1 bar (java_library)
 
         boolean hasLibFoo = modules.stream().anyMatch(m -> m.getName().equals("libfoo"));
@@ -215,7 +218,7 @@ public class DaoTest {
     @Test
     public void testGetAllModules() throws Exception {
         // Verifies that getAllModules retrieves all records from the database
-        List<Module> modules = dao.getAllModules();
+        List<Module> modules = dao.getAllModules(TEST_BUILD_ID, TEST_TARGET);
 
         // Expected: 7 modules inserted in setUp (3 variants of libfoo, 1 Videos, 1 bar, 1 package, 1 my_ns_module)
         assertEquals(7, modules.size());
@@ -231,14 +234,14 @@ public class DaoTest {
     @Test
     public void testGetModulesByIds_batchQuery() throws Exception {
         // First get some modules to find their auto-assigned IDs
-        List<Module> allModules = dao.getAllModules();
+        List<Module> allModules = dao.getAllModules(TEST_BUILD_ID, TEST_TARGET);
         assertTrue(allModules.size() >= 2);
 
         // Let's get the IDs of the first two modules
         String id1 = allModules.get(0).getId();
         String id2 = allModules.get(1).getId();
 
-        List<Module> modules = dao.getModulesByIds(Arrays.asList(id1, id2));
+        List<Module> modules = dao.getModulesByIds(TEST_BUILD_ID, TEST_TARGET, Arrays.asList(id1, id2));
         assertEquals(2, modules.size());
 
         assertEquals(id1, modules.get(0).getId());

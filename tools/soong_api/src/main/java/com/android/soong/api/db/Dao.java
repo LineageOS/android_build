@@ -19,7 +19,6 @@ package com.android.soong.api.db;
 import com.android.soong.api.common.NormalizedModuleName;
 import com.android.soong.api.proto.Config;
 import com.android.soong.api.proto.Module;
-import java.sql.SQLException;
 import java.util.List;
 
 /**
@@ -30,7 +29,7 @@ public interface Dao {
     /**
      * Retrieves all modules from the database.
      */
-    List<Module> getAllModules() throws Exception;
+    List<Module> getAllModules(String buildId, String target) throws Exception;
 
     /**
      * Retrieves modules by a list of parsed and validated query objects. Returns all distinct variants found.
@@ -46,30 +45,30 @@ public interface Dao {
      * @return A list of matching Module protos.
      * @throws Exception If database query fails.
      */
-    List<Module> getModules(List<NormalizedModuleName> queries) throws Exception;
+    List<Module> getModules(String buildId, String target, List<NormalizedModuleName> queries) throws Exception;
 
     /**
      * Retrieves modules that install specific files.
      */
-    List<Module> getModulesByInstallPaths(List<String> installPaths) throws Exception;
+    List<Module> getModulesByInstallPaths(String buildId, String target, List<String> installPaths) throws Exception;
 
     /**
      * Retrieves modules that match specific built files.
      */
-    List<Module> getModulesByBuiltFiles(List<String> builtFiles) throws Exception;
+    List<Module> getModulesByBuiltFiles(String buildId, String target, List<String> builtFiles) throws Exception;
 
     /**
      * Retrieves modules by a list of types. Returns all distinct variants found.
      */
-    List<Module> getModulesByTypes(List<String> types) throws Exception;
+    List<Module> getModulesByTypes(String buildId, String target, List<String> types) throws Exception;
 
     /**
      * Retrieves modules by a list of database IDs.
      */
-    List<Module> getModulesByIds(List<String> ids) throws Exception;
+    List<Module> getModulesByIds(String buildId, String target, List<String> ids) throws Exception;
 
     /**
      * Retrieves configuration of a build.
      */
-    public Config getConfig() throws SQLException;
+    Config getConfig(String buildId, String target) throws Exception;
 }
