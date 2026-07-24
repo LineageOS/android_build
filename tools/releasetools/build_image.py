@@ -377,6 +377,8 @@ def BuildImageMkfs(in_dir, prop_dict, out_file, target_out, fs_config, otatools_
       build_command.extend(["--chunksize", "4096"])
     if "erofs_enable_dedupe" in prop_dict:
       erofs_extended_options.append("dedupe")
+    if "erofs_enable_fragments" in prop_dict:
+      erofs_extended_options.append("fragments")
     if erofs_extended_options:
       build_command.extend(["-E", ",".join(erofs_extended_options)])
     build_command.extend([out_file, in_dir])
@@ -710,6 +712,7 @@ def ImagePropFromGlobalDict(glob_dict, mount_point):
       "erofs_pcluster_size",
       "erofs_blocksize",
       "erofs_enable_dedupe",
+      "erofs_enable_fragments",
       "erofs_share_dup_blocks",
       "erofs_sparse_flag",
       "erofs_use_legacy_compression",
@@ -766,6 +769,7 @@ def ImagePropFromGlobalDict(glob_dict, mount_point):
       (True, "{}_erofs_blocksize", "erofs_blocksize"),
       (True, "{}_erofs_share_dup_blocks", "erofs_share_dup_blocks"),
       (True, "{}_erofs_enable_dedupe", "erofs_enable_dedupe"),
+      (True, "{}_erofs_enable_fragments", "erofs_enable_fragments"),
       (True, "{}_extfs_inode_count", "extfs_inode_count"),
       (True, "{}_f2fs_compress", "f2fs_compress"),
       (True, "{}_f2fs_sldc_flags", "f2fs_sldc_flags"),
