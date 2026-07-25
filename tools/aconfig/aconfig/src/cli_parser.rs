@@ -1,9 +1,9 @@
 use crate::codegen::CodegenMode;
 use crate::dump::DumpFormat;
-use aconfig_storage_file::{StorageFileType, DEFAULT_FILE_VERSION, MAX_SUPPORTED_FILE_VERSION};
+use aconfig_storage_file::{DEFAULT_FILE_VERSION, MAX_SUPPORTED_FILE_VERSION, StorageFileType};
 
-use anyhow::{anyhow, bail, ensure, Context, Result};
-use clap::{builder::ArgAction, builder::EnumValueParser, Arg, ArgMatches, Command};
+use anyhow::{Context, Result, anyhow, bail, ensure};
+use clap::{Arg, ArgMatches, Command, builder::ArgAction, builder::EnumValueParser};
 use core::any::Any;
 use std::ffi::OsString;
 use std::io::BufRead;
@@ -226,7 +226,7 @@ fn build_cli() -> Command {
                     Arg::new("allow-impl-interface-removal")
                         .long("allow-impl-interface-removal")
                         .value_parser(clap::value_parser!(bool))
-                        .default_value(cfg!(default_allow_java_impl_interface_removal).to_string()),
+                        .default_value("true"),
                 )
                 .arg(
                     Arg::new("single-exported-file")
