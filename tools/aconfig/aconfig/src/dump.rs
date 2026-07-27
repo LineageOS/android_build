@@ -19,7 +19,7 @@ use aconfig_protos::{
     ProtoFlagStorageBackend, ProtoFlagType, ProtoTracepoint,
 };
 use aconfig_protos::{ProtoParsedFlag, ProtoParsedFlags};
-use anyhow::{anyhow, bail, Context, Result};
+use anyhow::{Context, Result, anyhow, bail};
 use protobuf::Message;
 
 #[derive(Clone, Debug, PartialEq, Eq)]

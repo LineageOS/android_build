@@ -30,9 +30,6 @@
 // ---- When building with the Android tool-chain ----
 #[cfg(not(feature = "cargo"))]
 mod auto_generated {
-    pub use aconfig_rust_proto::aconfig::flag_metadata::Flag_purpose as ProtoFlagPurpose;
-    pub use aconfig_rust_proto::aconfig::flag_metadata::Flag_storage_backend as ProtoFlagStorageBackend;
-    pub use aconfig_rust_proto::aconfig::FlagReference as ProtoFlagReference;
     pub use aconfig_rust_proto::aconfig::Flag_declaration as ProtoFlagDeclaration;
     pub use aconfig_rust_proto::aconfig::Flag_declarations as ProtoFlagDeclarations;
     pub use aconfig_rust_proto::aconfig::Flag_metadata as ProtoFlagMetadata;
@@ -41,10 +38,13 @@ mod auto_generated {
     pub use aconfig_rust_proto::aconfig::Flag_type as ProtoFlagType;
     pub use aconfig_rust_proto::aconfig::Flag_value as ProtoFlagValue;
     pub use aconfig_rust_proto::aconfig::Flag_values as ProtoFlagValues;
+    pub use aconfig_rust_proto::aconfig::FlagReference as ProtoFlagReference;
     pub use aconfig_rust_proto::aconfig::Group_info as ProtoGroupInfo;
     pub use aconfig_rust_proto::aconfig::Parsed_flag as ProtoParsedFlag;
     pub use aconfig_rust_proto::aconfig::Parsed_flags as ProtoParsedFlags;
     pub use aconfig_rust_proto::aconfig::Tracepoint as ProtoTracepoint;
+    pub use aconfig_rust_proto::aconfig::flag_metadata::Flag_purpose as ProtoFlagPurpose;
+    pub use aconfig_rust_proto::aconfig::flag_metadata::Flag_storage_backend as ProtoFlagStorageBackend;
 }
 
 // ---- When building with cargo ----
@@ -54,9 +54,6 @@ mod auto_generated {
     // because this is only used during local development, and only if using cargo instead of the
     // Android tool-chain, we allow it
     include!(concat!(env!("OUT_DIR"), "/aconfig_proto/mod.rs"));
-    pub use aconfig::flag_metadata::Flag_purpose as ProtoFlagPurpose;
-    pub use aconfig::flag_metadata::Flag_storage_backend as ProtoFlagStorageBackend;
-    pub use aconfig::FlagReference as ProtoFlagReference;
     pub use aconfig::Flag_declaration as ProtoFlagDeclaration;
     pub use aconfig::Flag_declarations as ProtoFlagDeclarations;
     pub use aconfig::Flag_metadata as ProtoFlagMetadata;
@@ -65,16 +62,19 @@ mod auto_generated {
     pub use aconfig::Flag_type as ProtoFlagType;
     pub use aconfig::Flag_value as ProtoFlagValue;
     pub use aconfig::Flag_values as ProtoFlagValues;
+    pub use aconfig::FlagReference as ProtoFlagReference;
     pub use aconfig::Group_info as ProtoGroupInfo;
     pub use aconfig::Parsed_flag as ProtoParsedFlag;
     pub use aconfig::Parsed_flags as ProtoParsedFlags;
     pub use aconfig::Tracepoint as ProtoTracepoint;
+    pub use aconfig::flag_metadata::Flag_purpose as ProtoFlagPurpose;
+    pub use aconfig::flag_metadata::Flag_storage_backend as ProtoFlagStorageBackend;
 }
 
 // ---- Common for both the Android tool-chain and cargo ----
 pub use auto_generated::*;
 
-use anyhow::{ensure, Result};
+use anyhow::{Result, ensure};
 use paste::paste;
 
 /// Path to proto file
@@ -571,12 +571,12 @@ pub mod parsed_flags {
                         group_flag.container()
                     );
                     ensure!(
-                        group_flag.permission() == parsed_flag.permission(),
-                        "bad parsed flags: grouped flag {} [{}] is grouped by {} [{}], but they have different permissions",
+                        group_flag.is_fixed_read_only() == parsed_flag.is_fixed_read_only(),
+                        "bad parsed flags: grouped flag {} [is_fixed_read_only={}] is grouped by {} [is_fixed_read_only={}], but their fixed read-only statuses differ",
                         parsed_flag.fully_qualified_name(),
-                        flag_permission::to_string(&parsed_flag.permission()),
+                        parsed_flag.is_fixed_read_only(),
                         group_fqn,
-                        flag_permission::to_string(&group_flag.permission())
+                        group_flag.is_fixed_read_only()
                     );
                 }
             }
@@ -1076,8 +1076,10 @@ flag_value {
 "#,
         )
         .unwrap_err();
-        assert!(format!("{error:?}")
-            .contains("bad flag value: state should not be set for grouped flag value"));
+        assert!(
+            format!("{error:?}")
+                .contains("bad flag value: state should not be set for grouped flag value")
+        );
 
         // bad input: flag value with grouped_by and permission set
         let error = flag_values::try_from_text_proto(
@@ -1094,8 +1096,10 @@ flag_value {
 "#,
         )
         .unwrap_err();
-        assert!(format!("{error:?}")
-            .contains("bad flag value: permission should not be set for grouped flag value"));
+        assert!(
+            format!("{error:?}")
+                .contains("bad flag value: permission should not be set for grouped flag value")
+        );
 
         // bad input: flag value with grouped_by and value_int set
         let error = flag_values::try_from_text_proto(
@@ -1112,8 +1116,10 @@ flag_value {
 "#,
         )
         .unwrap_err();
-        assert!(format!("{error:?}")
-            .contains("bad flag value: value_int should not be set for grouped flag value"));
+        assert!(
+            format!("{error:?}")
+                .contains("bad flag value: value_int should not be set for grouped flag value")
+        );
     }
 
     fn try_from_binary_proto_from_text_proto(text_proto: &str) -> Result<ProtoParsedFlags> {
@@ -1275,8 +1281,11 @@ parsed_flag {
             error.to_string(),
             "bad parsed flags: not sorted: bbb.bbb.first comes before aaa.aaa.second"
         );
-        assert!(format!("{error:?}")
-            .contains("bad parsed flags: not sorted: bbb.bbb.first comes before aaa.aaa.second"));
+        assert!(
+            format!("{error:?}").contains(
+                "bad parsed flags: not sorted: bbb.bbb.first comes before aaa.aaa.second"
+            )
+        );
 
         // bad input: parsed_flag not sorted by name
         let text_proto = r#"
@@ -1322,8 +1331,10 @@ parsed_flag {
             error.to_string(),
             "bad parsed flags: not sorted: com.foo.bbb comes before com.foo.aaa"
         );
-        assert!(format!("{error:?}")
-            .contains("bad parsed flags: not sorted: com.foo.bbb comes before com.foo.aaa"));
+        assert!(
+            format!("{error:?}")
+                .contains("bad parsed flags: not sorted: com.foo.bbb comes before com.foo.aaa")
+        );
 
         // bad input: duplicate flags
         let text_proto = r#"
@@ -1397,8 +1408,10 @@ parsed_flag {
             error.to_string(),
             "bad parsed flag: storage backend is not NONE for a read only flag"
         );
-        assert!(format!("{error:?}")
-            .contains("bad parsed flag: storage backend is not NONE for a read only flag"));
+        assert!(
+            format!("{error:?}")
+                .contains("bad parsed flag: storage backend is not NONE for a read only flag")
+        );
 
         // bad input: wrong storage backend UNSPECIFIED
         let text_proto = r#"
@@ -1528,8 +1541,10 @@ parsed_flag {
 }
 "#;
         let error = try_from_binary_proto_from_text_proto(text_proto).unwrap_err();
-        assert!(format!("{error:?}")
-            .contains("bad parsed flag: state should not be ENABLED for integer flag"));
+        assert!(
+            format!("{error:?}")
+                .contains("bad parsed flag: state should not be ENABLED for integer flag")
+        );
 
         // bad input: boolean flag with int value
         let text_proto = r#"
@@ -1555,8 +1570,10 @@ parsed_flag {
 }
 "#;
         let error = try_from_binary_proto_from_text_proto(text_proto).unwrap_err();
-        assert!(format!("{error:?}")
-            .contains("bad parsed flag: value_int should not be set for boolean flag"));
+        assert!(
+            format!("{error:?}")
+                .contains("bad parsed flag: value_int should not be set for boolean flag")
+        );
 
         // valid input
         let text_proto = r#"
@@ -1615,8 +1632,10 @@ parsed_flag {
             error.to_string(),
             "bad tracepoint: value_int should not be set for boolean flag"
         );
-        assert!(format!("{error:?}")
-            .contains("bad tracepoint: value_int should not be set for boolean flag"));
+        assert!(
+            format!("{error:?}")
+                .contains("bad tracepoint: value_int should not be set for boolean flag")
+        );
 
         // bad input: integer tracepoint with ENABLED state
         let text_proto = r#"
@@ -1643,8 +1662,10 @@ parsed_flag {
             error.to_string(),
             "bad tracepoint: state should not be ENABLED for integer flag"
         );
-        assert!(format!("{error:?}")
-            .contains("bad tracepoint: state should not be ENABLED for integer flag"));
+        assert!(
+            format!("{error:?}")
+                .contains("bad tracepoint: state should not be ENABLED for integer flag")
+        );
 
         // valid input: parsed_flag with grouped_by
         let text_proto = r#"
@@ -1768,8 +1789,10 @@ parsed_flag {
 }
 "#;
         let error = try_from_binary_proto_from_text_proto(text_proto).unwrap_err();
-        assert!(format!("{error:?}")
-            .contains("is a group flag, so it cannot be grouped by another flag"));
+        assert!(
+            format!("{error:?}")
+                .contains("is a group flag, so it cannot be grouped by another flag")
+        );
 
         // bad input: parsed flag with is_group_activated and FLAG_TYPE_INTEGER
         let text_proto = r#"
@@ -1803,7 +1826,9 @@ parsed_flag {
 }
 "#;
         let error = try_from_binary_proto_from_text_proto(text_proto).unwrap_err();
-        assert!(format!("{error:?}").contains("bad parsed flag: grouped flag must be boolean flag"));
+        assert!(
+            format!("{error:?}").contains("bad parsed flag: grouped flag must be boolean flag")
+        );
     }
 
     #[test]
@@ -1954,7 +1979,7 @@ parsed_flag {
             format!("{error:?}")
                 .contains("grouped flag com.first.first [vendor] is grouped by com.android.settings.my_group [system], but they belong to different containers")
         );
-        // bad input: parsed flag with is_group_activated, but the group flag has different permission
+        // bad input: is_fixed_read_only mismatch between group flag and member flag
         let text_proto = r#"
 parsed_flag {
     package: "com.android.settings"
@@ -1964,6 +1989,7 @@ parsed_flag {
     bug: "SOME_BUG"
     state: DISABLED
     permission: READ_ONLY
+    is_fixed_read_only: true
     trace {
         source: "flags.declarations"
         state: DISABLED
@@ -1983,11 +2009,12 @@ parsed_flag {
     description: "This is the description of the first flag."
     bug: "SOME_BUG"
     state: DISABLED
-    permission: READ_WRITE
+    permission: READ_ONLY
+    is_fixed_read_only: false
     trace {
         source: "flags.declarations"
         state: DISABLED
-        permission: READ_WRITE
+        permission: READ_ONLY
     }
     container: "system"
     metadata {
@@ -2007,7 +2034,7 @@ parsed_flag {
         let error = parsed_flags::verify_group_flags(&parsed_flags).unwrap_err();
         assert!(
             format!("{error:?}")
-                .contains("grouped flag com.first.first [read_write] is grouped by com.android.settings.my_group [read_only], but they have different permissions")
+                .contains("grouped flag com.first.first [is_fixed_read_only=false] is grouped by com.android.settings.my_group [is_fixed_read_only=true], but their fixed read-only statuses differ")
         );
 
         // valid input: parsed flag with is_group_activated and the group flag exists

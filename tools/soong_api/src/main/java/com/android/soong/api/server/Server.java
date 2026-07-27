@@ -56,7 +56,7 @@ public class Server {
 
         // 2. Initialize DAO and Service
         Dao dao = new SQLiteDao(connection);
-        ServiceImpl service = new ServiceImpl(dao);
+        GrpcServiceImpl service = new GrpcServiceImpl(dao);
 
         // 3. Dispatch Transport Mode
         if (socketPath != null && !socketPath.isEmpty()) {

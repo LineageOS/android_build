@@ -54,7 +54,7 @@ import java.sql.Statement;
 import java.util.List;
 
 /**
- * Tests for {@link ServiceImpl} using an in-process gRPC server.
+ * Tests for {@link GrpcServiceImpl} using an in-process gRPC server.
  */
 @RunWith(JUnit4.class)
 public class ServerTest {
@@ -92,7 +92,7 @@ public class ServerTest {
         }
 
         Dao dao = new SQLiteDao(connection);
-        ServiceImpl serviceImpl = new ServiceImpl(dao);
+        GrpcServiceImpl serviceImpl = new GrpcServiceImpl(dao);
 
         String serverName = InProcessServerBuilder.generateName();
 

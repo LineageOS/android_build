@@ -44,11 +44,11 @@ import java.util.List;
 /**
  * Implementation of the gRPC SoongApiService.
  */
-public class ServiceImpl extends SoongApiServiceGrpc.SoongApiServiceImplBase {
+public class GrpcServiceImpl extends SoongApiServiceGrpc.SoongApiServiceImplBase {
 
     private final Dao dao;
 
-    public ServiceImpl(Dao dao) {
+    public GrpcServiceImpl(Dao dao) {
         this.dao = dao;
     }
 

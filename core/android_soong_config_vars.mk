@@ -521,6 +521,7 @@ $(call soong_config_set,sdk,PLATFORM_VERSION_CODENAME,$(subst REL,,$(PLATFORM_VE
 $(call soong_config_set,sdk,PLATFORM_PREVIEW_SDK_VERSION,$(PLATFORM_PREVIEW_SDK_VERSION))
 $(call soong_config_set,sdk,BETA_SDK_VERSION,$(shell if [[ "$(PLATFORM_PREVIEW_SDK_VERSION)" =~ ^[0-9]{4}$$ ]]; then echo "$(PLATFORM_PREVIEW_SDK_VERSION)" | cut -c4 ; fi))
 $(call soong_config_set,sdk,PLATFORM_SDK_PACKAGE_REVISION,$(PLATFORM_SDK_PACKAGE_REVISION))
+$(call soong_config_set,sdk,PLATFORM_SYSTEM_IMAGE_PACKAGE_REVISION,$(PLATFORM_SYSTEM_IMAGE_PACKAGE_REVISION))
 
 # Enable the use of exportable APIs for stubs compilation.
 # This defaults to false unless explicitly set to true.
