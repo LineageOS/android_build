@@ -124,7 +124,7 @@ Usage Examples:
             conn_target = f"Unix Domain Socket: {client.socket_path}"
             conn_flag = f"--socket {client.socket_path}"
         else:
-            conn_target = f"localhost:{client.port}"
+            conn_target = f"{client.host}:{client.port}"
             conn_flag = f"--port {client.port}"
 
         print(f"\n🚀 Soong API Server is active on {conn_target}")
@@ -134,7 +134,7 @@ Usage Examples:
         print(f"  soong_api_query GetAllModules {conn_flag}")
         print("\nOr use external tools:")
         if client.port:
-            print(f"  - Postman: Create gRPC request to 'localhost:{client.port}'")
+            print(f"  - Postman: Create gRPC request to '{client.host}:{client.port}'")
         else:
             print(f"  - Postman / gRPC CLI: Connect via 'unix:{client.socket_path}'")
         print("=" * 70)
@@ -148,7 +148,10 @@ Usage Examples:
             ('grpc.max_receive_message_length', MAX_MESSAGE_LENGTH),
             ('grpc.max_send_message_length', MAX_MESSAGE_LENGTH),
         ]
-        target = f'unix:{socket_path}' if socket_path else f'localhost:{port}'
+        if socket_path:
+            target = f'unix:{socket_path}'
+        else:
+            target = f'{SoongApiClient.get_loopback_ip()}:{port}'
         channel = grpc.insecure_channel(target, options=options)
         stub = soong_api_pb2_grpc.SoongApiServiceStub(channel)
 
