@@ -16,8 +16,6 @@
 
 package com.android.soong.api.server;
 
-import com.android.soong.api.common.NormalizedModuleName;
-import com.android.soong.api.db.Dao;
 import com.android.soong.api.proto.GetAllModulesRequest;
 import com.android.soong.api.proto.GetAllModulesResponse;
 import com.android.soong.api.proto.GetModulesByBuiltFilesRequest;
@@ -38,7 +36,6 @@ import com.android.soong.api.proto.Module;
 import io.grpc.Status;
 import io.grpc.stub.StreamObserver;
 
-import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -46,28 +43,29 @@ import java.util.List;
  */
 public class GrpcServiceImpl extends SoongApiServiceGrpc.SoongApiServiceImplBase {
 
-    private final Dao dao;
+    private final Service service;
 
-    public GrpcServiceImpl(Dao dao) {
-        this.dao = dao;
+    public GrpcServiceImpl(Service service) {
+        this.service = service;
     }
 
     /**
-     * Returns <b>all</b> modules found in the database.
+     * Returns all modules.
      */
     @Override
     public void getAllModules(GetAllModulesRequest request, StreamObserver<GetAllModulesResponse> responseObserver) {
         try {
-            List<Module> modules = dao.getAllModules(request.getBuildId(), request.getTarget());
+            List<Module> modules = service.getAllModules(request.getBuildId(), request.getTarget());
             GetAllModulesResponse response = GetAllModulesResponse.newBuilder()
                     .addAllModules(modules)
                     .build();
             responseObserver.onNext(response);
             responseObserver.onCompleted();
         } catch (Exception e) {
-            responseObserver.onError(Status.INTERNAL
-                .withDescription("Database error during getAllModules: " + e.getMessage())
-                .asRuntimeException());
+            responseObserver.onError(
+                Status.INTERNAL
+                    .withDescription("Error in getAllModules: " + e.getMessage())
+                    .asRuntimeException());
         }
     }
 
@@ -80,33 +78,24 @@ public class GrpcServiceImpl extends SoongApiServiceGrpc.SoongApiServiceImplBase
      */
     @Override
     public void getModules(GetModulesRequest request, StreamObserver<GetModulesResponse> responseObserver) {
-        List<String> names = request.getNamesList();
-        if (names.isEmpty()) {
-            responseObserver.onNext(GetModulesResponse.getDefaultInstance());
-            responseObserver.onCompleted();
-            return;
-        }
-
         try {
-            List<NormalizedModuleName> queries = new ArrayList<>();
-            for (String name : names) {
-                queries.add(NormalizedModuleName.parse(name));
-            }
-            // Batch Query: fetch by a list of parsed queries
-            List<Module> modules = dao.getModules(request.getBuildId(), request.getTarget(), queries);
+            List<String> names = request.getNamesList();
+            List<Module> modules = service.getModules(request.getBuildId(), request.getTarget(), names);
             GetModulesResponse response = GetModulesResponse.newBuilder()
                     .addAllModules(modules)
                     .build();
             responseObserver.onNext(response);
             responseObserver.onCompleted();
         } catch (IllegalArgumentException e) {
-            responseObserver.onError(Status.INVALID_ARGUMENT
-                .withDescription("Invalid argument in getModules: " + e.getMessage())
-                .asRuntimeException());
+            responseObserver.onError(
+                Status.INVALID_ARGUMENT
+                    .withDescription("Invalid argument in getModules: " + e.getMessage())
+                    .asRuntimeException());
         } catch (Exception e) {
-            responseObserver.onError(Status.INTERNAL
-                .withDescription("Database error during getModules: " + e.getMessage())
-                .asRuntimeException());
+            responseObserver.onError(
+                Status.INTERNAL
+                    .withDescription("Error in getModules: " + e.getMessage())
+                    .asRuntimeException());
         }
     }
 
@@ -119,25 +108,19 @@ public class GrpcServiceImpl extends SoongApiServiceGrpc.SoongApiServiceImplBase
      */
     @Override
     public void getModulesByInstallPaths(GetModulesByInstallPathsRequest request, StreamObserver<GetModulesByInstallPathsResponse> responseObserver) {
-        List<String> installPaths = request.getInstallPathsList();
-        if (installPaths.isEmpty()) {
-            responseObserver.onNext(GetModulesByInstallPathsResponse.getDefaultInstance());
-            responseObserver.onCompleted();
-            return;
-        }
-
         try {
-            // Batch Query: fetch by a list of install paths
-            List<Module> modules = dao.getModulesByInstallPaths(request.getBuildId(), request.getTarget(), request.getInstallPathsList());
+            List<String> installPaths = request.getInstallPathsList();
+            List<Module> modules = service.getModulesByInstallPaths(request.getBuildId(), request.getTarget(), installPaths);
             GetModulesByInstallPathsResponse response = GetModulesByInstallPathsResponse.newBuilder()
                     .addAllModules(modules)
                     .build();
             responseObserver.onNext(response);
             responseObserver.onCompleted();
         } catch (Exception e) {
-            responseObserver.onError(Status.INTERNAL
-                .withDescription("Database error during getModulesByInstallPaths: " + e.getMessage())
-                .asRuntimeException());
+            responseObserver.onError(
+                Status.INTERNAL
+                    .withDescription("Error in getModulesByInstallPaths: " + e.getMessage())
+                    .asRuntimeException());
         }
     }
 
@@ -146,24 +129,19 @@ public class GrpcServiceImpl extends SoongApiServiceGrpc.SoongApiServiceImplBase
      */
     @Override
     public void getModulesByBuiltFiles(GetModulesByBuiltFilesRequest request, StreamObserver<GetModulesByBuiltFilesResponse> responseObserver) {
-        List<String> builtFiles = request.getBuiltFilesList();
-        if (builtFiles.isEmpty()) {
-            responseObserver.onNext(GetModulesByBuiltFilesResponse.getDefaultInstance());
-            responseObserver.onCompleted();
-            return;
-        }
-
         try {
-            List<Module> modules = dao.getModulesByBuiltFiles(request.getBuildId(), request.getTarget(), builtFiles);
+            List<String> builtFiles = request.getBuiltFilesList();
+            List<Module> modules = service.getModulesByBuiltFiles(request.getBuildId(), request.getTarget(), builtFiles);
             GetModulesByBuiltFilesResponse response = GetModulesByBuiltFilesResponse.newBuilder()
                     .addAllModules(modules)
                     .build();
             responseObserver.onNext(response);
             responseObserver.onCompleted();
         } catch (Exception e) {
-            responseObserver.onError(Status.INTERNAL
-                .withDescription("Database error during getModulesByBuiltFiles: " + e.getMessage())
-                .asRuntimeException());
+            responseObserver.onError(
+                Status.INTERNAL
+                    .withDescription("Error in getModulesByBuiltFiles: " + e.getMessage())
+                    .asRuntimeException());
         }
     }
 
@@ -172,64 +150,58 @@ public class GrpcServiceImpl extends SoongApiServiceGrpc.SoongApiServiceImplBase
      */
     @Override
     public void getModulesByTypes(GetModulesByTypesRequest request, StreamObserver<GetModulesByTypesResponse> responseObserver) {
-        List<String> types = request.getTypesList();
-        if (types.isEmpty()) {
-            responseObserver.onNext(GetModulesByTypesResponse.getDefaultInstance());
-            responseObserver.onCompleted();
-            return;
-        }
-
         try {
-            List<Module> modules = dao.getModulesByTypes(request.getBuildId(), request.getTarget(), types);
+            List<String> types = request.getTypesList();
+            List<Module> modules = service.getModulesByTypes(request.getBuildId(), request.getTarget(), types);
             GetModulesByTypesResponse response = GetModulesByTypesResponse.newBuilder()
                     .addAllModules(modules)
                     .build();
             responseObserver.onNext(response);
             responseObserver.onCompleted();
         } catch (Exception e) {
-            responseObserver.onError(Status.INTERNAL
-                .withDescription("Database error during getModulesByTypes: " + e.getMessage())
-                .asRuntimeException());
+            responseObserver.onError(
+                Status.INTERNAL
+                    .withDescription("Error in getModulesByTypes: " + e.getMessage())
+                    .asRuntimeException());
         }
     }
 
     /**
-     * Retrieves modules that match the specified database IDs.
+     * Returns modules that match the specified module IDs.
      */
     @Override
     public void getModulesByIds(GetModulesByIdsRequest request, StreamObserver<GetModulesByIdsResponse> responseObserver) {
-        List<String> ids = request.getIdsList();
-        if (ids.isEmpty()) {
-            responseObserver.onNext(GetModulesByIdsResponse.getDefaultInstance());
-            responseObserver.onCompleted();
-            return;
-        }
-
         try {
-            List<Module> modules = dao.getModulesByIds(request.getBuildId(), request.getTarget(), ids);
+            List<String> ids = request.getIdsList();
+            List<Module> modules = service.getModulesByIds(request.getBuildId(), request.getTarget(), ids);
             GetModulesByIdsResponse response = GetModulesByIdsResponse.newBuilder()
                     .addAllModules(modules)
                     .build();
             responseObserver.onNext(response);
             responseObserver.onCompleted();
         } catch (Exception e) {
-            responseObserver.onError(Status.INTERNAL
-                .withDescription("Database error during getModulesByIds: " + e.getMessage())
-                .asRuntimeException());
+            responseObserver.onError(
+                Status.INTERNAL
+                    .withDescription("Error in getModulesByIds: " + e.getMessage())
+                    .asRuntimeException());
         }
     }
 
+    /**
+     * Returns some configs of a build.
+     */
     @Override
     public void getConfig(GetConfigRequest request, StreamObserver<GetConfigResponse> responseObserver) {
         try {
             GetConfigResponse.Builder responseBuilder = GetConfigResponse.newBuilder();
-            responseBuilder.setConfig(dao.getConfig(request.getBuildId(), request.getTarget()));
+            responseBuilder.setConfig(service.getConfig(request.getBuildId(), request.getTarget()));
             responseObserver.onNext(responseBuilder.build());
             responseObserver.onCompleted();
         } catch (Exception e) {
-            responseObserver.onError(Status.INTERNAL
-                .withDescription("Error in GetConfig: " + e.getMessage())
-                .asRuntimeException());
+            responseObserver.onError(
+                Status.INTERNAL
+                    .withDescription("Error in GetConfig: " + e.getMessage())
+                    .asRuntimeException());
         }
     }
 }
