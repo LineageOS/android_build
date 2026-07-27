@@ -46,9 +46,11 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.concurrent.TimeUnit;
 
 /**
@@ -71,7 +73,7 @@ public class SoongApiClient implements AutoCloseable {
     // Default relative paths if environment variables are not set.
     private static final String DEFAULT_HOST_OUT_REL = "out/host/linux-x86";
     private static final String DEFAULT_OUT_DIR_REL = "out";
-    private static final int MAX_MESSAGE_SIZE = 1024 * 1024 * 1024; // 1GB limit
+    private static final int MAX_MESSAGE_SIZE = Integer.MAX_VALUE;
 
     private final Path androidTop;
     private final Path serverBinary;
@@ -124,7 +126,7 @@ public class SoongApiClient implements AutoCloseable {
             this.isCustomDb = false;
         }
 
-        String timestamp = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd'T'HHmmss"));
+        String timestamp = LocalDateTime.now(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("yyyyMMdd'T'HHmmss"));
         String pid = String.valueOf(ProcessHandle.current().pid());
         String tempDirPath = System.getProperty("java.io.tmpdir");
         this.timestampFile = new File(tempDirPath, "SoongApiServer-" + pid + "-" + timestamp);
@@ -236,7 +238,7 @@ public class SoongApiClient implements AutoCloseable {
     // --- Lifecycle and Internal Management Methods ---
 
     private void checkOs() {
-        String os = System.getProperty("os.name").toLowerCase();
+        String os = System.getProperty("os.name").toLowerCase(Locale.US);
         if (!os.contains("linux")) {
             throw new UnsupportedOperationException("SoongApiClient currently supports Linux only.");
         }
@@ -431,7 +433,11 @@ public class SoongApiClient implements AutoCloseable {
 
         if (this.useUds) {
             if (eventLoopGroup != null) {
-                eventLoopGroup.shutdownGracefully();
+                try {
+                    eventLoopGroup.shutdownGracefully().sync();
+                } catch (InterruptedException e) {
+                    e.printStackTrace();
+                }
             }
             if (socketFile.exists()) {
                 socketFile.delete();

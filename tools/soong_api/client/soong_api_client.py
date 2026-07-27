@@ -27,8 +27,8 @@ from pathlib import Path
 import soong_api_pb2
 import soong_api_pb2_grpc
 
-# Allow up to 1GB messages to accommodate large Android target metadata
-MAX_MESSAGE_LENGTH = 1024 * 1024 * 1024
+# Allow up to 2GB messages to accommodate large Android target metadata
+MAX_MESSAGE_LENGTH = 2 * 1024 * 1024 * 1024 -1
 
 class SoongApiClient:
     """
