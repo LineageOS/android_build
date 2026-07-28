@@ -33,7 +33,6 @@ import java.nio.file.Path;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.SQLException;
-import java.time.Instant;
 import java.util.concurrent.TimeUnit;
 
 /**
@@ -56,7 +55,8 @@ public class Server {
 
         // 2. Initialize DAO and Service
         Dao dao = new SQLiteDao(connection);
-        GrpcServiceImpl service = new GrpcServiceImpl(dao);
+        Service service = new ServiceImpl(dao);
+        GrpcServiceImpl grpcService = new GrpcServiceImpl(service);
 
         // 3. Dispatch Transport Mode
         if (socketPath != null && !socketPath.isEmpty()) {
@@ -70,7 +70,7 @@ public class Server {
                     .channelType(EpollServerDomainSocketChannel.class)
                     .workerEventLoopGroup(eventLoopGroup)
                     .bossEventLoopGroup(eventLoopGroup)
-                    .addService(service)
+                    .addService(grpcService)
                     .addService(ProtoReflectionService.newInstance())
                     .maxInboundMessageSize(1024 * 1024 * 1024) // 1GB limit for large metadata
                     .build()
@@ -84,7 +84,7 @@ public class Server {
             // TCP Mode (Default fallback when --socket is not specified)
             int tcpPort = (port != null) ? port : 0;
             server = ServerBuilder.forPort(tcpPort)
-                    .addService(service)
+                    .addService(grpcService)
                     .addService(ProtoReflectionService.newInstance())
                     .maxInboundMessageSize(1024 * 1024 * 1024) // 1GB limit for large metadata
                     .build()

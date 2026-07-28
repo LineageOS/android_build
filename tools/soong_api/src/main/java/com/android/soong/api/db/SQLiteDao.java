@@ -21,7 +21,6 @@ import com.android.soong.api.common.PropertyType;
 import com.android.soong.api.proto.Config;
 import com.android.soong.api.proto.Config.Value;
 import com.android.soong.api.proto.Module;
-import com.google.protobuf.util.JsonFormat;
 
 import java.sql.Connection;
 import java.sql.PreparedStatement;
@@ -174,7 +173,6 @@ public class SQLiteDao implements Dao {
      */
     private List<Module> executeQuery(String sql, List<String> params) throws SQLException {
         List<Module> results = new ArrayList<>();
-        JsonFormat.Parser parser = JsonFormat.parser().ignoringUnknownFields();
 
         try (PreparedStatement pstmt = connection.prepareStatement(sql)) {
             if (params != null) {

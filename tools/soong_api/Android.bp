@@ -23,12 +23,24 @@ java_library_host {
     name: "soong_api_proto",
     srcs: [
         "proto/soong_api.proto",
-        "proto/module.proto",
     ],
     proto: {
         type: "full",
         local_include_dirs: ["proto"],
-        include_dirs: ["external/protobuf/src"],
+    },
+    libs: [
+        "libprotobuf-java-full",
+        "soong_api_module_proto",
+    ],
+}
+
+java_library_host {
+    name: "soong_api_module_proto",
+    srcs: [
+        "proto/module.proto",
+    ],
+    proto: {
+        type: "full",
     },
     libs: ["libprotobuf-java-full"],
 }
@@ -38,14 +50,13 @@ java_library_host {
     name: "soong_api_grpc_proto",
     srcs: [
         "proto/soong_api.proto",
-        "proto/module.proto",
     ],
     proto: {
         plugin: "grpc-java-plugin",
         local_include_dirs: ["proto"],
-        include_dirs: ["external/protobuf/src"],
     },
     static_libs: [
+        "soong_api_module_proto",
         "soong_api_proto",
         "grpc-java",
         "guava",
@@ -53,18 +64,11 @@ java_library_host {
     ],
 }
 
-// Core Interfaces and Converter (Shared Ingestion/DAO Contracts)
 java_library_host {
-    name: "soong_api_core_lib",
+    name: "soong_api_common",
     srcs: [
-        "src/main/java/com/android/soong/api/db/Dao.java",
-        "src/main/java/com/android/soong/api/db/ModuleConverter.java",
         "src/main/java/com/android/soong/api/common/NormalizedModuleName.java",
         "src/main/java/com/android/soong/api/common/PropertyType.java",
-    ],
-    static_libs: [
-        "soong_api_proto",
-        "gson",
     ],
 }
 
@@ -72,13 +76,15 @@ java_library_host {
 java_library_host {
     name: "soong_api_dao_lib",
     srcs: [
+        "src/main/java/com/android/soong/api/db/Dao.java",
+        "src/main/java/com/android/soong/api/db/ModuleConverter.java",
         "src/main/java/com/android/soong/api/db/SQLiteDao.java",
     ],
     static_libs: [
-        "soong_api_core_lib",
-        "libprotobuf-java-util-full",
+        "soong_api_common",
+        "soong_api_module_proto",
+        "gson",
         "xerial-sqlite-jdbc",
-        "libprotobuf-java-full",
     ],
 }
 
@@ -89,8 +95,7 @@ java_library_host {
         "src/main/java/com/android/soong/api/loader/Loader.java",
     ],
     static_libs: [
-        "soong_api_core_lib",
-        "libprotobuf-java-util-full",
+        "soong_api_common",
         "gson",
         "xerial-sqlite-jdbc",
     ],
@@ -105,7 +110,6 @@ java_binary_host {
     main_class: "com.android.soong.api.loader.LoaderMain",
     static_libs: [
         "soong_api_loader_lib",
-        "soong_api_core_lib",
     ],
 }
 
@@ -140,9 +144,7 @@ java_library_host {
         // gRPC runtime
         "grpc-java",
         "grpc-java-netty-shaded",
-        "guava",
         "jsr305",
-        "perfmark-api-lib",
     ],
 }
 
@@ -152,12 +154,6 @@ java_binary_host {
     main_class: "com.android.soong.api.server.Server",
     static_libs: [
         "soong_api_server_lib",
-        "soong_api_dao_lib",
-        "soong_api_proto",
-        "gson",
-        "xerial-sqlite-jdbc",
-        "grpc-java",
-        "grpc-java-netty-shaded",
     ],
     visibility: [
         "//build/make/tools/soong_api:__subpackages__",

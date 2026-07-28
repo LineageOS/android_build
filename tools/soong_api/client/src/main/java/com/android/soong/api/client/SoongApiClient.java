@@ -42,13 +42,19 @@ import io.grpc.netty.shaded.io.netty.channel.epoll.EpollEventLoopGroup;
 import io.grpc.netty.shaded.io.netty.channel.unix.DomainSocketAddress;
 import java.io.File;
 import java.io.IOException;
+import java.net.Inet4Address;
+import java.net.InetAddress;
+import java.net.NetworkInterface;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.Enumeration;
 import java.util.List;
+import java.util.Locale;
 import java.util.concurrent.TimeUnit;
 
 /**
@@ -71,7 +77,7 @@ public class SoongApiClient implements AutoCloseable {
     // Default relative paths if environment variables are not set.
     private static final String DEFAULT_HOST_OUT_REL = "out/host/linux-x86";
     private static final String DEFAULT_OUT_DIR_REL = "out";
-    private static final int MAX_MESSAGE_SIZE = 1024 * 1024 * 1024; // 1GB limit
+    private static final int MAX_MESSAGE_SIZE = Integer.MAX_VALUE;
 
     private final Path androidTop;
     private final Path serverBinary;
@@ -124,7 +130,7 @@ public class SoongApiClient implements AutoCloseable {
             this.isCustomDb = false;
         }
 
-        String timestamp = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd'T'HHmmss"));
+        String timestamp = LocalDateTime.now(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("yyyyMMdd'T'HHmmss"));
         String pid = String.valueOf(ProcessHandle.current().pid());
         String tempDirPath = System.getProperty("java.io.tmpdir");
         this.timestampFile = new File(tempDirPath, "SoongApiServer-" + pid + "-" + timestamp);
@@ -235,8 +241,49 @@ public class SoongApiClient implements AutoCloseable {
 
     // --- Lifecycle and Internal Management Methods ---
 
+    /**
+     * Gets the IPv4 address of the loopback interface ('lo').
+     * Tries standard resolution first, falling back to direct kernel interface inspection
+     * for isolated sandbox environments (e.g. NSJail) where /etc/hosts may be missing.
+     */
+    private static String getLoopbackIp() {
+        try {
+            // Try standard method first, usually "127.0.0.1".
+            return InetAddress.getByName("localhost").getHostAddress();
+        } catch (Exception ignored) {
+            // Fallback to interface enumeration, returning the first 127.* IPv4 address.
+            try {
+                NetworkInterface lo = NetworkInterface.getByName("lo");
+                if (lo != null) {
+                    Enumeration<InetAddress> addrs = lo.getInetAddresses();
+                    while (addrs.hasMoreElements()) {
+                        InetAddress addr = addrs.nextElement();
+                        if (addr instanceof Inet4Address) {
+                            return addr.getHostAddress();
+                        }
+                    }
+                }
+                Enumeration<NetworkInterface> interfaces = NetworkInterface.getNetworkInterfaces();
+                while (interfaces.hasMoreElements()) {
+                    NetworkInterface iface = interfaces.nextElement();
+                    Enumeration<InetAddress> addrs = iface.getInetAddresses();
+                    while (addrs.hasMoreElements()) {
+                        InetAddress addr = addrs.nextElement();
+                        String ip = addr.getHostAddress();
+                        if (ip.startsWith("127.")) {
+                            return ip;
+                        }
+                    }
+                }
+            } catch (Exception e) {
+                // Ignore fallback exceptions
+            }
+            return "127.0.0.1";
+        }
+    }
+
     private void checkOs() {
-        String os = System.getProperty("os.name").toLowerCase();
+        String os = System.getProperty("os.name").toLowerCase(Locale.US);
         if (!os.contains("linux")) {
             throw new UnsupportedOperationException("SoongApiClient currently supports Linux only.");
         }
@@ -408,7 +455,7 @@ public class SoongApiClient implements AutoCloseable {
                 .build();
         } else {
             this.port = readyResult;
-            this.channel = ManagedChannelBuilder.forAddress("localhost", this.port)
+            this.channel = ManagedChannelBuilder.forAddress(getLoopbackIp(), this.port)
                 .usePlaintext()
                 .maxInboundMessageSize(MAX_MESSAGE_SIZE)
                 .build();
@@ -431,7 +478,11 @@ public class SoongApiClient implements AutoCloseable {
 
         if (this.useUds) {
             if (eventLoopGroup != null) {
-                eventLoopGroup.shutdownGracefully();
+                try {
+                    eventLoopGroup.shutdownGracefully().sync();
+                } catch (InterruptedException e) {
+                    e.printStackTrace();
+                }
             }
             if (socketFile.exists()) {
                 socketFile.delete();

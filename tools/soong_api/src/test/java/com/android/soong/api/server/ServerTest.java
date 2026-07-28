@@ -92,14 +92,15 @@ public class ServerTest {
         }
 
         Dao dao = new SQLiteDao(connection);
-        GrpcServiceImpl serviceImpl = new GrpcServiceImpl(dao);
+        Service service = new ServiceImpl(dao);
+        GrpcServiceImpl grpcService = new GrpcServiceImpl(service);
 
         String serverName = InProcessServerBuilder.generateName();
 
         grpcCleanup.register(InProcessServerBuilder
                 .forName(serverName)
                 .directExecutor()
-                .addService(serviceImpl)
+                .addService(grpcService)
                 .build()
                 .start());
 

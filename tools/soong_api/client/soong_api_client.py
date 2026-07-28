@@ -14,9 +14,12 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+import fcntl
 import grpc
 import os
 import platform
+import socket
+import struct
 import subprocess
 import tempfile
 import time
@@ -27,8 +30,8 @@ from pathlib import Path
 import soong_api_pb2
 import soong_api_pb2_grpc
 
-# Allow up to 1GB messages to accommodate large Android target metadata
-MAX_MESSAGE_LENGTH = 1024 * 1024 * 1024
+# Allow up to 2GB messages to accommodate large Android target metadata
+MAX_MESSAGE_LENGTH = 2 * 1024 * 1024 * 1024 -1
 
 class SoongApiClient:
     """
@@ -73,6 +76,7 @@ class SoongApiClient:
 
         self.verbose = verbose
         self.use_uds = use_uds
+        self._host = SoongApiClient.get_loopback_ip()
         self.server_process = None
         self.channel = None
         self.stub = None
@@ -96,6 +100,11 @@ class SoongApiClient:
 
     def __exit__(self, exc_type, exc_value, traceback):
         self.close()
+
+    @property
+    def host(self):
+        """Returns the host / loopback IP address used for TCP connections."""
+        return self._host
 
     @property
     def port(self):
@@ -124,6 +133,44 @@ class SoongApiClient:
                 self._socket_path.unlink()
             except OSError:
                 pass
+
+    @staticmethod
+    def get_loopback_ip():
+        """
+        Gets the IPv4 address of the loopback interface ('lo') directly from the Linux kernel.
+
+        This method is specifically designed for isolated sandbox environments (like NSJail)
+        where `/etc/hosts` might not exist, which causes standard methods like
+        socket.gethostbyname('localhost') to fail.
+        """
+        try:
+            # Try standard method first, usually '127.0.0.1'.
+            return socket.gethostbyname('localhost')
+        except socket.gaierror:
+            # Fallback to ioctl for NSJail environment, return the first 127.* address.
+            ifname = 'lo'
+            s = None
+            try:
+                # Create a dummy UDP ipv4 socket
+                s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+                # Prepare the C-style struct for ioctl
+                # The kernel expects a `struct ifreq`. We allocate a 256-byte buffer to prevent
+                # buffer overflow and pack the interface name ('lo') into the beginning of it.
+                ifreq_data = struct.pack('256s', ifname.encode('utf-8')[:15])
+
+                # Call ioctl (Input/Output Control)
+                # 0x8915 is Linux hex code for SIOCGIFADDR (Socket I/O Control Get Interface Address).
+                res = fcntl.ioctl(s.fileno(), 0x8915, ifreq_data)
+
+                # Convert the 4 raw bytes into a human-readable string:
+                # Bytes 20-23: The actual 4-byte IPv4 address (e.g., '127.0.1.1')
+                return socket.inet_ntoa(res[20:24])
+
+            except Exception:
+                return '127.0.0.1'
+            finally:
+                if s is not None:
+                    s.close()
 
     def log(self, message):
         if self.verbose:
@@ -369,7 +416,7 @@ class SoongApiClient:
             self.log(f"Server detected on Unix Domain Socket: {target_path}.")
         else:
             self._port = int(ready_content)
-            self.channel = grpc.insecure_channel(f'localhost:{self._port}', options=options)
+            self.channel = grpc.insecure_channel(f'{self._host}:{self._port}', options=options)
             self.log(f"Server detected on TCP port {self._port}.")
 
         self.stub = soong_api_pb2_grpc.SoongApiServiceStub(self.channel)
