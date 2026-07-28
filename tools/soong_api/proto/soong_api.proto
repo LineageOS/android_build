@@ -135,29 +135,3 @@ message GetModulesByBuiltFilesResponse {
 message GetModulesByTypesResponse {
   repeated Module modules = 1;
 }
-
-// Configurations of a build.
-message Config {
-  // Some groups of properties
-  map<string, Properties> groups = 1;
-
-  // A named group of properties
-  message Properties {
-    // Map of property name -> value.
-    map<string, Value> properties = 1;
-  }
-
-  // Value of a property
-  message Value {
-    oneof type {
-      string single_value = 1;
-      ListValue list_value = 2;
-    }
-  }
-
-  message ListValue {
-    repeated string values = 1;
-  }
-}
-
-
