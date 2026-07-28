@@ -30,8 +30,6 @@ import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.sql.Connection;
-import java.sql.DriverManager;
 import java.sql.SQLException;
 import java.util.concurrent.TimeUnit;
 
@@ -42,23 +40,17 @@ import java.util.concurrent.TimeUnit;
  */
 public class Server {
     private io.grpc.Server server;
-    private Connection connection;
     private Path timestampFilePath;
     private Path socketFilePath;
     private EventLoopGroup eventLoopGroup;
 
-    private void start(String socketPath, Integer port, String dbPath, String timestampFile) throws IOException, SQLException {
-        // 1. Initialize DB Connection
-        String url = "jdbc:sqlite:" + dbPath;
-        connection = DriverManager.getConnection(url);
-        System.out.println("Connected to Soong API database: " + dbPath);
-
-        // 2. Initialize DAO and Service
-        Dao dao = new SQLiteDao(connection);
+    private void start(String socketPath, Integer port, String dbPath, String timestampFile) throws IOException {
+        // Initialize DAO and Service
+        Dao dao = new SQLiteDao(dbPath);
         Service service = new ServiceImpl(dao);
         GrpcServiceImpl grpcService = new GrpcServiceImpl(service);
 
-        // 3. Dispatch Transport Mode
+        // Dispatch Transport Mode
         if (socketPath != null && !socketPath.isEmpty()) {
             // Unix Domain Socket Mode
             Path sockPath = Path.of(socketPath);
@@ -97,7 +89,7 @@ public class Server {
             }
         }
 
-        // 4. Add Shutdown Hook for graceful termination
+        // Add Shutdown Hook for graceful termination
         Runtime.getRuntime().addShutdownHook(new Thread(() -> {
             System.err.println("*** shutting down SNAPI server since JVM is shutting down");
             try {
@@ -141,15 +133,6 @@ public class Server {
                 Files.deleteIfExists(timestampFilePath);
             } catch (IOException e) {
                 System.err.println("Failed to delete timestamp file: " + e.getMessage());
-            }
-        }
-
-        if (connection != null) {
-            try {
-                connection.close();
-                System.out.println("Database connection closed.");
-            } catch (SQLException e) {
-                System.err.println("Error closing database connection: " + e.getMessage());
             }
         }
     }
