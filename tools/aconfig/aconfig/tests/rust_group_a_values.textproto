@@ -1,0 +1,16 @@
+flag_value {
+    package: "com.android.aconfig.test.rust.group_a"
+    name: "rw_group_flag_a"
+    state: ENABLED
+}
+flag_value {
+    package: "com.android.aconfig.test.rust.group_a"
+    name: "ro_group_flag_a"
+    state: ENABLED
+    permission: READ_ONLY
+}
+flag_value {
+    package: "com.android.aconfig.test.rust.group_a"
+    name: "inactive_group_flag_a"
+    state: ENABLED
+}

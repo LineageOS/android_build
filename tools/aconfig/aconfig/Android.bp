@@ -538,3 +538,130 @@ cc_test {
     host_supported: true,
     test_suites: ["general-tests"],
 }
+
+// integration tests: Rust grouping
+
+aconfig_declarations {
+    name: "aconfig.test.rust.group_a.declarations",
+    package: "com.android.aconfig.test.rust.group_a",
+    container: "system",
+    srcs: ["tests/rust_group_a.aconfig"],
+    values: ["tests/rust_group_a_values.textproto"],
+    exportable: true,
+}
+
+aconfig_values {
+    name: "aconfig.test.rust.group_a.values",
+    package: "com.android.aconfig.test.rust.group_a",
+    srcs: ["tests/rust_group_a_values.textproto"],
+}
+
+aconfig_value_set {
+    name: "aconfig.test.rust.group_a.value_set",
+    values: ["aconfig.test.rust.group_a.values"],
+}
+
+aconfig_declarations {
+    name: "aconfig.test.rust.group_b.declarations",
+    package: "com.android.aconfig.test.rust.group_b",
+    container: "system",
+    srcs: ["tests/rust_group_b.aconfig"],
+    values: ["tests/rust_group_b_values.textproto"],
+    exportable: true,
+}
+
+aconfig_values {
+    name: "aconfig.test.rust.group_b.values",
+    package: "com.android.aconfig.test.rust.group_b",
+    srcs: ["tests/rust_group_b_values.textproto"],
+}
+
+aconfig_value_set {
+    name: "aconfig.test.rust.group_b.value_set",
+    values: ["aconfig.test.rust.group_b.values"],
+}
+
+aconfig_declarations {
+    name: "aconfig.test.rust.grouping.member.declarations",
+    package: "com.android.aconfig.test.rust.member",
+    container: "system",
+    srcs: ["tests/rust_grouping_member.aconfig"],
+    values: ["tests/rust_grouping_member_values.textproto"],
+    group_declarations: [
+        "aconfig.test.rust.group_a.declarations",
+        "aconfig.test.rust.group_b.declarations",
+    ],
+    exportable: true,
+}
+
+aconfig_values {
+    name: "aconfig.test.rust.grouping.member.values",
+    package: "com.android.aconfig.test.rust.member",
+    srcs: ["tests/rust_grouping_member_values.textproto"],
+}
+
+aconfig_value_set {
+    name: "aconfig.test.rust.grouping.member.value_set",
+    values: ["aconfig.test.rust.grouping.member.values"],
+}
+
+genrule {
+    name: "aconfig_test_rust_grouping_storage_files",
+    tools: ["aconfig"],
+    srcs: [
+        ":aconfig.test.rust.group_a.declarations",
+        ":aconfig.test.rust.group_b.declarations",
+        ":aconfig.test.rust.grouping.member.declarations",
+    ],
+    cmd: "mkdir -p $(genDir)/maps $(genDir)/boot && " +
+         "CACHES=\"\" && for f in $(in); do CACHES=\"$${CACHES} --cache $${f}\"; done && " +
+         "$(location aconfig) create-storage --container system --file package_map $${CACHES} --out $(genDir)/maps/system.package.map && " +
+         "$(location aconfig) create-storage --container system --file flag_map $${CACHES} --out $(genDir)/maps/system.flag.map && " +
+         "$(location aconfig) create-storage --container system --file flag_val $${CACHES} --out $(genDir)/boot/system.val",
+    out: [
+        "maps/system.package.map",
+        "maps/system.flag.map",
+        "boot/system.val",
+    ],
+}
+
+rust_aconfig_library {
+    name: "libcom_android_aconfig_test_rust_member",
+    crate_name: "com_android_aconfig_test_rust_member",
+    aconfig_declarations: "aconfig.test.rust.grouping.member.declarations",
+    host_supported: true,
+}
+
+rust_aconfig_library {
+    name: "libcom_android_aconfig_test_rust_member_test_mode",
+    crate_name: "com_android_aconfig_test_rust_member",
+    aconfig_declarations: "aconfig.test.rust.grouping.member.declarations",
+    mode: "test",
+    host_supported: true,
+}
+
+rust_test_host {
+    name: "aconfig.rust_grouping.prod.test",
+    srcs: ["tests/aconfig_rust_grouping_test.rs"],
+    rustlibs: [
+        "libcom_android_aconfig_test_rust_member",
+        "libtempfile",
+    ],
+    data: [
+        ":aconfig_test_rust_grouping_storage_files",
+    ],
+    test_suites: ["general-tests"],
+}
+
+rust_test_host {
+    name: "aconfig.rust_grouping.test_mode.test",
+    srcs: ["tests/aconfig_rust_grouping_test_mode_test.rs"],
+    rustlibs: [
+        "libcom_android_aconfig_test_rust_member_test_mode",
+        "libtempfile",
+    ],
+    data: [
+        ":aconfig_test_rust_grouping_storage_files",
+    ],
+    test_suites: ["general-tests"],
+}
