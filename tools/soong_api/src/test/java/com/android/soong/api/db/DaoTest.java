@@ -51,7 +51,7 @@ public class DaoTest {
 
     @Before
     public void setUp() throws Exception {
-        connection = DriverManager.getConnection("jdbc:sqlite::memory:");
+        connection = DriverManager.getConnection("jdbc:sqlite:file:testdb?mode=memory&cache=shared");
 
         try (Statement stmt = connection.createStatement()) {
             stmt.execute("CREATE TABLE modules (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, type TEXT, metadata TEXT)");
@@ -90,7 +90,7 @@ public class DaoTest {
             stmt.execute("INSERT INTO properties (id, module_id, value) SELECT " + PropertyType.BUILT_FILES.getId() + ", m.id, j.value FROM modules m, json_each(metadata, '$.built_files') j");
         }
 
-        dao = new SQLiteDao(connection);
+        dao = new SQLiteDao("file:testdb?mode=memory&cache=shared");
     }
 
     @After
