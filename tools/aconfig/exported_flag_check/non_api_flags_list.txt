@@ -307,7 +307,7 @@ com.android.system.virtualmachine.flags.terminal_gui_support
 com.android.system.virtualmachine.flags.terminal_storage_balloon
 com.android.tradeinmode.flags.enable_trade_in_mode
 com.android.tradeinmode.flags.trade_in_mode_2025q4
-com.android.webapp.flags.enable_web_app_service_by_default
+com.android.webapp.flags.enable_web_app_service_by_default_v2
 com.android.wifi.flags.network_provider_battery_charging_status
 com.android.wifi.flags.p2p_dialog2
 com.android.wifi.flags.shared_connectivity_broadcast_receiver_test_api
