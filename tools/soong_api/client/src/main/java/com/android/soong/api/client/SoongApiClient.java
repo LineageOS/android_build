@@ -413,7 +413,19 @@ public class SoongApiClient implements AutoCloseable {
 
         while (System.currentTimeMillis() - start < timeoutMs) {
             if (!serverProcess.isAlive()) {
-                throw new IOException("Server process died unexpectedly during startup.");
+                StringBuilder msg = new StringBuilder("Server process exited prematurely.");
+                if (this.socketFile != null) {
+                    msg.append(" Socket path: ").append(this.socketFile.getAbsolutePath())
+                       .append(" (length=").append(this.socketFile.getAbsolutePath().length()).append(" chars).");
+                }
+                try {
+                    String output = new String(serverProcess.getInputStream().readAllBytes()).trim();
+                    if (!output.isEmpty()) {
+                        msg.append("\nOutput:\n").append(output);
+                    }
+                } catch (IOException ignored) {
+                }
+                throw new IOException(msg.toString());
             }
             if (timestampFile.exists()) {
                 try {
