@@ -33,10 +33,9 @@ python_library_host {
     srcs: [
         "compliance_metadata.py",
     ],
-    libs: select(product_variable("unbundled_build"), {
-        true: unset,
-        default: ["soong_api_client_python_lib"],
-    }),
+    libs: [
+        "soong_api_client_python_lib",
+    ],
 }
 
 python_binary_host {
