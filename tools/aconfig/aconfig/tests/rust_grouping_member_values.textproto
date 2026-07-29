@@ -1,0 +1,29 @@
+flag_value {
+    package: "com.android.aconfig.test.rust.member"
+    name: "rw_grouped_flag_a"
+    grouped_by {
+        package: "com.android.aconfig.test.rust.group_a"
+        name: "rw_group_flag_a"
+    }
+}
+flag_value {
+    package: "com.android.aconfig.test.rust.member"
+    name: "ro_grouped_flag_a"
+    grouped_by {
+        package: "com.android.aconfig.test.rust.group_a"
+        name: "ro_group_flag_a"
+    }
+}
+flag_value {
+    package: "com.android.aconfig.test.rust.member"
+    name: "rw_grouped_flag_b"
+    grouped_by {
+        package: "com.android.aconfig.test.rust.group_b"
+        name: "rw_group_flag_b"
+    }
+}
+flag_value {
+    package: "com.android.aconfig.test.rust.member"
+    name: "inactive_grouped_flag"
+    state: DISABLED
+}
