@@ -37,6 +37,23 @@ python_test_host {
     ],
 }
 
+python_test_host {
+    name: "test_discovery_agent_test",
+    main: "test_discovery_agent_test.py",
+    pkg_path: "testdata",
+    srcs: [
+        "test_discovery_agent_test.py",
+    ],
+    libs: [
+        "build_test_suites_lib",
+        "pyfakefs",
+        "ci_test_lib",
+    ],
+    test_options: {
+        unit_test: true,
+    },
+}
+
 // This test is only intended to be run locally since it's slow, not hermetic,
 // and requires a lot of system state. It is therefore not marked as `unit_test`
 // and is not part of any test suite. Note that we also don't want to run this

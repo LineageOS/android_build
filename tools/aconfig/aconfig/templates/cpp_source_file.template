@@ -8,6 +8,11 @@
 #define ALOGE(...) __android_log_print(ANDROID_LOG_ERROR, LOG_TAG, __VA_ARGS__)
 #define ALOGI(...) __android_log_print(ANDROID_LOG_INFO, LOG_TAG, __VA_ARGS__)
 
+#if defined(__ANDROID__)
+#include <sys/system_properties.h>
+#include <cstring>
+#endif
+
 #include <atomic>
 #include <vector>
 {{ -endif }}
@@ -17,11 +22,14 @@
 
 namespace {cpp_namespace} \{
 
+{{ if readwrite - }}
     class flag_provider : public flag_provider_interface \{
     public:
-
-        {{ if readwrite - }}
         flag_provider()
+            : flag_provider("/metadata/aconfig")
+        \{}
+
+        flag_provider(const std::string& storage_dir)
             : flag_value_file_(nullptr)
             {{ if has_readwrite_bool - }}
             , boolean_cache_({readwrite_bool_count})
@@ -55,6 +63,63 @@ namespace {cpp_namespace} \{
             }
             {{ -endif }}
 
+            init_storage(storage_dir);
+        }
+
+        virtual ~flag_provider() = default;
+
+        {{ -for item in class_elements }}
+        virtual {item.type_info.cpp_type} {item.flag_name}() override \{
+            {{ -if item.readwrite }}
+            if ({item.type_info.cache_name}[{item.readwrite_idx}].load(std::memory_order_relaxed) == {item.type_info.cache_default_value}) \{
+                {{ if item.is_grouped - }}
+                if (!{item.group_package_ident}_package_exists_in_storage_) \{
+                    return {item.group_default_value};
+                }
+                if (!{item.group_package_ident}_fingerprint_matches_) \{
+                    return {item.group_default_value};
+                }
+                auto value = aconfig_storage::{item.type_info.get_value_fn}(
+                    *flag_value_file_,
+                    {item.group_package_ident}_boolean_start_index_ + {item.group_offset});
+                {{ -else - }}
+                if (!package_exists_in_storage_) \{
+                    return {item.default_value};
+                }
+                {{ if use_package_fingerprint - }}
+                if (!fingerprint_matches_) \{
+                    return {item.default_value};
+                }
+                {{ endif }}
+                auto value = aconfig_storage::{item.type_info.get_value_fn}(
+                    *flag_value_file_,
+                    {item.type_info.start_index_field} + {item.flag_offset});
+                {{ -endif }}
+
+                if (!value.ok()) \{
+                    ALOGE("error: failed to read flag value: %s", value.error().c_str());
+                    {{ if item.is_grouped -}}
+                    return {item.group_default_value};
+                    {{ -else -}}
+                    return {item.default_value};
+                    {{ -endif }}
+                }
+
+                {item.type_info.cache_name}[{item.readwrite_idx}].store(*value, std::memory_order_relaxed);
+            }
+            return {item.type_info.cache_name}[{item.readwrite_idx}].load(std::memory_order_relaxed);
+            {{ -else }}
+            {{ -if item.is_fixed_read_only }}
+            return {package_macro}_{item.flag_macro};
+            {{ -else }}
+            return {{ if item.is_grouped -}}{item.group_default_value}{{ -else -}}{item.default_value}{{ -endif }};
+            {{ -endif }}
+            {{ -endif }}
+        }
+        {{ -endfor }}
+
+    private:
+        void init_storage(const std::string& storage_dir) \{
 // Storage files are only available on Android, not on host.
 #ifndef __ANDROID__
             package_exists_in_storage_ = false;
@@ -63,7 +128,24 @@ namespace {cpp_namespace} \{
             {{ -endfor }}
             return;
 #endif
-            auto package_map_file_ret = aconfig_storage::get_mapped_file(
+
+            std::string resolved_dir = storage_dir.empty() ? "/metadata/aconfig" : storage_dir;
+
+#if defined(__ANDROID__)
+            if (resolved_dir != "/metadata/aconfig") \{
+                char prop_val[PROP_VALUE_MAX];
+                memset(prop_val, 0, sizeof(prop_val));
+                int len = __system_property_get("ro.debuggable", prop_val);
+                bool is_debuggable = (len > 0 && strcmp(prop_val, "1") == 0);
+                if (!is_debuggable) \{
+                    ALOGE("error: custom storage directory '%s' is only allowed on debuggable builds", resolved_dir.c_str());
+                    resolved_dir = "/metadata/aconfig";
+                }
+            }
+#endif
+
+            auto package_map_file_ret = aconfig_storage::private_internal_api::get_mapped_file_impl(
+                 resolved_dir,
                  "{container}",
                  aconfig_storage::StorageFileType::package_map);
             if (!package_map_file_ret.ok()) \{
@@ -119,7 +201,8 @@ namespace {cpp_namespace} \{
             {{ -endfor -}}
             {{ -endif }}
 
-            auto flag_value_file = aconfig_storage::get_mapped_file(
+            auto flag_value_file = aconfig_storage::private_internal_api::get_mapped_file_impl(
+                resolved_dir,
                 "{container}",
                 aconfig_storage::StorageFileType::flag_val);
             if (!flag_value_file.ok()) \{
@@ -136,59 +219,7 @@ namespace {cpp_namespace} \{
                 *flag_value_file);
 
         }
-        {{ -endif }}
 
-        {{ -for item in class_elements }}
-        virtual {item.type_info.cpp_type} {item.flag_name}() override \{
-            {{ -if item.readwrite }}
-            if ({item.type_info.cache_name}[{item.readwrite_idx}].load(std::memory_order_relaxed) == {item.type_info.cache_default_value}) \{
-                {{ if item.is_grouped - }}
-                if (!{item.group_package_ident}_package_exists_in_storage_) \{
-                    return {item.group_default_value};
-                }
-                if (!{item.group_package_ident}_fingerprint_matches_) \{
-                    return {item.group_default_value};
-                }
-                auto value = aconfig_storage::{item.type_info.get_value_fn}(
-                    *flag_value_file_,
-                    {item.group_package_ident}_boolean_start_index_ + {item.group_offset});
-                {{ -else - }}
-                if (!package_exists_in_storage_) \{
-                    return {item.default_value};
-                }
-                {{ if use_package_fingerprint - }}
-                if (!fingerprint_matches_) \{
-                    return {item.default_value};
-                }
-                {{ endif }}
-                auto value = aconfig_storage::{item.type_info.get_value_fn}(
-                    *flag_value_file_,
-                    {item.type_info.start_index_field} + {item.flag_offset});
-                {{ -endif }}
-
-                if (!value.ok()) \{
-                    ALOGE("error: failed to read flag value: %s", value.error().c_str());
-                    {{ if item.is_grouped -}}
-                    return {item.group_default_value};
-                    {{ -else -}}
-                    return {item.default_value};
-                    {{ -endif }}
-                }
-
-                {item.type_info.cache_name}[{item.readwrite_idx}].store(*value, std::memory_order_relaxed);
-            }
-            return {item.type_info.cache_name}[{item.readwrite_idx}].load(std::memory_order_relaxed);
-            {{ -else }}
-            {{ -if item.is_fixed_read_only }}
-            return {package_macro}_{item.flag_macro};
-            {{ -else }}
-            return {{ if item.is_grouped -}}{item.group_default_value}{{ -else -}}{item.default_value}{{ -endif }};
-            {{ -endif }}
-            {{ -endif }}
-        }
-        {{ -endfor }}
-
-    {{ if readwrite -}}
     private:
         std::unique_ptr<aconfig_storage::MappedStorageFile> flag_value_file_;
 
@@ -212,9 +243,29 @@ namespace {cpp_namespace} \{
         {{ if use_package_fingerprint - }}
         bool fingerprint_matches_;
         {{ -endif }}{#- end of use_package_fingerprint #}
-    {{ -endif }}
-
     };
+{{ -else }}
+    class flag_provider : public flag_provider_interface \{
+    public:
+        flag_provider() = default;
+        flag_provider(const std::string&) \{}
+        virtual ~flag_provider() = default;
+
+        {{ -for item in class_elements }}
+        virtual {item.type_info.cpp_type} {item.flag_name}() override \{
+            {{ -if item.is_fixed_read_only }}
+            return {package_macro}_{item.flag_macro};
+            {{ -else }}
+            return {{ if item.is_grouped -}}{item.group_default_value}{{ -else -}}{item.default_value}{{ -endif }};
+            {{ -endif }}
+        }
+        {{ -endfor }}
+    };
+{{ -endif }}
+
+    std::unique_ptr<flag_provider_interface> get_flag_provider_for_internal_testing(const std::string& storage_dir) \{
+        return std::make_unique<flag_provider>(storage_dir);
+    }
 
     static flag_provider_interface* get_provider_instance() \{
         static flag_provider* instance_ = new flag_provider();

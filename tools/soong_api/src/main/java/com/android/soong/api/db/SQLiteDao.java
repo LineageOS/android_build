@@ -19,10 +19,10 @@ package com.android.soong.api.db;
 import com.android.soong.api.common.NormalizedModuleName;
 import com.android.soong.api.common.PropertyType;
 import com.android.soong.api.proto.Config;
-import com.android.soong.api.proto.Config.Value;
 import com.android.soong.api.proto.Module;
 
 import java.sql.Connection;
+import java.sql.DriverManager;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -35,13 +35,13 @@ import java.util.List;
  * This class exposes raw module variants without implicit aggregation.
  */
 public class SQLiteDao implements Dao {
-    private final Connection connection;
+    private final String dbUrl;
 
     /**
-     * @param connection The JDBC connection to the SQLite database.
+     * @param dbPath The file path of the SQLite database.
      */
-    public SQLiteDao(Connection connection) {
-        this.connection = connection;
+    public SQLiteDao(String dbPath) {
+        this.dbUrl = "jdbc:sqlite:" + dbPath;
     }
 
     /**
@@ -157,7 +157,8 @@ public class SQLiteDao implements Dao {
     public Config getConfig(String buildId, String target) throws SQLException {
         String sql = "SELECT config FROM configs ORDER BY name";
         List<String> configs = new ArrayList<>();
-        try (PreparedStatement ps = connection.prepareStatement(sql)) {
+        try (Connection connection = getConnection();
+            PreparedStatement ps = connection.prepareStatement(sql)) {
             try (ResultSet rs = ps.executeQuery()) {
                 while (rs.next()) {
                     configs.add(rs.getString("config"));
@@ -173,8 +174,8 @@ public class SQLiteDao implements Dao {
      */
     private List<Module> executeQuery(String sql, List<String> params) throws SQLException {
         List<Module> results = new ArrayList<>();
-
-        try (PreparedStatement pstmt = connection.prepareStatement(sql)) {
+        try (Connection connection = getConnection();
+            PreparedStatement pstmt = connection.prepareStatement(sql)) {
             if (params != null) {
                 for (int i = 0; i < params.size(); i++) {
                     pstmt.setString(i + 1, params.get(i));
@@ -200,5 +201,9 @@ public class SQLiteDao implements Dao {
             }
         }
         return results;
+    }
+
+    private Connection getConnection() throws SQLException {
+        return DriverManager.getConnection(this.dbUrl);
     }
 }

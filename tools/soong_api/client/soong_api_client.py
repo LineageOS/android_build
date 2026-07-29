@@ -386,7 +386,10 @@ class SoongApiClient:
 
         while time.time() - start_time < timeout:
             if self.server_process.poll() is not None:
-                raise RuntimeError("Server process exited prematurely.")
+                msg = "Server process exited prematurely."
+                if self._socket_path:
+                    msg += f" Socket path: {self._socket_path} (length={len(str(self._socket_path))} chars)."
+                raise RuntimeError(msg)
 
             if timestamp_file.exists():
                 try:

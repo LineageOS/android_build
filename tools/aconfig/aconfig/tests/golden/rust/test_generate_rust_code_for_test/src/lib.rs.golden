@@ -1,208 +1,55 @@
 //! codegenerated rust flag lib
-use aconfig_storage_read_api::{Mmap, AconfigStorageError, StorageFileType, PackageReadContext, get_mapped_storage_file, get_boolean_flag_value, get_int64_flag_value, get_package_read_context};
+use aconfig_storage_read_api::{Mmap, AconfigStorageError, StorageFileType, PackageReadContext, get_boolean_flag_value, get_int64_flag_value, get_package_read_context};
+use aconfig_storage_read_api::mapped_file::get_mapped_file;
 use std::collections::BTreeMap;
 use std::path::Path;
 use std::io::Write;
-use std::sync::{LazyLock, Mutex};
+use std::sync::{LazyLock, Mutex, OnceLock};
 use log::{log, LevelFilter, Level};
 
 /// flag provider
 pub struct FlagProvider {
     bool_overrides: BTreeMap<&'static str, bool>,
     i64_overrides: BTreeMap<&'static str, i64>,
+    pub storage_dir: String,
+    flag_val_map: OnceLock<Result<Mmap, AconfigStorageError>>,
+    package_context: OnceLock<Result<Option<PackageReadContext>, AconfigStorageError>>,
+    cache_disabled_rw: OnceLock<bool>,
+    cache_disabled_rw_exported: OnceLock<bool>,
+    cache_disabled_rw_in_other_namespace: OnceLock<bool>,
+    cache_enabled_rw: OnceLock<bool>,
+    cache_rw_int_flag: OnceLock<i64>,
 }
 
-static PACKAGE_CONTEXT: LazyLock<Result<Option<PackageReadContext>, AconfigStorageError>> = LazyLock::new(|| unsafe {
-    get_mapped_storage_file("system", StorageFileType::PackageMap)
-    .and_then(|package_map| get_package_read_context(&package_map, "com.android.aconfig.test"))
-});
-
-static FLAG_VAL_MAP: LazyLock<Result<Mmap, AconfigStorageError>> = LazyLock::new(|| unsafe {
-    get_mapped_storage_file("system", StorageFileType::FlagVal)
-});
-/// flag value cache for disabled_rw
-static CACHED_disabled_rw: LazyLock<bool> = LazyLock::new(|| {
-
-    let flag_value_result = FLAG_VAL_MAP
-        .as_ref()
-        .map_err(|err| format!("failed to get flag val map: {err}"))
-        .and_then(|flag_val_map| {
-            PACKAGE_CONTEXT
-                .as_ref()
-                .map_err(|err| format!("failed to get package read context: {err}"))
-                .and_then(|package_context| {
-                    match package_context {
-                        Some(context) => {
-                            get_boolean_flag_value(&flag_val_map, context.boolean_start_index + 0)
-                                .map_err(|err| format!("failed to get flag: {err}"))
-                        },
-                        None => {
-                            log!(Level::Error, "no context found for package com.android.aconfig.test");
-                            Err(format!("failed to flag package com.android.aconfig.test"))
-                        }
-                    }
-                })
-            });
-
-    match flag_value_result {
-        Ok(flag_value) => {
-            return flag_value;
-        },
-        Err(err) => {
-            log!(Level::Error, "aconfig_rust_codegen: error: {err}");
-            return false;
-        }
-    }
-
-});
-/// flag value cache for disabled_rw_exported
-static CACHED_disabled_rw_exported: LazyLock<bool> = LazyLock::new(|| {
-
-    let flag_value_result = FLAG_VAL_MAP
-        .as_ref()
-        .map_err(|err| format!("failed to get flag val map: {err}"))
-        .and_then(|flag_val_map| {
-            PACKAGE_CONTEXT
-                .as_ref()
-                .map_err(|err| format!("failed to get package read context: {err}"))
-                .and_then(|package_context| {
-                    match package_context {
-                        Some(context) => {
-                            get_boolean_flag_value(&flag_val_map, context.boolean_start_index + 1)
-                                .map_err(|err| format!("failed to get flag: {err}"))
-                        },
-                        None => {
-                            log!(Level::Error, "no context found for package com.android.aconfig.test");
-                            Err(format!("failed to flag package com.android.aconfig.test"))
-                        }
-                    }
-                })
-            });
-
-    match flag_value_result {
-        Ok(flag_value) => {
-            return flag_value;
-        },
-        Err(err) => {
-            log!(Level::Error, "aconfig_rust_codegen: error: {err}");
-            return false;
-        }
-    }
-
-});
-/// flag value cache for disabled_rw_in_other_namespace
-static CACHED_disabled_rw_in_other_namespace: LazyLock<bool> = LazyLock::new(|| {
-
-    let flag_value_result = FLAG_VAL_MAP
-        .as_ref()
-        .map_err(|err| format!("failed to get flag val map: {err}"))
-        .and_then(|flag_val_map| {
-            PACKAGE_CONTEXT
-                .as_ref()
-                .map_err(|err| format!("failed to get package read context: {err}"))
-                .and_then(|package_context| {
-                    match package_context {
-                        Some(context) => {
-                            get_boolean_flag_value(&flag_val_map, context.boolean_start_index + 2)
-                                .map_err(|err| format!("failed to get flag: {err}"))
-                        },
-                        None => {
-                            log!(Level::Error, "no context found for package com.android.aconfig.test");
-                            Err(format!("failed to flag package com.android.aconfig.test"))
-                        }
-                    }
-                })
-            });
-
-    match flag_value_result {
-        Ok(flag_value) => {
-            return flag_value;
-        },
-        Err(err) => {
-            log!(Level::Error, "aconfig_rust_codegen: error: {err}");
-            return false;
-        }
-    }
-
-});
-/// flag value cache for enabled_rw
-static CACHED_enabled_rw: LazyLock<bool> = LazyLock::new(|| {
-
-    let flag_value_result = FLAG_VAL_MAP
-        .as_ref()
-        .map_err(|err| format!("failed to get flag val map: {err}"))
-        .and_then(|flag_val_map| {
-            PACKAGE_CONTEXT
-                .as_ref()
-                .map_err(|err| format!("failed to get package read context: {err}"))
-                .and_then(|package_context| {
-                    match package_context {
-                        Some(context) => {
-                            get_boolean_flag_value(&flag_val_map, context.boolean_start_index + 7)
-                                .map_err(|err| format!("failed to get flag: {err}"))
-                        },
-                        None => {
-                            log!(Level::Error, "no context found for package com.android.aconfig.test");
-                            Err(format!("failed to flag package com.android.aconfig.test"))
-                        }
-                    }
-                })
-            });
-
-    match flag_value_result {
-        Ok(flag_value) => {
-            return flag_value;
-        },
-        Err(err) => {
-            log!(Level::Error, "aconfig_rust_codegen: error: {err}");
-            return true;
-        }
-    }
-
-});
-/// flag value cache for rw_int_flag
-static CACHED_rw_int_flag: LazyLock<i64> = LazyLock::new(|| {
-
-    let flag_value_result = FLAG_VAL_MAP
-        .as_ref()
-        .map_err(|err| format!("failed to get flag val map: {err}"))
-        .and_then(|flag_val_map| {
-            PACKAGE_CONTEXT
-                .as_ref()
-                .map_err(|err| format!("failed to get package read context: {err}"))
-                .and_then(|package_context| {
-                    match package_context {
-                        Some(context) => {
-                            get_int64_flag_value(&flag_val_map, context.int_start_index + 9)
-                                .map_err(|err| format!("failed to get flag: {err}"))
-                        },
-                        None => {
-                            log!(Level::Error, "no context found for package com.android.aconfig.test");
-                            Err(format!("failed to flag package com.android.aconfig.test"))
-                        }
-                    }
-                })
-            });
-
-    match flag_value_result {
-        Ok(flag_value) => {
-            return flag_value;
-        },
-        Err(err) => {
-            log!(Level::Error, "aconfig_rust_codegen: error: {err}");
-            return 44;
-        }
-    }
-
-});
-
 impl FlagProvider {
+    /// create flag provider
+    pub fn new() -> Self {
+        Self::new_with_storage_dir("/metadata/aconfig")
+    }
+
+    /// create flag provider with custom storage directory for internal testing
+    pub fn new_with_storage_dir(storage_dir: &str) -> Self {
+        Self {
+            bool_overrides: BTreeMap::new(),
+            i64_overrides: BTreeMap::new(),
+            storage_dir: storage_dir.to_string(),
+            flag_val_map: OnceLock::new(),
+            package_context: OnceLock::new(),
+            cache_disabled_rw: OnceLock::new(),
+            cache_disabled_rw_exported: OnceLock::new(),
+            cache_disabled_rw_in_other_namespace: OnceLock::new(),
+            cache_enabled_rw: OnceLock::new(),
+            cache_rw_int_flag: OnceLock::new(),
+        }
+    }
+
 
     /// query flag disabled_ro
     pub fn disabled_ro(&self) -> bool {
-        self.bool_overrides.get("disabled_ro").copied().unwrap_or(
+        if let Some(val) = self.bool_overrides.get("disabled_ro").copied() {
+            return val;
+        }
         false
-        )
     }
 
     /// set flag disabled_ro
@@ -212,9 +59,38 @@ impl FlagProvider {
 
     /// query flag disabled_rw
     pub fn disabled_rw(&self) -> bool {
-        self.bool_overrides.get("disabled_rw").copied().unwrap_or(
-        *CACHED_disabled_rw
-        )
+        if let Some(val) = self.bool_overrides.get("disabled_rw").copied() {
+            return val;
+        }
+        *self.cache_disabled_rw.get_or_init(|| {
+            unsafe {
+                let package_context = self.package_context.get_or_init(|| {
+                    let package_map = get_mapped_file(&self.storage_dir, "system", StorageFileType::PackageMap)?;
+                    get_package_read_context(&package_map, "com.android.aconfig.test")
+                });
+
+                let flag_val_map = match self.flag_val_map.get_or_init(|| {
+                    get_mapped_file(&self.storage_dir, "system", StorageFileType::FlagVal)
+                }) {
+                    Ok(m) => m,
+                    Err(err) => {
+                        log!(Level::Error, "aconfig_rust_codegen: error: {err}");
+                        return false;
+                    }
+                };
+
+                let context = match package_context {
+                    Ok(Some(c)) => c,
+                    _ => {
+                        log!(Level::Error, "no context found for package com.android.aconfig.test");
+                        return false;
+                    }
+                };
+
+                get_boolean_flag_value(flag_val_map, context.boolean_start_index + 0)
+                    .unwrap_or(false)
+            }
+        })
     }
 
     /// set flag disabled_rw
@@ -224,9 +100,38 @@ impl FlagProvider {
 
     /// query flag disabled_rw_exported
     pub fn disabled_rw_exported(&self) -> bool {
-        self.bool_overrides.get("disabled_rw_exported").copied().unwrap_or(
-        *CACHED_disabled_rw_exported
-        )
+        if let Some(val) = self.bool_overrides.get("disabled_rw_exported").copied() {
+            return val;
+        }
+        *self.cache_disabled_rw_exported.get_or_init(|| {
+            unsafe {
+                let package_context = self.package_context.get_or_init(|| {
+                    let package_map = get_mapped_file(&self.storage_dir, "system", StorageFileType::PackageMap)?;
+                    get_package_read_context(&package_map, "com.android.aconfig.test")
+                });
+
+                let flag_val_map = match self.flag_val_map.get_or_init(|| {
+                    get_mapped_file(&self.storage_dir, "system", StorageFileType::FlagVal)
+                }) {
+                    Ok(m) => m,
+                    Err(err) => {
+                        log!(Level::Error, "aconfig_rust_codegen: error: {err}");
+                        return false;
+                    }
+                };
+
+                let context = match package_context {
+                    Ok(Some(c)) => c,
+                    _ => {
+                        log!(Level::Error, "no context found for package com.android.aconfig.test");
+                        return false;
+                    }
+                };
+
+                get_boolean_flag_value(flag_val_map, context.boolean_start_index + 1)
+                    .unwrap_or(false)
+            }
+        })
     }
 
     /// set flag disabled_rw_exported
@@ -236,9 +141,38 @@ impl FlagProvider {
 
     /// query flag disabled_rw_in_other_namespace
     pub fn disabled_rw_in_other_namespace(&self) -> bool {
-        self.bool_overrides.get("disabled_rw_in_other_namespace").copied().unwrap_or(
-        *CACHED_disabled_rw_in_other_namespace
-        )
+        if let Some(val) = self.bool_overrides.get("disabled_rw_in_other_namespace").copied() {
+            return val;
+        }
+        *self.cache_disabled_rw_in_other_namespace.get_or_init(|| {
+            unsafe {
+                let package_context = self.package_context.get_or_init(|| {
+                    let package_map = get_mapped_file(&self.storage_dir, "system", StorageFileType::PackageMap)?;
+                    get_package_read_context(&package_map, "com.android.aconfig.test")
+                });
+
+                let flag_val_map = match self.flag_val_map.get_or_init(|| {
+                    get_mapped_file(&self.storage_dir, "system", StorageFileType::FlagVal)
+                }) {
+                    Ok(m) => m,
+                    Err(err) => {
+                        log!(Level::Error, "aconfig_rust_codegen: error: {err}");
+                        return false;
+                    }
+                };
+
+                let context = match package_context {
+                    Ok(Some(c)) => c,
+                    _ => {
+                        log!(Level::Error, "no context found for package com.android.aconfig.test");
+                        return false;
+                    }
+                };
+
+                get_boolean_flag_value(flag_val_map, context.boolean_start_index + 2)
+                    .unwrap_or(false)
+            }
+        })
     }
 
     /// set flag disabled_rw_in_other_namespace
@@ -248,9 +182,10 @@ impl FlagProvider {
 
     /// query flag enabled_fixed_ro
     pub fn enabled_fixed_ro(&self) -> bool {
-        self.bool_overrides.get("enabled_fixed_ro").copied().unwrap_or(
+        if let Some(val) = self.bool_overrides.get("enabled_fixed_ro").copied() {
+            return val;
+        }
         true
-        )
     }
 
     /// set flag enabled_fixed_ro
@@ -260,9 +195,10 @@ impl FlagProvider {
 
     /// query flag enabled_fixed_ro_exported
     pub fn enabled_fixed_ro_exported(&self) -> bool {
-        self.bool_overrides.get("enabled_fixed_ro_exported").copied().unwrap_or(
+        if let Some(val) = self.bool_overrides.get("enabled_fixed_ro_exported").copied() {
+            return val;
+        }
         true
-        )
     }
 
     /// set flag enabled_fixed_ro_exported
@@ -272,9 +208,10 @@ impl FlagProvider {
 
     /// query flag enabled_ro
     pub fn enabled_ro(&self) -> bool {
-        self.bool_overrides.get("enabled_ro").copied().unwrap_or(
+        if let Some(val) = self.bool_overrides.get("enabled_ro").copied() {
+            return val;
+        }
         true
-        )
     }
 
     /// set flag enabled_ro
@@ -284,9 +221,10 @@ impl FlagProvider {
 
     /// query flag enabled_ro_exported
     pub fn enabled_ro_exported(&self) -> bool {
-        self.bool_overrides.get("enabled_ro_exported").copied().unwrap_or(
+        if let Some(val) = self.bool_overrides.get("enabled_ro_exported").copied() {
+            return val;
+        }
         true
-        )
     }
 
     /// set flag enabled_ro_exported
@@ -296,9 +234,38 @@ impl FlagProvider {
 
     /// query flag enabled_rw
     pub fn enabled_rw(&self) -> bool {
-        self.bool_overrides.get("enabled_rw").copied().unwrap_or(
-        *CACHED_enabled_rw
-        )
+        if let Some(val) = self.bool_overrides.get("enabled_rw").copied() {
+            return val;
+        }
+        *self.cache_enabled_rw.get_or_init(|| {
+            unsafe {
+                let package_context = self.package_context.get_or_init(|| {
+                    let package_map = get_mapped_file(&self.storage_dir, "system", StorageFileType::PackageMap)?;
+                    get_package_read_context(&package_map, "com.android.aconfig.test")
+                });
+
+                let flag_val_map = match self.flag_val_map.get_or_init(|| {
+                    get_mapped_file(&self.storage_dir, "system", StorageFileType::FlagVal)
+                }) {
+                    Ok(m) => m,
+                    Err(err) => {
+                        log!(Level::Error, "aconfig_rust_codegen: error: {err}");
+                        return true;
+                    }
+                };
+
+                let context = match package_context {
+                    Ok(Some(c)) => c,
+                    _ => {
+                        log!(Level::Error, "no context found for package com.android.aconfig.test");
+                        return true;
+                    }
+                };
+
+                get_boolean_flag_value(flag_val_map, context.boolean_start_index + 7)
+                    .unwrap_or(true)
+            }
+        })
     }
 
     /// set flag enabled_rw
@@ -308,9 +275,10 @@ impl FlagProvider {
 
     /// query flag ro_int_flag
     pub fn ro_int_flag(&self) -> i64 {
-        self.i64_overrides.get("ro_int_flag").copied().unwrap_or(
+        if let Some(val) = self.i64_overrides.get("ro_int_flag").copied() {
+            return val;
+        }
         -11
-        )
     }
 
     /// set flag ro_int_flag
@@ -320,9 +288,38 @@ impl FlagProvider {
 
     /// query flag rw_int_flag
     pub fn rw_int_flag(&self) -> i64 {
-        self.i64_overrides.get("rw_int_flag").copied().unwrap_or(
-        *CACHED_rw_int_flag
-        )
+        if let Some(val) = self.i64_overrides.get("rw_int_flag").copied() {
+            return val;
+        }
+        *self.cache_rw_int_flag.get_or_init(|| {
+            unsafe {
+                let package_context = self.package_context.get_or_init(|| {
+                    let package_map = get_mapped_file(&self.storage_dir, "system", StorageFileType::PackageMap)?;
+                    get_package_read_context(&package_map, "com.android.aconfig.test")
+                });
+
+                let flag_val_map = match self.flag_val_map.get_or_init(|| {
+                    get_mapped_file(&self.storage_dir, "system", StorageFileType::FlagVal)
+                }) {
+                    Ok(m) => m,
+                    Err(err) => {
+                        log!(Level::Error, "aconfig_rust_codegen: error: {err}");
+                        return 44;
+                    }
+                };
+
+                let context = match package_context {
+                    Ok(Some(c)) => c,
+                    _ => {
+                        log!(Level::Error, "no context found for package com.android.aconfig.test");
+                        return 44;
+                    }
+                };
+
+                get_int64_flag_value(flag_val_map, context.int_start_index + 9)
+                    .unwrap_or(44)
+            }
+        })
     }
 
     /// set flag rw_int_flag
@@ -339,12 +336,12 @@ impl FlagProvider {
 }
 
 /// flag provider
-pub static PROVIDER: Mutex<FlagProvider> = Mutex::new(
-    FlagProvider {
-        bool_overrides: BTreeMap::new(),
-        i64_overrides: BTreeMap::new(),
-    }
-);
+pub static PROVIDER: LazyLock<Mutex<FlagProvider>> = LazyLock::new(|| Mutex::new(FlagProvider::new()));
+
+/// internal testing factory
+pub fn get_flag_provider_for_internal_testing(storage_dir: &str) -> FlagProvider {
+    FlagProvider::new_with_storage_dir(storage_dir)
+}
 
 
 /// query flag disabled_ro

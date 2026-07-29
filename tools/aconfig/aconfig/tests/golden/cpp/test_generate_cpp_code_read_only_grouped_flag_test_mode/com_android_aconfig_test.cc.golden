@@ -8,21 +8,22 @@
 
 namespace com::android::aconfig::test {
 
+
     class flag_provider : public flag_provider_interface {
-    private:
-        std::unordered_map<std::string, bool> bool_overrides_;
-        std::unordered_map<std::string, int64_t> i64_overrides_;
-
-    
-
     public:
-    
         flag_provider()
             : bool_overrides_()
             , i64_overrides_()
         {}
 
-    
+        flag_provider(const std::string&)
+            : bool_overrides_()
+            , i64_overrides_()
+        {}
+
+        virtual ~flag_provider() = default;
+
+        
         virtual bool ro_grouped_flag() override {
             auto it = bool_overrides_.find("ro_grouped_flag");
             if (it != bool_overrides_.end()) {
@@ -35,7 +36,7 @@ namespace com::android::aconfig::test {
         virtual void ro_grouped_flag(bool val) override {
             bool_overrides_["ro_grouped_flag"] = val;
         }
-    
+        
         virtual bool ro_non_grouped_flag() override {
             auto it = bool_overrides_.find("ro_non_grouped_flag");
             if (it != bool_overrides_.end()) {
@@ -48,13 +49,21 @@ namespace com::android::aconfig::test {
         virtual void ro_non_grouped_flag(bool val) override {
             bool_overrides_["ro_non_grouped_flag"] = val;
         }
-    
+        
 
         virtual void reset_flags() override {
             bool_overrides_.clear();
             i64_overrides_.clear();
         }
+
+    private:
+        std::unordered_map<std::string, bool> bool_overrides_;
+        std::unordered_map<std::string, int64_t> i64_overrides_;
     };
+
+    std::unique_ptr<flag_provider_interface> get_flag_provider_for_internal_testing(const std::string& storage_dir) {
+        return std::make_unique<flag_provider>(storage_dir);
+    }
 
     static flag_provider_interface* get_provider_instance() {
         static flag_provider* instance_ = new flag_provider();
