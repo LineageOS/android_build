@@ -18,6 +18,8 @@ package com.android.soong.api.server;
 
 import com.android.soong.api.db.Dao;
 import com.android.soong.api.db.SQLiteDao;
+import com.android.soong.api.service.Service;
+import com.android.soong.api.service.ServiceImpl;
 import io.grpc.protobuf.services.ProtoReflectionService;
 import io.grpc.ServerBuilder;
 import io.grpc.netty.shaded.io.grpc.netty.NettyServerBuilder;
