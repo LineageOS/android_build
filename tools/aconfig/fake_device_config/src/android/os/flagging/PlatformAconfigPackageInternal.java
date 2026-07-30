@@ -28,4 +28,16 @@ public class PlatformAconfigPackageInternal {
     public boolean getBooleanFlagValue(int index) {
         throw new UnsupportedOperationException("Stub!");
     }
+
+    public static void addStorageFilesForTesting(
+            String packageName,
+            Object pTable,
+            Object fTable,
+            Object fValueList) {
+        throw new UnsupportedOperationException("Stub!");
+    }
+
+    public static void removeStorageFilesForTesting(String packageName) {
+        throw new UnsupportedOperationException("Stub!");
+    }
 }
