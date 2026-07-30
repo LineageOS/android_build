@@ -50,6 +50,9 @@ service SoongApiService {
 
   // Returns some configs of a build
   rpc GetConfig(GetConfigRequest) returns (GetConfigResponse);
+
+  // Returns information of all installed files in a build
+  rpc GetInstalledFiles(GetInstalledFilesRequest) returns (GetInstalledFilesResponse);
 }
 
 // Request for GetAllModules.
@@ -58,12 +61,20 @@ message GetAllModulesRequest {
   string target = 2;
 }
 
+message GetAllModulesResponse {
+  repeated Module modules = 1;
+}
+
 // Request for GetModules.
 message GetModulesRequest {
   string build_id = 1;
   string target = 2;
   // E.g. "libandroid_log_sys", "libc"
   repeated string names = 3;
+}
+
+message GetModulesResponse {
+  repeated Module modules = 1;
 }
 
 // Request for GetModulesByInstallPaths.
@@ -75,6 +86,10 @@ message GetModulesByInstallPathsRequest {
   repeated string install_paths = 3;
 }
 
+message GetModulesByInstallPathsResponse {
+  repeated Module modules = 1;
+}
+
 // Request for GetModulesByBuiltFiles.
 message GetModulesByBuiltFilesRequest {
   string build_id = 1;
@@ -84,6 +99,10 @@ message GetModulesByBuiltFilesRequest {
   repeated string built_files = 3;
 }
 
+message GetModulesByBuiltFilesResponse {
+  repeated Module modules = 1;
+}
+
 // Request for GetModulesByTypes.
 message GetModulesByTypesRequest {
   string build_id = 1;
@@ -91,6 +110,10 @@ message GetModulesByTypesRequest {
   // The types of the modules to filter by (e.g., "cc_library_shared",
   // "rust_library").
   repeated string types = 3;
+}
+
+message GetModulesByTypesResponse {
+  repeated Module modules = 1;
 }
 
 // Request for GetModulesByIds.
@@ -116,22 +139,16 @@ message GetConfigResponse {
   Config config = 1;
 }
 
-message GetAllModulesResponse {
-  repeated Module modules = 1;
+// Request for GetInstalledFiles
+message GetInstalledFilesRequest {
+  string build_id = 1;
+  string target = 2;
+  // Return a module's ID instead of Module message when origin.type == MODULE
+  bool module_id_only = 3;
 }
 
-message GetModulesResponse {
-  repeated Module modules = 1;
-}
-
-message GetModulesByInstallPathsResponse {
-  repeated Module modules = 1;
-}
-
-message GetModulesByBuiltFilesResponse {
-  repeated Module modules = 1;
-}
-
-message GetModulesByTypesResponse {
-  repeated Module modules = 1;
+// Response for GetInstalledFiles
+message GetInstalledFilesResponse {
+  // All installed files in a build
+  repeated InstalledFile installed_files = 1;
 }

@@ -66,7 +66,6 @@ public class Server {
                     .bossEventLoopGroup(eventLoopGroup)
                     .addService(grpcService)
                     .addService(ProtoReflectionService.newInstance())
-                    .maxInboundMessageSize(1024 * 1024 * 1024) // 1GB limit for large metadata
                     .build()
                     .start();
 
@@ -80,7 +79,6 @@ public class Server {
             server = ServerBuilder.forPort(tcpPort)
                     .addService(grpcService)
                     .addService(ProtoReflectionService.newInstance())
-                    .maxInboundMessageSize(1024 * 1024 * 1024) // 1GB limit for large metadata
                     .build()
                     .start();
 

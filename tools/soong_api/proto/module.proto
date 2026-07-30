@@ -303,6 +303,88 @@ message Config {
   }
 }
 
+// Information of an installed file on devices
+message InstalledFile {
+  // File path, $PRODUCT_OUT/<on_device_path>
+  // Example: out/target/product/<product>/system/bin/awk
+  string path = 1;
+  // Where it is from
+  Origin origin = 2;
+}
+
+// Information of where an installed file is from
+message Origin {
+  // Type of Origin
+  enum Type {
+    // Default value
+    UNKNOWN = 0;
+    // Soong API could not decide the origin with the existing metadata.
+    // This usually happens when there are multiple modules which can install to the same file
+    // but Soong API can not figure out which module is the right one.
+    // When this is set, possible_modules is populated with all the possible modules.
+    UNCERTAIN = 1;
+    // An installed file is built and installed by a module.
+    MODULE = 2;
+    // A file is installed because it is configured in PRODUCT_COPY_FILES
+    PRODUCT_COPY_FILES = 3;
+    // A file is installed with a "src:dest" pair in the packaging process in Make
+    COPIED_FILE = 4;
+    // A file is built and installed in the build process by the build system
+    GENERATED_BY_PLATFORM = 5;
+  }
+
+  // A source to destination pair in PRODUCT_COPY_FILES
+  // The raw_value format is "src:dest:owner"
+  // Examples: https://cs.android.com/search?q=content:%22PRODUCT_COPY_FILES%20%2B%3D%22%20case:y%20f:%5C.mk$
+  message ProductCopyFile {
+    // Path of file that is copied from
+    // Example: frameworks/native/data/etc/android.hardware.audio.output.xml
+    string source = 1;
+    // Path of file that is copied to
+    // Example: vendor/etc/permissions/android.hardware.audio.output.xml
+    string dest = 2;
+    // Owner
+    // Example: google
+    string owner = 3;
+    // Raw value used in PRODUCT_COPY_FILES
+    // Example: frameworks/native/data/etc/android.hardware.audio.output.xml:vendor/etc/permissions/android.hardware.audio.output.xml:google
+    string raw_value = 4;
+  }
+
+  // A pair used in the packaging process in Make to copy a file to an installed file
+  message CopiedFile {
+    // Path of file that is copied from
+    string source = 1;
+    // Path of file that is copied to
+    string dest = 2;
+    // Raw value used in the packaging process in Make
+    string raw_value = 3;
+  }
+
+  // Used when type is UNCERTAIN for providing all modules where an installed file is from
+  message PossibleModules {
+    // Modules
+    repeated Module modules = 1;
+  }
+
+  // The type of Origin
+  Type type = 1;
+
+  oneof value {
+    // When requested, module_id is returned instead of module so the payload is smaller
+    // It is set when type is MODULE
+    string module_id = 2;
+    // The module that installs the file, it is set when type is MODULE
+    Module module = 3;
+    // It is set when type is PRODUCT_COPY_FILES
+    ProductCopyFile product_copy_file = 4;
+    // It is set when type is COPIED_FILE
+    CopiedFile copied_file = 5;
+    // It is set when type is UNCERTAIN
+    PossibleModules possible_modules = 6;
+  }
+}
+
 // ==========================================
 // Test Configuration Properties
 // ==========================================

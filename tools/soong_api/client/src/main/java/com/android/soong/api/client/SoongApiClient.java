@@ -18,6 +18,8 @@ package com.android.soong.api.client;
 
 import com.android.soong.api.proto.GetAllModulesRequest;
 import com.android.soong.api.proto.GetAllModulesResponse;
+import com.android.soong.api.proto.GetInstalledFilesRequest;
+import com.android.soong.api.proto.GetInstalledFilesResponse;
 import com.android.soong.api.proto.GetModulesByBuiltFilesRequest;
 import com.android.soong.api.proto.GetModulesByBuiltFilesResponse;
 import com.android.soong.api.proto.GetModulesByInstallPathsRequest;
@@ -28,6 +30,7 @@ import com.android.soong.api.proto.GetModulesByIdsRequest;
 import com.android.soong.api.proto.GetModulesByIdsResponse;
 import com.android.soong.api.proto.GetModulesRequest;
 import com.android.soong.api.proto.GetModulesResponse;
+import com.android.soong.api.proto.InstalledFile;
 import com.android.soong.api.proto.Module;
 import com.android.soong.api.proto.Config;
 import com.android.soong.api.proto.GetConfigRequest;
@@ -237,6 +240,17 @@ public class SoongApiClient implements AutoCloseable {
         GetConfigResponse response =
                 blockingStub.getConfig(GetConfigRequest.getDefaultInstance());
         return response.getConfig();
+    }
+
+    public List<InstalledFile> getInstalledFiles() {
+        return getInstalledFiles(false);
+    }
+
+    public List<InstalledFile> getInstalledFiles(boolean module_id_only) {
+        GetInstalledFilesResponse response =
+            blockingStub.getInstalledFiles(
+                GetInstalledFilesRequest.newBuilder().setModuleIdOnly(module_id_only).build());
+        return response.getInstalledFilesList();
     }
 
     // --- Lifecycle and Internal Management Methods ---

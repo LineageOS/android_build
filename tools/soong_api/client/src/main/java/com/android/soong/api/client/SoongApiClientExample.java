@@ -16,6 +16,7 @@
 
 package com.android.soong.api.client;
 
+import com.android.soong.api.proto.InstalledFile;
 import com.android.soong.api.proto.Module;
 import com.android.soong.api.proto.Config;
 import com.google.protobuf.util.JsonFormat;
@@ -148,6 +149,18 @@ public class SoongApiClientExample {
             for (Module m : idResponses) {
                 printModule(jsonPrinter, m);
             }
+
+            System.out.println("--------------------------------------------------");
+            System.out.println("Done.");
+
+            // ==========================================
+            // Example 6: Get info of installed files
+            // ==========================================
+            System.out.println("\n[5] Calling GetInstalledFiles");
+            System.out.println("--------------------------------------------------");
+
+            List<InstalledFile> installedFiles = client.getInstalledFiles();
+            System.out.println("Number of installed files: " + installedFiles.size());
 
             System.out.println("--------------------------------------------------");
             System.out.println("Done.");
