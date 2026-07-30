@@ -143,6 +143,19 @@ def main():
             print("-" * 50)
             print("Done.")
 
+            # ==================================================================
+            # Example 7: GetInstalledFiles
+            # ==================================================================
+            print(f"\n[7] Calling GetInstalledFiles")
+            print("-" * 50)
+
+            installed_files = client.GetInstalledFiles()
+            print(f"Number of installed files: {len(installed_files)}")
+            print(f"Example installed file: {installed_files[0]}")
+
+            print("-" * 50)
+            print("Done.")
+
     except Exception as e:
         print(f"Fatal Error: {e}", file=sys.stderr)
         sys.exit(1)

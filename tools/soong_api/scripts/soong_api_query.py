@@ -142,8 +142,8 @@ Usage Examples:
 
     def _execute_remote_query(self, port, socket_path, method_name, raw_params):
         """Connects to an existing port or socket and executes a query."""
-        # Allow up to 1GB messages to accommodate large Android target metadata
-        MAX_MESSAGE_LENGTH = 1024 * 1024 * 1024
+        # Allow up to 2GB messages to accommodate large Android target metadata
+        MAX_MESSAGE_LENGTH = 2 * 1024 * 1024 * 1024 - 1
         options = [
             ('grpc.max_receive_message_length', MAX_MESSAGE_LENGTH),
             ('grpc.max_send_message_length', MAX_MESSAGE_LENGTH),
@@ -178,6 +178,10 @@ Usage Examples:
             def GetModulesByIds(self, ids=None, **kwargs):
                 response = self.stub.GetModulesByIds(soong_api_pb2.GetModulesByIdsRequest(ids=ids))
                 return response.modules
+
+            def GetInstalledFiles(self):
+                response = self.stub.GetInstalledFiles(soong_api_pb2.GetInstalledFilesRequest())
+                return response.installed_files
 
         remote_client = RemoteClient(stub)
         self._execute_query(remote_client, method_name, raw_params)

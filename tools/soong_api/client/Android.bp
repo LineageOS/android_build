@@ -56,6 +56,8 @@ java_library_host {
         "src/main/java/com/android/soong/api/client/SoongApiClient.java",
     ],
     static_libs: [
+        "soong_api_module_proto",
+        "soong_api_proto",
         "soong_api_grpc_proto",
         "grpc-java",
         "grpc-java-netty-shaded",

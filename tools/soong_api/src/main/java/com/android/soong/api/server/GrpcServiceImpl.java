@@ -18,6 +18,8 @@ package com.android.soong.api.server;
 
 import com.android.soong.api.proto.GetAllModulesRequest;
 import com.android.soong.api.proto.GetAllModulesResponse;
+import com.android.soong.api.proto.GetInstalledFilesRequest;
+import com.android.soong.api.proto.GetInstalledFilesResponse;
 import com.android.soong.api.proto.GetModulesByBuiltFilesRequest;
 import com.android.soong.api.proto.GetModulesByBuiltFilesResponse;
 import com.android.soong.api.proto.GetConfigRequest;
@@ -33,6 +35,7 @@ import com.android.soong.api.proto.GetModulesResponse;
 import com.android.soong.api.proto.SoongApiServiceGrpc;
 import com.android.soong.api.proto.Module;
 
+import com.android.soong.api.service.Service;
 import io.grpc.Status;
 import io.grpc.stub.StreamObserver;
 
@@ -201,6 +204,23 @@ public class GrpcServiceImpl extends SoongApiServiceGrpc.SoongApiServiceImplBase
             responseObserver.onError(
                 Status.INTERNAL
                     .withDescription("Error in GetConfig: " + e.getMessage())
+                    .asRuntimeException());
+        }
+    }
+
+    @Override
+    public void getInstalledFiles(GetInstalledFilesRequest request,StreamObserver<GetInstalledFilesResponse> responseObserver) {
+        try {
+            GetInstalledFilesResponse.Builder responseBuilder =
+                GetInstalledFilesResponse.newBuilder()
+                    .addAllInstalledFiles(
+                        service.getInstalledFiles(request.getBuildId(), request.getTarget(), request.getModuleIdOnly()));
+            responseObserver.onNext(responseBuilder.build());
+            responseObserver.onCompleted();
+        } catch (Exception e) {
+            responseObserver.onError(
+                Status.INTERNAL
+                    .withDescription("Error in getInstalledFiles: " + e.getMessage())
                     .asRuntimeException());
         }
     }

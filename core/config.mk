@@ -1327,6 +1327,7 @@ endif
 # TODO(b/521336985): do either:
 #   1) correctly support SOONG_ONLY=false && USE_BUILD_TIME_DEXOPT=true && USE_SOONG_DEFINED_SYSTEM_IMAGE, or
 #   2) forbid the use of SOONG_ONLY=false && USE_SOONG_DEFINED_SYSTEM_IMAGE.
+ifeq (,$(CALLED_PRE_PRODUCT_CONFIG))
 ifeq ($(USE_SOONG_DEFINED_SYSTEM_IMAGE),true)
   ifneq ($(firstword $(SOONG_ONLY) $(PRODUCT_SOONG_ONLY)),true)
     ifeq ($(USE_BUILD_TIME_DEXOPT),true)
@@ -1334,6 +1335,7 @@ ifeq ($(USE_SOONG_DEFINED_SYSTEM_IMAGE),true)
       USE_BUILD_TIME_DEXOPT := false
     endif
   endif
+endif
 endif
 
 # Make ANDROID Soong config variables visible to Android.mk files, for

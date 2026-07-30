@@ -14,10 +14,11 @@
  * limitations under the License.
  */
 
-package com.android.soong.api.server;
+package com.android.soong.api.service;
 
 import com.android.soong.api.proto.Config;
 import com.android.soong.api.proto.Module;
+import com.android.soong.api.proto.InstalledFile;
 import java.util.List;
 
 public interface Service {
@@ -59,4 +60,7 @@ public interface Service {
    * Returns some configs of a build
    */
   Config getConfig(String buildId, String target) throws Exception;
+
+  List<InstalledFile> getInstalledFiles(String buildId, String target, boolean module_id_only)
+      throws Exception;
 }
