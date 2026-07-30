@@ -274,6 +274,12 @@ class SoongApiClient:
         request = soong_api_pb2.GetConfigRequest()
         return self.stub.GetConfig(request)
 
+    def GetInstalledFiles(self, module_id_only=False):
+        """Returns installed files info of a build."""
+        request = soong_api_pb2.GetInstalledFilesRequest(module_id_only=module_id_only)
+        response = self.stub.GetInstalledFiles(request)
+        return response.installed_files
+
     # --- Internal Methods ---
 
     def _check_os(self):
