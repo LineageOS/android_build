@@ -1662,6 +1662,7 @@ dest_files_without_source := $(sort $(foreach pcf,$(product_copy_files_without_o
 dest_files_without_source := $(addprefix $(PRODUCT_OUT)/,$(dest_files_without_source))
 filter_out_files := \
   $(PRODUCT_OUT)/apex/% \
+  $(PRODUCT_OUT)/configs/% \
   $(PRODUCT_OUT)/fake_packages/% \
   $(PRODUCT_OUT)/vendor_fake_packages/% \
   $(PRODUCT_OUT)/testcases/% \
