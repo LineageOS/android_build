@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-package com.android.soong.api.server;
+package com.android.soong.api.service;
 
 import com.android.soong.api.proto.Config;
 import com.android.soong.api.proto.Module;

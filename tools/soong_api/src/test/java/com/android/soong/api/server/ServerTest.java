@@ -36,6 +36,8 @@ import com.android.soong.api.proto.GetModulesResponse;
 import com.android.soong.api.proto.SoongApiServiceGrpc;
 import com.android.soong.api.proto.Module;
 
+import com.android.soong.api.service.Service;
+import com.android.soong.api.service.ServiceImpl;
 import io.grpc.ManagedChannel;
 import io.grpc.inprocess.InProcessChannelBuilder;
 import io.grpc.inprocess.InProcessServerBuilder;

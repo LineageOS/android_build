@@ -33,6 +33,7 @@ import com.android.soong.api.proto.GetModulesResponse;
 import com.android.soong.api.proto.SoongApiServiceGrpc;
 import com.android.soong.api.proto.Module;
 
+import com.android.soong.api.service.Service;
 import io.grpc.Status;
 import io.grpc.stub.StreamObserver;
 
