@@ -235,6 +235,27 @@ public class ServiceImpl implements Service {
         continue;
       }
 
+      // Pick the module which appears in installed packages first
+      int firstPackageIndex = -1;
+      Module firstModule = null;
+      for (Module m : modules) {
+        int idx = productPackages.indexOf(m.getName());
+        if (idx == -1) {
+          continue;
+        }
+        String soongNamespace = m.getSoongNamespace();
+        if ((firstModule == null || idx < firstPackageIndex) &&
+            (soongNamespace.isEmpty() || soongNamespaces.contains(soongNamespace))){
+          firstModule = m;
+          firstPackageIndex = idx;
+        }
+      }
+      if (firstModule != null) {
+        originBuilder.setType(Origin.Type.MODULE);
+        setModuleInfo(module_id_only, originBuilder, firstModule);
+        continue;
+      }
+
       // Pick the module which has soong namespace that is included in PRODUCT_SOONG_NAMESPACES
       boolean found = false;
       for (Module m : modules) {
@@ -245,24 +266,6 @@ public class ServiceImpl implements Service {
         }
       }
       if (found) {
-        continue;
-      }
-
-      // Pick the module which appears in installed packages first
-      int firstPackageIndex = -1;
-      Module firstModule = null;
-      for (Module m : modules) {
-        int idx = productPackages.indexOf(m.getName());
-        if (idx != -1) {
-          if (firstModule == null || idx < firstPackageIndex) {
-            firstModule = m;
-            firstPackageIndex = idx;
-          }
-        }
-      }
-      if (firstModule != null) {
-        originBuilder.setType(Origin.Type.MODULE);
-        setModuleInfo(module_id_only, originBuilder, firstModule);
         continue;
       }
 
@@ -292,18 +295,11 @@ public class ServiceImpl implements Service {
         } else {
           soongModules.add(m);
         }
-
       }
       if (soongModules.size() == 1) {
         originBuilder.setType(Origin.Type.MODULE);
         setModuleInfo(module_id_only, originBuilder, soongModules.get(0));
         continue;
-
-      } else if (makeModules.isEmpty()) {
-        originBuilder.setType(Origin.Type.MODULE);
-        setModuleInfo(module_id_only, originBuilder, soongModules.get(0));
-        continue;
-
       }
 
       // Not sure which one to pick

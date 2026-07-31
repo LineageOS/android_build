@@ -16,6 +16,8 @@
 
 import logging
 import sqlite3
+from module_pb2 import InstalledFile, Origin
+from soong_api_client import SoongApiClient
 
 class MetadataDb:
   def __init__(self, db):
@@ -244,7 +246,6 @@ class SoongApiMetadata:
   logger = logging.getLogger(f'{__name__}.SoongApiMetadata')
 
   def __init__(self, db_path=None):
-    from soong_api_client import SoongApiClient
     self.client = SoongApiClient(db_path=db_path, rebuild=False, verbose=False)
     self.logger = SoongApiMetadata.logger
 
@@ -462,6 +463,92 @@ class SoongApiMetadata:
               m['cipd_src'] = module.id
 
     return result
+
+  def get_installed_files2(self, soong_out_dir):
+    installed_files = self.client.GetInstalledFiles()
+    result = []
+    for installed_file in installed_files:
+      metadata = {
+          'installed_file': installed_file.path,
+          'module_path': '',
+          'is_soong_module': '',
+          'is_prebuilt_make_module': '',
+          'product_copy_files': '',
+          'kernel_module_copy_files': '',
+          'is_platform_generated': '',
+          'soong_module_type': '',
+          'license_text': '',
+          'static_dep_files': '',
+          'whole_static_dep_files': '',
+      }
+      origin = installed_file.origin
+      match origin.type:
+        case Origin.Type.PRODUCT_COPY_FILES:
+          metadata['product_copy_files'] = f'{origin.product_copy_file.source}:{origin.product_copy_file.dest}'
+
+        case Origin.Type.COPIED_FILE:
+          metadata['kernel_module_copy_files'] = origin.copied_file.raw_value
+
+        case Origin.Type.GENERATED_BY_PLATFORM:
+          metadata['is_platform_generated'] = 'Y'
+          metadata['license_text'] = 'build/soong/licenses/LICENSE'
+
+        case Origin.Type.MODULE:
+          self.populate_module_metadata(metadata, origin.module, soong_out_dir)
+
+        case Origin.Type.UNCERTAIN:
+          # There are more modules which install to the path
+          # and Soong API could not decide which one is the origin
+          # pick the first module
+          self.logger.debug(f'== {installed_file.path}: uncertain origin: {origin}')
+          self.populate_module_metadata(metadata, origin.possible_modules.modules[0], soong_out_dir)
+
+        case Origin.Type.UNKNOWN:
+          self.logger.debug(f'** {installed_file.path}: no origin found')
+      result.append(metadata)
+
+    return result
+
+  def populate_module_metadata(self, metadata, module, soong_out_dir):
+    metadata['module_path'] = module.path
+    if module.is_make_module:
+      metadata['license_text'] = ' '.join(module.notice_files)
+      if module.is_prebuilt:
+        metadata['is_prebuilt_make_module'] = 'Y'
+    else:
+      metadata['is_soong_module'] = 'true'
+      # Include additional metadata for soong modules
+      soong_module_metadata = {
+          'name': module.name,
+          'package': module.path,
+          'module_path': module.path,
+          'soong_module_type': module.type,
+          'soong_base_module_type': module.base_type,
+          'built_files': ' '.join(module.built_files),
+          'installed_files': ' '.join(module.install_files),
+          'cipd_src': '',
+          'prebuilt_src_file': '',
+      }
+      if module.HasField('cc_info'):
+        static_dep_files = []
+        static_dep_files.extend(module.cc_info.static_lib_files)
+        static_dep_files.extend(module.cc_info.crt_lib_files)
+        soong_module_metadata['static_dep_files'] = ' '.join(static_dep_files)
+        soong_module_metadata['whole_static_dep_files'] = ' '.join(module.cc_info.whole_static_lib_files)
+      elif module.HasField('java_info'):
+        soong_module_metadata['static_dep_files'] = ' '.join(module.java_info.static_lib_files)
+      elif module.HasField('rust_info'):
+        soong_module_metadata['static_dep_files'] = ' '.join(module.rust_info.static_lib_files)
+        soong_module_metadata['whole_static_dep_files'] = ' '.join(module.rust_info.whole_static_lib_files)
+
+      if module.HasField('source_info') and module.source_info.src_files:
+        if module.source_info.src_files[0].startswith(soong_out_dir):
+          m = self.client.GetModulesByBuiltFiles([module.source_info.src_files[0]])
+          if len(m) > 0 and (m[0].type == 'cipd_package' or m[0].base_type == 'cipd_package'):
+            soong_module_metadata['cipd_src'] = m[0].id
+        else:
+          soong_module_metadata['prebuilt_src_file'] = module.source_info.src_files[0]
+      metadata.update(soong_module_metadata)
 
   def get_installed_files_of_module(self, module_name):
     """Queries the mapping between built and installed path of a specific mainline module."""
