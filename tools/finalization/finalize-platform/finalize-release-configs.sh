@@ -19,10 +19,8 @@ if [[ "$(build-flag --quiet --release=$RELEASE_CONFIG get RELEASE_PLATFORM_SDK_V
     return
 fi
 
-# add Build.VERSION_CODES_FULL.CINNAMON_BUN_2
-apply_patches \
-    frameworks/base \
-    "$BUNDLED_PATCHES"/frameworks/base/0001-Add-Build.VERSION_CODES_FULL.CINNAMON_BUN_2.patch
+# add Build.VERSION_CODES_FULL.<next-constant>
+# nothing to do: finalization will use carbonite in the future
 
 # Update SdkExtensions database (must be done in conjunction with updating
 # RELEASE_PLATFORM_SDK_EXTENSION_VERSION)
