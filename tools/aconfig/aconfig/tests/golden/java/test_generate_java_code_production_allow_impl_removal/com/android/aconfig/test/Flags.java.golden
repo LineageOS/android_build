@@ -29,61 +29,62 @@ public final class Flags {
     @com.android.aconfig.annotations.AssumeFalseForR8
     @com.android.aconfig.annotations.AconfigFlagAccessor
     public static boolean disabledRo() {
-        return false;
+        return FEATURE_FLAGS.disabledRo();
     }
 
     @com.android.aconfig.annotations.AconfigFlagAccessor
     public static boolean disabledRw() {
-        return FeatureFlagsImpl.disabledRw;
+        return FEATURE_FLAGS.disabledRw();
     }
 
     @com.android.aconfig.annotations.AconfigFlagAccessor
     public static boolean disabledRwExported() {
-        return FeatureFlagsImpl.disabledRwExported;
+        return FEATURE_FLAGS.disabledRwExported();
     }
 
     @com.android.aconfig.annotations.AconfigFlagAccessor
     public static boolean disabledRwInOtherNamespace() {
-        return FeatureFlagsImpl.disabledRwInOtherNamespace;
+        return FEATURE_FLAGS.disabledRwInOtherNamespace();
     }
 
     @com.android.aconfig.annotations.AssumeTrueForR8
     @com.android.aconfig.annotations.AconfigFlagAccessor
     public static boolean enabledFixedRo() {
-        return true;
+        return FEATURE_FLAGS.enabledFixedRo();
     }
 
     @com.android.aconfig.annotations.AssumeTrueForR8
     @com.android.aconfig.annotations.AconfigFlagAccessor
     public static boolean enabledFixedRoExported() {
-        return true;
+        return FEATURE_FLAGS.enabledFixedRoExported();
     }
 
     @com.android.aconfig.annotations.AssumeTrueForR8
     @com.android.aconfig.annotations.AconfigFlagAccessor
     public static boolean enabledRo() {
-        return true;
+        return FEATURE_FLAGS.enabledRo();
     }
 
     @com.android.aconfig.annotations.AssumeTrueForR8
     @com.android.aconfig.annotations.AconfigFlagAccessor
     public static boolean enabledRoExported() {
-        return true;
+        return FEATURE_FLAGS.enabledRoExported();
     }
 
     @com.android.aconfig.annotations.AconfigFlagAccessor
     public static boolean enabledRw() {
-        return FeatureFlagsImpl.enabledRw;
+        return FEATURE_FLAGS.enabledRw();
     }
 
     @com.android.aconfig.annotations.AconfigFlagAccessor
     public static long roIntFlag() {
-        return -11L;
+        return FEATURE_FLAGS.roIntFlag();
     }
 
     @com.android.aconfig.annotations.AconfigFlagAccessor
     public static long rwIntFlag() {
-        return FeatureFlagsImpl.rwIntFlag;
+        return FEATURE_FLAGS.rwIntFlag();
     }
 
+    private static FeatureFlags FEATURE_FLAGS = new FeatureFlagsImpl();
 }
