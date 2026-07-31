@@ -103,7 +103,7 @@ java_library_host {
         "src/main/java/com/android/soong/api/db/ModuleConverter.java",
         "src/main/java/com/android/soong/api/db/SQLiteDao.java",
     ],
-    static_libs: [
+    libs: [
         "soong_api_common",
         "soong_api_module_proto",
         "gson",
@@ -135,6 +135,7 @@ java_library_host {
         "soong_api_module_proto",
         "soong_api_proto",
         "soong_api_grpc_proto",
+        "soong_api_common",
         "soong_api_dao_lib",
         "soong_api_service_lib",
         "jsr305",
