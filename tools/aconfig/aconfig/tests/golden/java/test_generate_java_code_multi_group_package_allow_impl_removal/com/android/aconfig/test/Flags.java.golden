@@ -1,0 +1,21 @@
+package com.android.aconfig.test;
+
+@android.annotation.Hide
+public final class Flags {
+
+    @android.annotation.Hide
+    public static final String FLAG_MEMBER_FLAG_1 = "com.android.aconfig.test.member_flag_1";
+    @android.annotation.Hide
+    public static final String FLAG_MEMBER_FLAG_2 = "com.android.aconfig.test.member_flag_2";
+
+    @com.android.aconfig.annotations.AconfigFlagAccessor
+    public static boolean memberFlag1() {
+        return FeatureFlagsImpl.memberFlag1;
+    }
+
+    @com.android.aconfig.annotations.AconfigFlagAccessor
+    public static boolean memberFlag2() {
+        return FeatureFlagsImpl.memberFlag2;
+    }
+
+}

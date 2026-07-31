@@ -34,17 +34,17 @@ public final class Flags {
 
     @com.android.aconfig.annotations.AconfigFlagAccessor
     public static boolean disabledRw() {
-        return FEATURE_FLAGS.disabledRw();
+        return FeatureFlagsImpl.disabledRw;
     }
 
     @com.android.aconfig.annotations.AconfigFlagAccessor
     public static boolean disabledRwExported() {
-        return FEATURE_FLAGS.disabledRwExported();
+        return FeatureFlagsImpl.disabledRwExported;
     }
 
     @com.android.aconfig.annotations.AconfigFlagAccessor
     public static boolean disabledRwInOtherNamespace() {
-        return FEATURE_FLAGS.disabledRwInOtherNamespace();
+        return FeatureFlagsImpl.disabledRwInOtherNamespace;
     }
 
     @com.android.aconfig.annotations.AssumeTrueForR8
@@ -73,7 +73,7 @@ public final class Flags {
 
     @com.android.aconfig.annotations.AconfigFlagAccessor
     public static boolean enabledRw() {
-        return FEATURE_FLAGS.enabledRw();
+        return FeatureFlagsImpl.enabledRw;
     }
 
     @com.android.aconfig.annotations.AconfigFlagAccessor
@@ -83,8 +83,7 @@ public final class Flags {
 
     @com.android.aconfig.annotations.AconfigFlagAccessor
     public static long rwIntFlag() {
-        return FEATURE_FLAGS.rwIntFlag();
+        return FeatureFlagsImpl.rwIntFlag;
     }
 
-    private static FeatureFlags FEATURE_FLAGS = new FeatureFlagsImpl();
 }
