@@ -8,21 +8,17 @@ import android.os.flagging.AconfigPackageInternal;
 import android.util.Log;
 {{ -endif }} {#- end of runtime_lookup_required#}
 @android.annotation.Hide
-{{ if preserve_impl_interface }}public final class FeatureFlagsImpl implements FeatureFlags \{
-{{- else }}final class FeatureFlagsImpl \{
-{{- endif }}
+{{ if preserve_impl_interface }}public {{ endif }}final class FeatureFlagsImpl implements FeatureFlags \{
 {{ -if runtime_lookup_required }}
     private static final String TAG = "FeatureFlagsImpl";
-{{ -if preserve_impl_interface }}
     private static volatile boolean isCached = false;
-{{ -endif }}
 {{ for flag in flag_elements }}
 {{ -if flag.is_read_write }}
-    {{ if preserve_impl_interface }}private {{ endif }}static {flag.type_info.type_name} {flag.method_name} = {{ if flag.is_grouped -}}{flag.group_default_value}{{ -else -}}{flag.default_value}{{ -endif }};
-{{ -endif }}
-{{ -endfor }}
+    private static {flag.type_info.type_name} {flag.method_name} = {{ if flag.is_grouped -}}{flag.group_default_value}{{ -else -}}{flag.default_value}{{ -endif }};
+{{ -endif }} {#- end of is_read_write#}
+{{ -endfor }} {#- else flag_elements #}
 
-{{ if preserve_impl_interface }}    private void init() \{{{ else }}    static \{{{ endif }}
+    private void init() \{
 {{ if has_group_packages }}
         {{ if is_platform_container -}}
         PlatformAconfigPackageInternal reader = null;
@@ -102,12 +98,9 @@ import android.util.Log;
             Log.e(TAG, e.toString());
         }
 {{ -endif }}
-{{ -if preserve_impl_interface }}
         isCached = true;
-{{ -endif }}
     }
 {{ -endif }}{#- end of runtime_lookup_required #}
-{{ -if preserve_impl_interface }}
 {{ for flag in overridable_flag_elements }}
     @Override
     @com.android.aconfig.annotations.AconfigFlagAccessor
@@ -122,5 +115,4 @@ import android.util.Log;
 {{ -endif }}  {#- end of is_read_write#}
     }
 {{ endfor- }} {#- else overridable_flag_elements #}
-{{ -endif }}
 }

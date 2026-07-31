@@ -85,15 +85,12 @@ pub fn generate_java_code(
     let container = (flag_elements.first().expect("zero template flags").container).to_string();
     let is_platform_container =
         matches!(container.as_str(), "system" | "system_ext" | "product" | "vendor");
-    let preserve_impl_interface = !config.allow_impl_interface_removal
-        || use_device_config
-        || library_exported
-        || is_test_mode;
+    let preserve_impl_interface = !config.allow_impl_interface_removal;
     // Flags that are overridable and should be preserved in the FeatureFlags API.
-    // In practice, we omit read-only flags from the interface when:
-    //      1) the flag is read-only, and
-    //      2) the impl interface is not explicitly preserved for the current target
-    //         (i.e., allow_impl_interface_removal = true).
+    // In practice, we only omit flags when:
+    //      1) the flag is read-only,
+    //      2) read-only getter optimization is enabled, and
+    //      3) the impl interface is not explicitly preserved for the current target.
     let overridable_flag_elements: Vec<FlagElement> = flag_elements
         .iter()
         .filter(|fe| {
@@ -101,7 +98,10 @@ pub fn generate_java_code(
         })
         .cloned()
         .collect();
-    let is_read_only_optimized = overridable_flag_elements.is_empty() && !preserve_impl_interface;
+    let is_read_only_optimized = overridable_flag_elements.is_empty()
+        && !is_test_mode
+        && !preserve_impl_interface
+        && !runtime_lookup_required;
 
     let group_packages = create_group_packages(&flag_elements);
     let has_group_packages = !group_packages.is_empty();
@@ -122,6 +122,7 @@ pub fn generate_java_code(
         preserve_impl_interface,
         use_device_config,
         optimize_read_only_getter: config.optimize_read_only_getter,
+        is_read_only_optimized,
         group_packages,
         has_group_packages,
     };
@@ -216,6 +217,7 @@ struct Context {
     pub preserve_impl_interface: bool,
     pub use_device_config: bool,
     pub optimize_read_only_getter: bool,
+    pub is_read_only_optimized: bool,
     pub group_packages: Vec<GroupPackageElement>,
     pub has_group_packages: bool,
 }
@@ -2269,136 +2271,6 @@ parsed_flag {
         let generated_files =
             generate_java_code(crate::test::TEST_PACKAGE, &modified_parsed_flags, config).unwrap();
         compare_with_goldens("test_generate_java_code_multi_group_package", generated_files);
-    }
-
-    #[test]
-    fn test_generate_java_code_multi_group_package_allow_impl_removal() {
-        let textproto = r#"
-parsed_flag {
-  package: "com.android.aconfig.test.group_a"
-  name: "group_flag_a"
-  namespace: "aconfig_test"
-  description: "Group flag A"
-  bug: "123"
-  state: ENABLED
-  permission: READ_WRITE
-  container: "system"
-  metadata {
-    purpose: PURPOSE_FLAG_GROUP
-    storage: ACONFIGD
-  }
-  type: FLAG_TYPE_BOOLEAN
-  trace {
-    source: "tests/group_a.aconfig"
-    state: ENABLED
-    permission: READ_WRITE
-  }
-}
-parsed_flag {
-  package: "com.android.aconfig.test.group_b"
-  name: "group_flag_b"
-  namespace: "aconfig_test"
-  description: "Group flag B"
-  bug: "123"
-  state: ENABLED
-  permission: READ_WRITE
-  container: "system"
-  metadata {
-    purpose: PURPOSE_FLAG_GROUP
-    storage: ACONFIGD
-  }
-  type: FLAG_TYPE_BOOLEAN
-  trace {
-    source: "tests/group_b.aconfig"
-    state: ENABLED
-    permission: READ_WRITE
-  }
-}
-parsed_flag {
-  package: "com.android.aconfig.test"
-  name: "member_flag_1"
-  namespace: "aconfig_test"
-  description: "Member flag 1"
-  bug: "123"
-  state: DISABLED
-  permission: READ_WRITE
-  container: "system"
-  metadata {
-    purpose: PURPOSE_UNSPECIFIED
-    storage: ACONFIGD
-  }
-  type: FLAG_TYPE_BOOLEAN
-  group_info {
-    is_group_activated: true
-    group {
-      package: "com.android.aconfig.test.group_a"
-      name: "group_flag_a"
-    }
-  }
-  trace {
-    source: "tests/test.aconfig"
-    state: DISABLED
-    permission: READ_WRITE
-  }
-}
-parsed_flag {
-  package: "com.android.aconfig.test"
-  name: "member_flag_2"
-  namespace: "aconfig_test"
-  description: "Member flag 2"
-  bug: "123"
-  state: DISABLED
-  permission: READ_WRITE
-  container: "system"
-  metadata {
-    purpose: PURPOSE_UNSPECIFIED
-    storage: ACONFIGD
-  }
-  type: FLAG_TYPE_BOOLEAN
-  group_info {
-    is_group_activated: true
-    group {
-      package: "com.android.aconfig.test.group_b"
-      name: "group_flag_b"
-    }
-  }
-  trace {
-    source: "tests/test.aconfig"
-    state: DISABLED
-    permission: READ_WRITE
-  }
-}
-"#;
-        let mut parsed_flags =
-            aconfig_protos::parsed_flags::try_from_text_proto(textproto).unwrap();
-        aconfig_protos::parsed_flags::sort_parsed_flags(&mut parsed_flags);
-
-        let modified_parsed_flags = crate::commands::modify_parsed_flags_based_on_mode(
-            parsed_flags,
-            CodegenMode::Production,
-        )
-        .unwrap();
-
-        let member_flags: Vec<&ProtoParsedFlag> = modified_parsed_flags
-            .iter()
-            .filter(|pf| pf.package() == crate::test::TEST_PACKAGE)
-            .collect();
-        let flag_ids =
-            assign_flag_ids(crate::test::TEST_PACKAGE, member_flags.into_iter()).unwrap();
-
-        let config = JavaCodegenConfig {
-            codegen_mode: CodegenMode::Production,
-            flag_ids,
-            package_fingerprint: 5801144784618221668,
-            allow_impl_interface_removal: true,
-            ..Default::default()
-        };
-        let generated_files =
-            generate_java_code(crate::test::TEST_PACKAGE, &modified_parsed_flags, config).unwrap();
-        compare_with_goldens(
-            "test_generate_java_code_multi_group_package_allow_impl_removal",
-            generated_files,
-        );
     }
 
     #[test]
