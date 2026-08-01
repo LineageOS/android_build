@@ -27,12 +27,6 @@ public class CustomFeatureFlags implements FeatureFlags {
 
 
     @Override
-    public boolean disabledRo() {
-        return getValue(Flags.FLAG_DISABLED_RO,
-            FeatureFlags::disabledRo);
-    }
-
-    @Override
     public boolean disabledRw() {
         return getValue(Flags.FLAG_DISABLED_RW,
             FeatureFlags::disabledRw);
@@ -51,39 +45,9 @@ public class CustomFeatureFlags implements FeatureFlags {
     }
 
     @Override
-    public boolean enabledFixedRo() {
-        return getValue(Flags.FLAG_ENABLED_FIXED_RO,
-            FeatureFlags::enabledFixedRo);
-    }
-
-    @Override
-    public boolean enabledFixedRoExported() {
-        return getValue(Flags.FLAG_ENABLED_FIXED_RO_EXPORTED,
-            FeatureFlags::enabledFixedRoExported);
-    }
-
-    @Override
-    public boolean enabledRo() {
-        return getValue(Flags.FLAG_ENABLED_RO,
-            FeatureFlags::enabledRo);
-    }
-
-    @Override
-    public boolean enabledRoExported() {
-        return getValue(Flags.FLAG_ENABLED_RO_EXPORTED,
-            FeatureFlags::enabledRoExported);
-    }
-
-    @Override
     public boolean enabledRw() {
         return getValue(Flags.FLAG_ENABLED_RW,
             FeatureFlags::enabledRw);
-    }
-
-    @Override
-    public long roIntFlag() {
-        return getGenericValue(Flags.FLAG_RO_INT_FLAG,
-            FeatureFlags::roIntFlag);
     }
 
     @Override
@@ -102,7 +66,7 @@ public class CustomFeatureFlags implements FeatureFlags {
 
     @com.android.aconfig.annotations.AssumeTrueForR8
     private boolean isOptimizationEnabled() {
-        return false;
+        return true;
     }
 
     protected boolean getValue(String flagName, Predicate<FeatureFlags> getter) {

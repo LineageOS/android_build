@@ -11,13 +11,13 @@ public final class Flags {
     @com.android.aconfig.annotations.AssumeTrueForR8
     @com.android.aconfig.annotations.AconfigFlagAccessor
     public static boolean roGroupedFlag() {
-        return FEATURE_FLAGS.roGroupedFlag();
+        return true;
     }
 
     @com.android.aconfig.annotations.AssumeTrueForR8
     @com.android.aconfig.annotations.AconfigFlagAccessor
     public static boolean roNonGroupedFlag() {
-        return FEATURE_FLAGS.roNonGroupedFlag();
+        return true;
     }
 
     private static FeatureFlags FEATURE_FLAGS = new FeatureFlagsImpl();

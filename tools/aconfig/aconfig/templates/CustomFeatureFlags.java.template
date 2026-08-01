@@ -63,7 +63,7 @@ public class CustomFeatureFlags implements FeatureFlags \{
 
     @com.android.aconfig.annotations.AssumeTrueForR8
     private boolean isOptimizationEnabled() \{
-        return {optimize_read_only_getter};
+        return {{ if is_test_mode }}false{{ else }}true{{ endif }};
     }
 {{ -endif }}
 

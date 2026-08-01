@@ -499,7 +499,6 @@ pub fn create_java_lib(
         package,
         modified_parsed_flags.iter().filter(|pf| pf.package() == package),
     )?;
-    let optimize_read_only_getter = codegen_mode != CodegenMode::Test;
     let config = JavaCodegenConfig {
         codegen_mode,
         flag_ids,
@@ -507,7 +506,6 @@ pub fn create_java_lib(
         single_exported_file,
         allow_impl_interface_removal,
         finalized_flags,
-        optimize_read_only_getter,
     };
     generate_java_code(package, &modified_parsed_flags, config)
 }
