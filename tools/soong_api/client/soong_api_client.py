@@ -428,4 +428,4 @@ class SoongApiClient:
             self.channel = grpc.insecure_channel(f'{self._host}:{self._port}', options=options)
             self.log(f"Server detected on TCP port {self._port}.")
 
-        self.stub = soong_api_pb2_grpc.SoongApiServiceStub(self.channel)
+        self.stub = soong_api_pb2_grpc.SnapiServiceStub(self.channel)

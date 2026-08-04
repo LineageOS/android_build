@@ -153,7 +153,7 @@ Usage Examples:
         else:
             target = f'{SoongApiClient.get_loopback_ip()}:{port}'
         channel = grpc.insecure_channel(target, options=options)
-        stub = soong_api_pb2_grpc.SoongApiServiceStub(channel)
+        stub = soong_api_pb2_grpc.SnapiServiceStub(channel)
 
         # We need a dummy client object that has the stub but didn't start a server
         class RemoteClient:
