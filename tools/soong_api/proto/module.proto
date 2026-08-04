@@ -375,7 +375,7 @@ message Origin {
     // It is set when type is MODULE
     string module_id = 2;
     // The module that installs the file, it is set when type is MODULE
-    Module module = 3;
+    Module module_msg = 3;
     // It is set when type is PRODUCT_COPY_FILES
     ProductCopyFile product_copy_file = 4;
     // It is set when type is COPIED_FILE

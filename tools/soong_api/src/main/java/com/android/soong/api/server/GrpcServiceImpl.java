@@ -154,7 +154,7 @@ public class GrpcServiceImpl extends SoongApiServiceGrpc.SoongApiServiceImplBase
     @Override
     public void getModulesByTypes(GetModulesByTypesRequest request, StreamObserver<GetModulesByTypesResponse> responseObserver) {
         try {
-            List<String> types = request.getTypesList();
+            List<String> types = request.getModuleTypesList();
             List<Module> modules = service.getModulesByTypes(request.getBuildId(), request.getTarget(), types);
             GetModulesByTypesResponse response = GetModulesByTypesResponse.newBuilder()
                     .addAllModules(modules)

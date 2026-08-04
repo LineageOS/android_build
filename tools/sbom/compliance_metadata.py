@@ -494,7 +494,7 @@ class SoongApiMetadata:
           metadata['license_text'] = 'build/soong/licenses/LICENSE'
 
         case Origin.Type.MODULE:
-          self.populate_module_metadata(metadata, origin.module, soong_out_dir)
+          self.populate_module_metadata(metadata, origin.module_msg, soong_out_dir)
 
         case Origin.Type.UNCERTAIN:
           # There are more modules which install to the path

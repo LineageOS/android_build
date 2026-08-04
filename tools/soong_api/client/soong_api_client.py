@@ -244,7 +244,7 @@ class SoongApiClient:
         if isinstance(types, str):
             types = [types]
 
-        request = soong_api_pb2.GetModulesByTypesRequest(types=types)
+        request = soong_api_pb2.GetModulesByTypesRequest(module_types=types)
         return self.stub.GetModulesByTypes(request).modules
 
     def GetModulesByIds(self, ids=None, **kwargs):

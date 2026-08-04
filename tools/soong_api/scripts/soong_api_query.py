@@ -173,7 +173,7 @@ Usage Examples:
                 return self.stub.GetModulesByBuiltFiles(soong_api_pb2.GetModulesByBuiltFilesRequest(built_files=built_files)).modules
 
             def GetModulesByTypes(self, types=None, **kwargs):
-                return self.stub.GetModulesByTypes(soong_api_pb2.GetModulesByTypesRequest(types=types)).modules
+                return self.stub.GetModulesByTypes(soong_api_pb2.GetModulesByTypesRequest(module_types=types)).modules
 
             def GetModulesByIds(self, ids=None, **kwargs):
                 response = self.stub.GetModulesByIds(soong_api_pb2.GetModulesByIdsRequest(ids=ids))
