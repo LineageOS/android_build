@@ -18,6 +18,7 @@ package com.android.soong.api.db;
 
 import com.android.soong.api.common.NormalizedModuleName;
 import com.android.soong.api.common.PropertyType;
+import com.android.soong.api.common.ModuleConverter;
 import com.android.soong.api.proto.Config;
 import com.android.soong.api.proto.Module;
 

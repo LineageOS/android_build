@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-package com.android.soong.api.db;
+package com.android.soong.api.common;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
