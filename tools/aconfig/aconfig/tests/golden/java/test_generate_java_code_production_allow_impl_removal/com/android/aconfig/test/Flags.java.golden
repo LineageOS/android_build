@@ -29,7 +29,7 @@ public final class Flags {
     @com.android.aconfig.annotations.AssumeFalseForR8
     @com.android.aconfig.annotations.AconfigFlagAccessor
     public static boolean disabledRo() {
-        return FEATURE_FLAGS.disabledRo();
+        return false;
     }
 
     @com.android.aconfig.annotations.AconfigFlagAccessor
@@ -50,25 +50,25 @@ public final class Flags {
     @com.android.aconfig.annotations.AssumeTrueForR8
     @com.android.aconfig.annotations.AconfigFlagAccessor
     public static boolean enabledFixedRo() {
-        return FEATURE_FLAGS.enabledFixedRo();
+        return true;
     }
 
     @com.android.aconfig.annotations.AssumeTrueForR8
     @com.android.aconfig.annotations.AconfigFlagAccessor
     public static boolean enabledFixedRoExported() {
-        return FEATURE_FLAGS.enabledFixedRoExported();
+        return true;
     }
 
     @com.android.aconfig.annotations.AssumeTrueForR8
     @com.android.aconfig.annotations.AconfigFlagAccessor
     public static boolean enabledRo() {
-        return FEATURE_FLAGS.enabledRo();
+        return true;
     }
 
     @com.android.aconfig.annotations.AssumeTrueForR8
     @com.android.aconfig.annotations.AconfigFlagAccessor
     public static boolean enabledRoExported() {
-        return FEATURE_FLAGS.enabledRoExported();
+        return true;
     }
 
     @com.android.aconfig.annotations.AconfigFlagAccessor
@@ -78,7 +78,7 @@ public final class Flags {
 
     @com.android.aconfig.annotations.AconfigFlagAccessor
     public static long roIntFlag() {
-        return FEATURE_FLAGS.roIntFlag();
+        return -11L;
     }
 
     @com.android.aconfig.annotations.AconfigFlagAccessor

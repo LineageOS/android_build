@@ -33,7 +33,7 @@ import com.android.soong.api.proto.GetModulesByIdsRequest;
 import com.android.soong.api.proto.GetModulesByIdsResponse;
 import com.android.soong.api.proto.GetModulesRequest;
 import com.android.soong.api.proto.GetModulesResponse;
-import com.android.soong.api.proto.SoongApiServiceGrpc;
+import com.android.soong.api.proto.SnapiServiceGrpc;
 import com.android.soong.api.proto.Module;
 
 import com.android.soong.api.service.Service;
@@ -65,7 +65,7 @@ public class ServerTest {
     public final GrpcCleanupRule grpcCleanup = new GrpcCleanupRule();
 
     private Connection connection;
-    private SoongApiServiceGrpc.SoongApiServiceBlockingStub blockingStub;
+    private SnapiServiceGrpc.SnapiServiceBlockingStub blockingStub;
 
     @Before
     public void setUp() throws Exception {
@@ -111,7 +111,7 @@ public class ServerTest {
                 .directExecutor()
                 .build());
 
-        blockingStub = SoongApiServiceGrpc.newBlockingStub(channel);
+        blockingStub = SnapiServiceGrpc.newBlockingStub(channel);
     }
 
     @After

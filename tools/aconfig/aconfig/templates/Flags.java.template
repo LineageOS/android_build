@@ -55,7 +55,7 @@ public final class Flags \{
         {{ -if item.is_read_write }}
         return FEATURE_FLAGS.{item.method_name}();
         {{ -else }}
-        {{ -if optimize_read_only_getter }}
+        {{ -if not is_test_mode }}
         return {{ if item.is_grouped -}}{item.group_default_value}{{ -else -}}{item.default_value}{{ -endif }};
         {{ -else }}
         return FEATURE_FLAGS.{item.method_name}();

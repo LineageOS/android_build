@@ -35,7 +35,7 @@ import com.android.soong.api.proto.Module;
 import com.android.soong.api.proto.Config;
 import com.android.soong.api.proto.GetConfigRequest;
 import com.android.soong.api.proto.GetConfigResponse;
-import com.android.soong.api.proto.SoongApiServiceGrpc;
+import com.android.soong.api.proto.SnapiServiceGrpc;
 import io.grpc.ManagedChannel;
 import io.grpc.ManagedChannelBuilder;
 import io.grpc.netty.shaded.io.grpc.netty.NettyChannelBuilder;
@@ -93,7 +93,7 @@ public class SoongApiClient implements AutoCloseable {
     private Process serverProcess;
     private ManagedChannel channel;
     private EventLoopGroup eventLoopGroup;
-    private SoongApiServiceGrpc.SoongApiServiceBlockingStub blockingStub;
+    private SnapiServiceGrpc.SnapiServiceBlockingStub blockingStub;
     private int port;
     private boolean verbose;
 
@@ -486,7 +486,7 @@ public class SoongApiClient implements AutoCloseable {
                 .maxInboundMessageSize(MAX_MESSAGE_SIZE)
                 .build();
         }
-        this.blockingStub = SoongApiServiceGrpc.newBlockingStub(channel);
+        this.blockingStub = SnapiServiceGrpc.newBlockingStub(channel);
     }
 
     @Override

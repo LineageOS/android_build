@@ -412,6 +412,12 @@ android_filesystem_defaults {
         default: [
             "wificond",
         ],
+    }) + select(release_flag("RELEASE_SAFETY_EVALUATOR_EXTENSION"), {
+        true: [
+            "com.android.extensions.safetyevaluator",
+            "safetyevaluator.extension.xml",
+        ],
+        default: [],
     }) + select(release_flag("RELEASE_PACKAGE_COMPUTER_CONTROL"), {
         true: [
             "com.android.extensions.computercontrol",
@@ -843,7 +849,6 @@ system_image_defaults {
                 "CredentialManager", // handheld_system
                 "DeviceAsWebcam", // handheld_system
                 "DeviceDiagnostics", // handheld_system - internal
-                "DocumentsUI", // handheld_system
                 "DownloadProvider", // base_system
                 "DownloadProviderUi", // handheld_system
                 "DynamicSystemInstallationService", // base_system
@@ -1002,6 +1007,13 @@ system_image_defaults {
                 ],
                 default: [
                     "com.android.runtime", // base_system
+                ],
+            }) + select(release_flag("RELEASE_FILES_MODULE"), {
+                true: [
+                    "com.android.files", // base_system
+                ],
+                default: [
+                    "DocumentsUI", // handheld_system
                 ],
             }),
         },
