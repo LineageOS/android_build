@@ -25,7 +25,7 @@ option java_outer_classname = "SoongApiProto";
 // Provides access to build metadata collected from the Android platform build
 // system. It allows querying information about modules, for example their
 // types, where they are installed on devices, etc.
-service SoongApiService {
+service SnapiService {
   // Returns all modules that are available in a build.
   rpc GetAllModules(GetAllModulesRequest) returns (GetAllModulesResponse);
 

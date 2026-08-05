@@ -32,7 +32,7 @@ import com.android.soong.api.proto.GetModulesByIdsRequest;
 import com.android.soong.api.proto.GetModulesByIdsResponse;
 import com.android.soong.api.proto.GetModulesRequest;
 import com.android.soong.api.proto.GetModulesResponse;
-import com.android.soong.api.proto.SoongApiServiceGrpc;
+import com.android.soong.api.proto.SnapiServiceGrpc;
 import com.android.soong.api.proto.Module;
 
 import com.android.soong.api.service.Service;
@@ -44,7 +44,7 @@ import java.util.List;
 /**
  * Implementation of the gRPC SoongApiService.
  */
-public class GrpcServiceImpl extends SoongApiServiceGrpc.SoongApiServiceImplBase {
+public class GrpcServiceImpl extends SnapiServiceGrpc.SnapiServiceImplBase {
 
     private final Service service;
 
