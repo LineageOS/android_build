@@ -84,7 +84,7 @@ public class CustomFeatureFlags implements FeatureFlags {
 
     @com.android.aconfig.annotations.AssumeTrueForR8
     private boolean isOptimizationEnabled() {
-        return false;
+        return true;
     }
 
     protected boolean getValue(String flagName, Predicate<FeatureFlags> getter) {

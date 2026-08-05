@@ -36,8 +36,6 @@ pub struct JavaCodegenConfig {
     pub package_fingerprint: u64,
     pub single_exported_file: bool,
     pub finalized_flags: FinalizedFlagMap,
-    // Whether to optimize read-only flag reads by short-circuiting test override support.
-    pub optimize_read_only_getter: bool,
     // Whether to allow streamlining and/or omission of the internal impl interface for
     // supported read-only scenarios.
     pub allow_impl_interface_removal: bool,
@@ -85,7 +83,7 @@ pub fn generate_java_code(
     let container = (flag_elements.first().expect("zero template flags").container).to_string();
     let is_platform_container =
         matches!(container.as_str(), "system" | "system_ext" | "product" | "vendor");
-    let preserve_impl_interface = !config.allow_impl_interface_removal;
+    let preserve_impl_interface = !config.allow_impl_interface_removal || is_test_mode;
     // Flags that are overridable and should be preserved in the FeatureFlags API.
     // In practice, we only omit flags when:
     //      1) the flag is read-only,
@@ -93,13 +91,10 @@ pub fn generate_java_code(
     //      3) the impl interface is not explicitly preserved for the current target.
     let overridable_flag_elements: Vec<FlagElement> = flag_elements
         .iter()
-        .filter(|fe| {
-            fe.is_read_write || !config.optimize_read_only_getter || preserve_impl_interface
-        })
+        .filter(|fe| fe.is_read_write || preserve_impl_interface)
         .cloned()
         .collect();
     let is_read_only_optimized = overridable_flag_elements.is_empty()
-        && !is_test_mode
         && !preserve_impl_interface
         && !runtime_lookup_required;
 
@@ -121,7 +116,6 @@ pub fn generate_java_code(
         single_exported_file: config.single_exported_file,
         preserve_impl_interface,
         use_device_config,
-        optimize_read_only_getter: config.optimize_read_only_getter,
         is_read_only_optimized,
         group_packages,
         has_group_packages,
@@ -216,7 +210,6 @@ struct Context {
     pub single_exported_file: bool,
     pub preserve_impl_interface: bool,
     pub use_device_config: bool,
-    pub optimize_read_only_getter: bool,
     pub is_read_only_optimized: bool,
     pub group_packages: Vec<GroupPackageElement>,
     pub has_group_packages: bool,
@@ -671,11 +664,7 @@ mod tests {
         }
     }
 
-    fn run_generate_java_code_production_test(
-        test_name: &str,
-        optimize_read_only_getter: bool,
-        allow_impl_interface_removal: bool,
-    ) {
+    fn run_generate_java_code_production_test(test_name: &str, allow_impl_interface_removal: bool) {
         let parsed_flags = crate::test::parse_test_flags();
         let mode = CodegenMode::Production;
         let modified_parsed_flags =
@@ -686,7 +675,6 @@ mod tests {
             codegen_mode: mode,
             flag_ids,
             package_fingerprint: 5801144784618221668,
-            optimize_read_only_getter,
             allow_impl_interface_removal,
             ..Default::default()
         };
@@ -697,44 +685,18 @@ mod tests {
 
     #[test]
     fn test_generate_java_code_production() {
-        let optimize_read_only_getter = false;
         let allow_impl_interface_removal = false;
         run_generate_java_code_production_test(
             "test_generate_java_code_production",
-            optimize_read_only_getter,
             allow_impl_interface_removal,
         );
     }
 
     #[test]
     fn test_generate_java_code_production_allow_impl_removal() {
-        let optimize_read_only_getter = false;
         let allow_impl_interface_removal = true;
         run_generate_java_code_production_test(
             "test_generate_java_code_production_allow_impl_removal",
-            optimize_read_only_getter,
-            allow_impl_interface_removal,
-        );
-    }
-
-    #[test]
-    fn test_generate_java_code_production_optimize_ro() {
-        let optimize_read_only_getter = true;
-        let allow_impl_interface_removal = false;
-        run_generate_java_code_production_test(
-            "test_generate_java_code_production_optimize_ro",
-            optimize_read_only_getter,
-            allow_impl_interface_removal,
-        );
-    }
-
-    #[test]
-    fn test_generate_java_code_production_optimize_ro_allow_impl_removal() {
-        let optimize_read_only_getter = true;
-        let allow_impl_interface_removal = true;
-        run_generate_java_code_production_test(
-            "test_generate_java_code_production_optimize_ro_allow_impl_removal",
-            optimize_read_only_getter,
             allow_impl_interface_removal,
         );
     }
@@ -966,7 +928,6 @@ mod tests {
             codegen_mode: mode,
             flag_ids,
             package_fingerprint: 5801144784618221668,
-            optimize_read_only_getter: true,
             allow_impl_interface_removal: true,
             ..Default::default()
         };
