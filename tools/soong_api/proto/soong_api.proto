@@ -109,7 +109,7 @@ message GetModulesByTypesRequest {
   string target = 2;
   // The types of the modules to filter by (e.g., "cc_library_shared",
   // "rust_library").
-  repeated string types = 3;
+  repeated string module_types = 3;
 }
 
 message GetModulesByTypesResponse {

@@ -215,7 +215,7 @@ public class SoongApiClient implements AutoCloseable {
      */
     public List<Module> getModulesByTypes(List<String> types) {
         GetModulesByTypesRequest request =
-                GetModulesByTypesRequest.newBuilder().addAllTypes(types).build();
+                GetModulesByTypesRequest.newBuilder().addAllModuleTypes(types).build();
         return blockingStub.getModulesByTypes(request).getModulesList();
     }
 

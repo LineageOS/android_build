@@ -504,6 +504,8 @@ class Runner():
             basenames.extend([
                 "build.trace.gz",
                 "soong.log",
+                "siso_metrics.json",
+                "rbe_metrics.txt"
             ])
         if dumpvars:
             basenames = ['dumpvars-'+b for b in basenames]

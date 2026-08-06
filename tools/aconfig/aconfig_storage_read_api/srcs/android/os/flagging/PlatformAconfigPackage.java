@@ -49,6 +49,7 @@ import java.util.Set;
  * instance of this class should be {@link #load loaded}.
  *
  */
+@android.ravenwood.annotation.RavenwoodKeepWholeClass
 public class PlatformAconfigPackage {
     private static final String TAG = "PlatformAconfigPackage";
     private static final String MAP_PATH = "/metadata/aconfig/maps/";
@@ -85,10 +86,14 @@ public class PlatformAconfigPackage {
                 for (String packageName : pTable.getPackageList()) {
                     sStorageFilesCache.put(packageName, files);
                 }
-            } catch (Exception e) {
-                AconfigStatsLog.write(ACONFIG_ERROR_OCCURRED,
-                    ACONFIG_ERROR_OCCURRED__OPERATION__ACONFIG_OPERATION_LOAD_PLATFORM_PACKAGE_MAP,
-                    ACONFIG_ERROR_OCCURRED__ERROR__ACONFIG_ERROR_UNSPECIFIED);
+            } catch (Throwable e) {
+                try {
+                    AconfigStatsLog.write(ACONFIG_ERROR_OCCURRED,
+                        ACONFIG_ERROR_OCCURRED__OPERATION__ACONFIG_OPERATION_LOAD_PLATFORM_PACKAGE_MAP,
+                        ACONFIG_ERROR_OCCURRED__ERROR__ACONFIG_ERROR_UNSPECIFIED);
+                } catch (Throwable t) {
+                    // ignore statslog failure (e.g. on host)
+                }
                 // pass
                 Log.w(TAG, e.toString());
             }
