@@ -136,8 +136,6 @@ pub enum ParsedCommand {
         mainline_beta_namespace_config: Option<String>,
         force_read_only: bool,
         group_caches: Vec<String>,
-        finalization_overrides_out_path: Option<String>,
-        sdk_version: Option<String>,
     },
     CreateJavaLib {
         cache_path: String,
@@ -212,19 +210,7 @@ fn build_cli() -> Command {
                         .value_parser(clap::value_parser!(bool))
                         .default_value("false"),
                 )
-                .arg(Arg::new("group-cache").long("group-cache").action(ArgAction::Append))
-                .arg(
-                    Arg::new("out-finalization-overrides")
-                        .long("out-finalization-overrides")
-                        .required(false)
-                        .help("Output file for recording forcefully overridden flags due to finalization."),
-                )
-                .arg(
-                    Arg::new("sdk-version")
-                        .long("sdk-version")
-                        .required(false)
-                        .help("The current SDK version (API level)."),
-                ),
+                .arg(Arg::new("group-cache").long("group-cache").action(ArgAction::Append)),
         )
         .subcommand(
             Command::new("create-java-lib")
@@ -426,10 +412,6 @@ pub fn parse_args(
                 mainline_beta_namespace_config,
                 force_read_only: *get_required_arg::<bool>(sub_matches, "force-read-only")?,
                 group_caches,
-                finalization_overrides_out_path: sub_matches
-                    .get_one::<String>("out-finalization-overrides")
-                    .cloned(),
-                sdk_version: sub_matches.get_one::<String>("sdk-version").cloned(),
             })
         }
         Some(("create-java-lib", sub_matches)) => Ok(ParsedCommand::CreateJavaLib {
@@ -558,7 +540,6 @@ mod tests {
             mainline_beta_namespace_config,
             force_read_only,
             group_caches,
-            ..
         } = parsed
         {
             assert_eq!(package, "com.test.cache");
@@ -802,7 +783,6 @@ mod tests {
             mainline_beta_namespace_config,
             force_read_only,
             group_caches,
-            ..
         } = parsed
         {
             assert_eq!(package, "com.via.respfile");
@@ -853,7 +833,6 @@ mod tests {
             mainline_beta_namespace_config,
             force_read_only,
             group_caches,
-            ..
         } = parsed
         {
             assert_eq!(package, "com.via.respfile");
