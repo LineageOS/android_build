@@ -19,6 +19,7 @@ package android.os.flagging;
 import static android.aconfig.storage.TableUtils.StorageFilesBundle;
 
 import android.aconfig.storage.AconfigStorageException;
+import android.aconfig.storage.FlagTable;
 import android.aconfig.storage.FlagValueList;
 import android.aconfig.storage.PackageTable;
 import android.compat.annotation.UnsupportedAppUsage;
@@ -37,6 +38,7 @@ import android.compat.annotation.UnsupportedAppUsage;
  * of this class should be {@link #load loaded}.
  *
  */
+@android.ravenwood.annotation.RavenwoodKeepWholeClass
 public class PlatformAconfigPackageInternal {
 
     private final FlagValueList mFlagValueList;
@@ -94,5 +96,19 @@ public class PlatformAconfigPackageInternal {
     @UnsupportedAppUsage
     public boolean getBooleanFlagValue(int index) {
         return mFlagValueList.getBoolean(index + mPackageBooleanStartOffset);
+    }
+
+    public static void addStorageFilesForTesting(
+            String packageName,
+            Object pTable,
+            Object fTable,
+            Object fValueList) {
+        StorageFilesBundle files = new StorageFilesBundle(
+                (PackageTable) pTable, (FlagTable) fTable, (FlagValueList) fValueList);
+        PlatformAconfigPackage.sStorageFilesCache.put(packageName, files);
+    }
+
+    public static void removeStorageFilesForTesting(String packageName) {
+        PlatformAconfigPackage.sStorageFilesCache.remove(packageName);
     }
 }

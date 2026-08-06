@@ -665,3 +665,30 @@ rust_test_host {
     ],
     test_suites: ["general-tests"],
 }
+
+java_aconfig_library {
+    name: "com_android_aconfig_test_java_group_member_lib",
+    aconfig_declarations: "aconfig.test.rust.grouping.member.declarations",
+    libs: ["fake_device_config"],
+    host_supported: true,
+}
+
+android_ravenwood_test {
+    name: "aconfig.java_grouping.prod.test",
+    srcs: ["tests/AconfigJavaGroupingTest.java"],
+    static_libs: [
+        "com_android_aconfig_test_java_group_member_lib",
+        "aconfig_storage_test_utils",
+        "aconfig_storage_file_java",
+        "junit",
+        "androidx.test.rules",
+        "ravenwood-junit",
+    ],
+    libs: [
+        "framework-configinfrastructure.impl",
+    ],
+    data: [
+        ":aconfig_test_rust_grouping_storage_files",
+    ],
+    auto_gen_config: true,
+}
