@@ -319,7 +319,7 @@ public class ServiceImpl implements Service {
     if (module_id_only) {
       originBuilder.setModuleId(module.getId());
     } else {
-      originBuilder.setModule(module);
+      originBuilder.setModuleMsg(module);
     }
   }
 
