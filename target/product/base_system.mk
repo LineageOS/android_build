@@ -645,8 +645,11 @@ ifneq (,$(RELEASE_NATIVE_FRAMEWORK_PROTOTYPE))
         zygote_next
 endif
 
-# Whether to use Java or new native (Rust) OMAPI implementation
-ifeq ($(RELEASE_NATIVE_OMAPI),true)
+# Whether to use Java or new native (Rust) OMAPI implementation.
+# Checks global RELEASE_NATIVE_OMAPI or any target-isolated flag (e.g. RELEASE_NATIVE_OMAPI_{SOMETHING}).
+NATIVE_OMAPI := $(RELEASE_NATIVE_OMAPI)
+NATIVE_OMAPI += $(RELEASE_NATIVE_OMAPI_CUTTLEFISH)
+ifneq (,$(filter true,$(NATIVE_OMAPI)))
     PRODUCT_PACKAGES += \
         omapi
 else
