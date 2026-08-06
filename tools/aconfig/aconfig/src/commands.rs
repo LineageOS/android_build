@@ -25,6 +25,7 @@ use std::fmt;
 use std::hash::Hasher;
 use std::io::Read;
 use std::path::PathBuf;
+use std::str::FromStr;
 
 use crate::codegen::CodegenMode;
 use crate::codegen::cpp::generate_cpp_code;
@@ -39,6 +40,7 @@ use aconfig_protos::{
 };
 use aconfig_storage_file::StorageFileType;
 use aconfig_storage_file::sip_hasher13::SipHasher13;
+use convert_finalized_flags::ApiLevel;
 
 pub struct Input {
     pub source: String,
@@ -183,6 +185,83 @@ pub struct ExtendedPermissionsOptions {
     pub force_read_only: bool,
 }
 
+/// If there are finalized flags present, lock down to ENABLED and READ_ONLY.
+pub(crate) fn apply_finalized_flag_overrides(
+    parsed_flags: &mut ProtoParsedFlags,
+    finalized_flags: &FinalizedFlagMap,
+    finalization_overrides_out_path: Option<String>,
+    sdk_version: Option<String>,
+) -> Result<()> {
+    if let Some(path) = &finalization_overrides_out_path {
+        std::fs::File::create(path).with_context(|| format!("failed to create {}", path))?;
+    }
+
+    // If no provided SDK version, default to max (ie, finalize all finalized flags - assumes latest version).
+    let build_sdk_version: Option<ApiLevel> = if sdk_version.is_none() {
+        // TODO(b/536861942): Use a constant for this.
+        Some(ApiLevel::from_sdk_int_full(u32::MAX))
+    } else {
+        sdk_version.and_then(|version| ApiLevel::from_str(&version).ok())
+    };
+
+    if !cfg!(finalize_internal_mode) {
+        println!("finalize_internal_mode is not set - not finalizing API flags");
+        return Ok(());
+    }
+    if finalized_flags.is_empty() || build_sdk_version.is_none() {
+        // If no map or version, don't finalize - not an error.
+        return Ok(());
+    }
+    let build_sdk_version = build_sdk_version.unwrap();
+
+    let mut overridden_flags = Vec::new();
+    for parsed_flag in parsed_flags.parsed_flag.iter_mut() {
+        let finalized_level =
+            finalized_flags.get_finalized_level(&convert_finalized_flags::FinalizedFlag {
+                flag_name: parsed_flag.name().to_string(),
+                package_name: parsed_flag.package().to_string(),
+            });
+
+        let is_finalized = match finalized_level {
+            Some(level) => build_sdk_version.is_at_least(level),
+            None => false,
+        };
+
+        // We only care about boolean flags (or unspecified types, which resolve to boolean).
+        if is_finalized
+            && (parsed_flag.type_() == ProtoFlagType::FLAG_TYPE_BOOLEAN
+                || parsed_flag.type_() == ProtoFlagType::FLAG_TYPE_UNSPECIFIED)
+        {
+            // If the state is not ENABLED, or the permission is not READ_ONLY, we must forcefully override it.
+            if parsed_flag.state() != ProtoFlagState::ENABLED
+                || parsed_flag.permission() == ProtoFlagPermission::READ_WRITE
+            {
+                eprintln!(
+                    "debug-force-finalize: overriding flag {}.{} to ENABLED + READ_ONLY",
+                    parsed_flag.package(),
+                    parsed_flag.name()
+                );
+                overridden_flags.push(format!("{}.{}", parsed_flag.package(), parsed_flag.name()));
+                parsed_flag.set_state(ProtoFlagState::ENABLED);
+                parsed_flag.set_permission(ProtoFlagPermission::READ_ONLY);
+
+                parsed_flag.metadata.as_mut().unwrap().set_storage(ProtoFlagStorageBackend::NONE);
+            }
+        }
+    }
+
+    // If an output file for overridden flags was specified, dump the list of tracked flags into it.
+    if let Some(path) = finalization_overrides_out_path {
+        use std::io::Write;
+        let mut file =
+            std::fs::File::create(&path).with_context(|| format!("failed to create {}", path))?;
+        for flag in overridden_flags {
+            writeln!(file, "{}", flag).with_context(|| format!("failed to write to {}", path))?;
+        }
+    }
+    Ok(())
+}
+
 #[allow(clippy::too_many_arguments)]
 pub fn parse_flags(
     package: &str,
@@ -193,6 +272,9 @@ pub fn parse_flags(
     group_caches: Vec<Input>,
     extended_permissions_options: ExtendedPermissionsOptions,
     allow_int: bool,
+    finalized_flags: FinalizedFlagMap,
+    finalization_overrides_out_path: Option<String>,
+    sdk_version: Option<String>,
 ) -> Result<Vec<u8>> {
     let mut parsed_flags = ProtoParsedFlags::new();
 
@@ -453,6 +535,13 @@ pub fn parse_flags(
             }
         }
     }
+
+    apply_finalized_flag_overrides(
+        &mut parsed_flags,
+        &finalized_flags,
+        finalization_overrides_out_path,
+        sdk_version,
+    )?;
 
     if !extended_permissions_options.allow_read_write {
         if let Some(pf) = parsed_flags
@@ -906,6 +995,9 @@ mod tests {
             vec![],
             extended_permissions_options,
             /*allow_int= */ true,
+            convert_finalized_flags::FinalizedFlagMap::default(),
+            None,
+            None,
         )
         .unwrap();
         let parsed_flags =
@@ -995,6 +1087,9 @@ mod tests {
             group_caches,
             extended_permissions_options,
             /*allow_int= */ true,
+            convert_finalized_flags::FinalizedFlagMap::default(),
+            None,
+            None,
         )
         .unwrap();
         let parsed_flags =
@@ -1057,6 +1152,9 @@ mod tests {
             vec![],
             extended_permissions_options,
             /*allow_int= */ true,
+            FinalizedFlagMap::default(),
+            None,
+            None,
         )
         .unwrap_err();
         assert!(format!("{:?}", error).contains("does not exist"));
@@ -1105,6 +1203,9 @@ mod tests {
             vec![],
             extended_permissions_options,
             /*allow_int= */ true,
+            convert_finalized_flags::FinalizedFlagMap::default(),
+            None,
+            None,
         )
         .unwrap_err();
         assert!(format!("{:?}", error).contains("bad flag value: bad package"));
@@ -1160,6 +1261,9 @@ mod tests {
             vec![],
             extended_permissions_options,
             /*allow_int= */ true,
+            convert_finalized_flags::FinalizedFlagMap::default(),
+            None,
+            None,
         )
         .unwrap_err();
         assert!(
@@ -1222,6 +1326,9 @@ mod tests {
             vec![],
             extended_permissions_options,
             /*allow_int= */ true,
+            convert_finalized_flags::FinalizedFlagMap::default(),
+            None,
+            None,
         );
         assert!(result.is_ok());
 
@@ -1240,6 +1347,9 @@ mod tests {
             vec![],
             extended_permissions_options,
             /*allow_int= */ false,
+            convert_finalized_flags::FinalizedFlagMap::default(),
+            None,
+            None,
         );
         assert!(result.is_err());
         assert!(
@@ -1279,6 +1389,9 @@ mod tests {
             vec![],
             extended_permissions_options,
             /*allow_int= */ true,
+            convert_finalized_flags::FinalizedFlagMap::default(),
+            None,
+            None,
         )
         .unwrap_err();
         assert_eq!(
@@ -1318,6 +1431,9 @@ mod tests {
             vec![],
             extended_permissions_options,
             /*allow_int= */ true,
+            convert_finalized_flags::FinalizedFlagMap::default(),
+            None,
+            None,
         )
         .unwrap_err();
         assert_eq!(
@@ -1354,6 +1470,9 @@ mod tests {
             vec![],
             extended_permissions_options,
             /*allow_int= */ true,
+            convert_finalized_flags::FinalizedFlagMap::default(),
+            None,
+            None,
         )
         .unwrap_err();
         assert_eq!(
@@ -1403,6 +1522,9 @@ mod tests {
             vec![],
             extended_permissions_options,
             /*allow_int= */ true,
+            convert_finalized_flags::FinalizedFlagMap::default(),
+            None,
+            None,
         )
         .unwrap_err();
         assert_eq!(
@@ -1452,6 +1574,9 @@ mod tests {
             vec![],
             extended_permissions_options,
             /*allow_int= */ true,
+            convert_finalized_flags::FinalizedFlagMap::default(),
+            None,
+            None,
         )
         .unwrap();
         let parsed_flags =
@@ -1503,6 +1628,9 @@ mod tests {
             vec![],
             extended_permissions_options,
             /*allow_int= */ true,
+            convert_finalized_flags::FinalizedFlagMap::default(),
+            None,
+            None,
         )
         .unwrap();
         let parsed_flags =
@@ -1554,6 +1682,9 @@ mod tests {
             vec![],
             extended_permissions_options,
             /*allow_int= */ true,
+            convert_finalized_flags::FinalizedFlagMap::default(),
+            None,
+            None,
         )
         .unwrap();
         let parsed_flags =
@@ -1606,6 +1737,9 @@ mod tests {
             vec![],
             extended_permissions_options,
             /*allow_int= */ true,
+            convert_finalized_flags::FinalizedFlagMap::default(),
+            None,
+            None,
         )
         .unwrap_err();
         assert_eq!(
@@ -1648,6 +1782,9 @@ mod tests {
             vec![],
             extended_permissions_options,
             /*allow_int= */ true,
+            convert_finalized_flags::FinalizedFlagMap::default(),
+            None,
+            None,
         )
         .unwrap();
         let parsed_flags =
@@ -1691,6 +1828,9 @@ mod tests {
             vec![],
             extended_permissions_options,
             /*allow_int= */ true,
+            convert_finalized_flags::FinalizedFlagMap::default(),
+            None,
+            None,
         )
         .unwrap();
         let parsed_flags =
@@ -1733,6 +1873,9 @@ mod tests {
             vec![],
             extended_permissions_options,
             /*allow_int= */ true,
+            convert_finalized_flags::FinalizedFlagMap::default(),
+            None,
+            None,
         )
         .unwrap();
         let parsed_flags =
@@ -1788,6 +1931,9 @@ mod tests {
             vec![],
             extended_permissions_options,
             /*allow_int= */ true,
+            convert_finalized_flags::FinalizedFlagMap::default(),
+            None,
+            None,
         )
         .unwrap();
         let parsed_flags =
@@ -1835,6 +1981,9 @@ mod tests {
             vec![],
             extended_permissions_options,
             /*allow_int= */ true,
+            convert_finalized_flags::FinalizedFlagMap::default(),
+            None,
+            None,
         )?;
 
         let parsed_flags = aconfig_protos::parsed_flags::try_from_binary_proto(&flags_bytes)?;
@@ -2484,6 +2633,9 @@ parsed_flag {
             group_caches,
             extended_permissions_options,
             /*allow_int= */ true,
+            FinalizedFlagMap::default(),
+            None,
+            None,
         )
         .unwrap();
 
@@ -2575,6 +2727,9 @@ parsed_flag {
             group_caches,
             extended_permissions_options,
             /*allow_int= */ true,
+            convert_finalized_flags::FinalizedFlagMap::default(),
+            None,
+            None,
         )
         .unwrap();
 
@@ -2647,5 +2802,125 @@ parsed_flag {
         let contents = String::from_utf8(output.contents).unwrap();
         assert!(contents.contains("pub fn flag_a()"));
         assert!(!contents.contains("pub fn flag_b()"));
+    }
+
+    #[test]
+    #[cfg(not(finalize_internal_mode))]
+    fn test_apply_finalized_flag_overrides_does_nothing_if_not_cfg() {
+        let mut parsed_flags =
+            aconfig_protos::parsed_flags::try_from_text_proto(crate::test::TEST_FLAGS_TEXTPROTO)
+                .unwrap();
+        let mut finalized_flags = convert_finalized_flags::FinalizedFlagMap::default();
+
+        // Find a flag to force
+        let target_flag_name = "disabled_rw";
+        let target_flag_package = "com.android.aconfig.test";
+
+        let flag = convert_finalized_flags::FinalizedFlag {
+            package_name: target_flag_package.to_string(),
+            flag_name: target_flag_name.to_string(),
+        };
+        finalized_flags
+            .insert_if_new(convert_finalized_flags::ApiLevel::from_str("35").unwrap(), flag);
+
+        let result = apply_finalized_flag_overrides(
+            &mut parsed_flags,
+            &finalized_flags,
+            None,
+            Some("35".to_string()),
+        );
+        assert!(result.is_ok());
+
+        // Assert the flag is not modified.
+        let forced_flag =
+            parsed_flags.parsed_flag.iter().find(|pf| pf.name() == target_flag_name).unwrap();
+        assert_eq!(forced_flag.state(), ProtoFlagState::DISABLED);
+        assert_eq!(forced_flag.permission(), ProtoFlagPermission::READ_WRITE);
+    }
+
+    #[test]
+    #[cfg(finalize_internal_mode)]
+    fn test_apply_finalized_flag_overrides_empty_flags_ok() {
+        let mut parsed_flags =
+            aconfig_protos::parsed_flags::try_from_text_proto(crate::test::TEST_FLAGS_TEXTPROTO)
+                .unwrap();
+        let finalized_flags = convert_finalized_flags::FinalizedFlagMap::default();
+
+        let parsed_flags_copy = parsed_flags.clone();
+
+        let result = apply_finalized_flag_overrides(
+            &mut parsed_flags,
+            &finalized_flags,
+            None,
+            Some("35".to_string()),
+        );
+        assert!(result.is_ok());
+
+        // Assert the flags are not modified.
+        assert_eq!(parsed_flags, parsed_flags_copy);
+    }
+
+    #[test]
+    #[cfg(finalize_internal_mode)]
+    fn test_apply_finalized_flag_overrides_forces_flag() {
+        let mut parsed_flags =
+            aconfig_protos::parsed_flags::try_from_text_proto(crate::test::TEST_FLAGS_TEXTPROTO)
+                .unwrap();
+        let mut finalized_flags = convert_finalized_flags::FinalizedFlagMap::default();
+
+        // Find a flag to force
+        let target_flag_name = "disabled_rw";
+        let target_flag_package = "com.android.aconfig.test";
+
+        let flag = convert_finalized_flags::FinalizedFlag {
+            package_name: target_flag_package.to_string(),
+            flag_name: target_flag_name.to_string(),
+        };
+        finalized_flags
+            .insert_if_new(convert_finalized_flags::ApiLevel::from_str("35").unwrap(), flag);
+
+        let result = apply_finalized_flag_overrides(
+            &mut parsed_flags,
+            &finalized_flags,
+            None,
+            Some("35".to_string()),
+        );
+        assert!(result.is_ok());
+
+        let forced_flag =
+            parsed_flags.parsed_flag.iter().find(|pf| pf.name() == target_flag_name).unwrap();
+        assert_eq!(forced_flag.state(), ProtoFlagState::ENABLED);
+        assert_eq!(forced_flag.permission(), ProtoFlagPermission::READ_ONLY);
+        assert_eq!(forced_flag.metadata.storage(), ProtoFlagStorageBackend::NONE);
+    }
+
+    #[test]
+    #[cfg(finalize_internal_mode)]
+    fn test_apply_finalized_flag_overrides_forces_flag_if_no_api_level() {
+        let mut parsed_flags =
+            aconfig_protos::parsed_flags::try_from_text_proto(crate::test::TEST_FLAGS_TEXTPROTO)
+                .unwrap();
+        let mut finalized_flags = convert_finalized_flags::FinalizedFlagMap::default();
+
+        // Find a flag to force
+        let target_flag_name = "disabled_rw";
+        let target_flag_package = "com.android.aconfig.test";
+
+        let flag = convert_finalized_flags::FinalizedFlag {
+            package_name: target_flag_package.to_string(),
+            flag_name: target_flag_name.to_string(),
+        };
+        finalized_flags
+            .insert_if_new(convert_finalized_flags::ApiLevel::from_str("35").unwrap(), flag);
+
+        let result =
+            apply_finalized_flag_overrides(&mut parsed_flags, &finalized_flags, None, None);
+        assert!(result.is_ok());
+
+        let forced_flag =
+            parsed_flags.parsed_flag.iter().find(|pf| pf.name() == target_flag_name).unwrap();
+        assert_eq!(forced_flag.state(), ProtoFlagState::ENABLED);
+        assert_eq!(forced_flag.permission(), ProtoFlagPermission::READ_ONLY);
+        assert_eq!(forced_flag.metadata.storage(), ProtoFlagStorageBackend::NONE);
     }
 }

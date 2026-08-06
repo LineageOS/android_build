@@ -194,6 +194,23 @@ java_test_host {
         "aconfig_host_test_java_library",
         "junit",
     ],
+    libs: [
+        "tradefed",
+    ],
+    test_suites: ["general-tests"],
+}
+
+java_test_host {
+    name: "AconfigFinalizationAlertsTest",
+    srcs: [
+        "tests/AconfigOverridesHostTest.java",
+    ],
+    static_libs: [
+        "junit",
+    ],
+    libs: [
+        "tradefed",
+    ],
     test_suites: ["general-tests"],
 }
 

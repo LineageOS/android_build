@@ -311,7 +311,7 @@ fn create_flag_element(
     pf: &ProtoParsedFlag,
     flag_ids: HashMap<String, u16>,
     finalized_flags: &FinalizedFlagMap,
-    codegen_mode: CodegenMode,
+    _codegen_mode: CodegenMode,
     parsed_flags: &[ProtoParsedFlag],
 ) -> Result<FlagElement> {
     let device_config_flag = codegen::create_device_config_ident(package, pf.name())
@@ -383,33 +383,7 @@ fn create_flag_element(
         pf.name()
     );
 
-    // Force all finalized flags to enabled and READ_ONLY for internal
-    // ("production") codegen mode.
-    let (default_value, is_read_write) = if cfg!(finalize_internal_mode)
-        && finalized_sdk_present
-        && type_info.is_boolean
-        && codegen_mode == CodegenMode::Production
-    {
-        // Log a warning if a finalized flag is disabled.
-        // TODO: b/507870455 - Either set up an automated alert for this
-        // failure, or make it a build failure with a workaround for
-        // refinalization.
-        if pf.state() != ProtoFlagState::ENABLED {
-            println!(
-                "VERIFY-FINALIZED: Flag {}.{} disabled but finalized in {:?}!",
-                package,
-                pf.name(),
-                finalized_sdk_value
-            );
-        };
-
-        // Force the value to true and permission to read-only (i.e.,
-        // read_write = false)
-        (serde_json::Value::Bool(true), false)
-    } else {
-        // Otherwise, use the release config settings as normal.
-        (default_value, pf.permission() == ProtoFlagPermission::READ_WRITE)
-    };
+    let is_read_write = pf.permission() == ProtoFlagPermission::READ_WRITE;
 
     Ok(FlagElement {
         container: pf.container().to_string(),
@@ -788,12 +762,8 @@ mod tests {
     // test when the flag is enabled.
     #[test]
     fn test_generate_java_code_flags_with_sdk_check() {
-        let parsed_flags = crate::test::parse_test_flags();
+        let mut parsed_flags = crate::test::parse_test_flags();
         let mode = CodegenMode::Production;
-        let modified_parsed_flags =
-            crate::commands::modify_parsed_flags_based_on_mode(parsed_flags, mode).unwrap();
-        let flag_ids =
-            assign_flag_ids(crate::test::TEST_PACKAGE, modified_parsed_flags.iter()).unwrap();
         let mut finalized_flags = FinalizedFlagMap::new();
         finalized_flags.insert_if_new(
             ApiLevel::from_sdk_int(36),
@@ -802,6 +772,17 @@ mod tests {
                 package_name: "com.android.aconfig.test".to_string(),
             },
         );
+        crate::commands::apply_finalized_flag_overrides(
+            &mut parsed_flags,
+            &finalized_flags,
+            None,
+            Some("37".to_string()),
+        )
+        .unwrap();
+        let modified_parsed_flags =
+            crate::commands::modify_parsed_flags_based_on_mode(parsed_flags, mode).unwrap();
+        let flag_ids =
+            assign_flag_ids(crate::test::TEST_PACKAGE, modified_parsed_flags.iter()).unwrap();
         let config = JavaCodegenConfig {
             codegen_mode: mode,
             flag_ids,
@@ -1006,7 +987,7 @@ mod tests {
         );
 
         let config = JavaCodegenConfig {
-            codegen_mode: CodegenMode::Production,
+            codegen_mode: CodegenMode::Exported,
             flag_ids,
             package_fingerprint: 5801144784618221668,
             finalized_flags,
