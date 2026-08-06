@@ -222,9 +222,6 @@ mod tests {
                     vec![],
                     extended_permissions_options,
                     /*allow_int= */ true,
-                    convert_finalized_flags::FinalizedFlagMap::default(),
-                    None,
-                    None,
                 )
                 .unwrap();
                 aconfig_protos::parsed_flags::try_from_binary_proto(&bytes).unwrap()

@@ -35,7 +35,6 @@ public final class Flags {
 
     @com.android.aconfig.annotations.AssumeTrueForR8
     @com.android.aconfig.annotations.AconfigFlagAccessor
-    @android.annotation.ChecksSdkIntAtLeast(api=36)
     public static boolean disabledRw() {
         return FEATURE_FLAGS.disabledRw();
     }

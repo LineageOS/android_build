@@ -1,9 +1,4 @@
 {
-  "aconfig-alerts": [
-    {
-      "name": "AconfigFinalizationAlertsTest"
-    }
-  ],
   "presubmit": [
     {
       // aconfig unit tests
