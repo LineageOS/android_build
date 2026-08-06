@@ -507,6 +507,10 @@ python_binary_host {
     required: [
         "delta_generator",
     ],
+    runtime_host_tool_deps: [
+        "openssl",
+        "signapk",
+    ],
     libs: [
         "ota_metadata_proto",
         "releasetools_common",
