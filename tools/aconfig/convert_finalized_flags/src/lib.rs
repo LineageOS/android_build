@@ -45,6 +45,7 @@ pub struct FinalizedFlag {
 }
 
 /// API level check for the flag.
+// TODO(b/536861942): Update to have two fields, for major and minor versions.
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq, PartialOrd, Ord)]
 pub struct ApiLevel(pub u32);
 
@@ -80,6 +81,28 @@ impl ApiLevel {
             );
         } else {
             format!("Build.VERSION.SDK_INT >= 36 && Build.VERSION.SDK_INT_FULL >= {}", self.0)
+        }
+    }
+
+    /// Returns true if self is greater than or equal to other_level.
+    /// Handles both SDK_INT and SDK_INT_FULL comparisons.
+    pub fn is_at_least(&self, other_level: ApiLevel) -> bool {
+        // TODO(b/536861942): Only operate on SDK_INT_FULL once both values are
+        // stored.
+        if self.0 <= SDK_INT_MULTIPLIER && other_level.0 <= SDK_INT_MULTIPLIER {
+            // Both are major versions.
+            self.0 >= other_level.0
+        } else if self.0 >= MIN_SDK_INT_FULL && other_level.0 >= MIN_SDK_INT_FULL {
+            // Both are full versions.
+            self.0 >= other_level.0
+        } else {
+            if self.0 > SDK_INT_MULTIPLIER {
+                // self is a full version, other is a major version.
+                self.0 >= (SDK_INT_MULTIPLIER * other_level.0)
+            } else {
+                // self is a major version, other is a full version.
+                (SDK_INT_MULTIPLIER * self.0) >= other_level.0
+            }
         }
     }
 }
@@ -681,5 +704,37 @@ mod tests {
         let version = parse_full_version("3.99999999".to_string());
 
         assert!(version.is_err());
+    }
+
+    #[test]
+    fn test_api_level_is_at_least() {
+        // Both are major versions: self = 35 <= SDK_INT_MULTIPLIER, other = 34 <= SDK_INT_MULTIPLIER
+        assert!(ApiLevel::from_sdk_int(35).is_at_least(ApiLevel::from_sdk_int(34)));
+        assert!(!ApiLevel::from_sdk_int(34).is_at_least(ApiLevel::from_sdk_int(35)));
+        assert!(ApiLevel::from_sdk_int(35).is_at_least(ApiLevel::from_sdk_int(35)));
+
+        // Both are full versions: >= MIN_SDK_INT_FULL
+        assert!(
+            ApiLevel::from_sdk_int_full(3_600_000)
+                .is_at_least(ApiLevel::from_sdk_int_full(3_600_000))
+        );
+        assert!(
+            ApiLevel::from_sdk_int_full(3_600_001)
+                .is_at_least(ApiLevel::from_sdk_int_full(3_600_000))
+        );
+        assert!(
+            !ApiLevel::from_sdk_int_full(3_600_000)
+                .is_at_least(ApiLevel::from_sdk_int_full(3_600_001))
+        );
+
+        // self is full version, other is major version
+        assert!(ApiLevel::from_sdk_int_full(3_600_001).is_at_least(ApiLevel::from_sdk_int(35)));
+        assert!(ApiLevel::from_sdk_int_full(3_600_001).is_at_least(ApiLevel::from_sdk_int(36)));
+        assert!(!ApiLevel::from_sdk_int_full(3_600_001).is_at_least(ApiLevel::from_sdk_int(37)));
+
+        // self is major version, other is full version
+        assert!(!ApiLevel::from_sdk_int(36).is_at_least(ApiLevel::from_sdk_int_full(3_600_001)));
+        assert!(ApiLevel::from_sdk_int(37).is_at_least(ApiLevel::from_sdk_int_full(3_600_001)));
+        assert!(ApiLevel::from_sdk_int(36).is_at_least(ApiLevel::from_sdk_int_full(3_600_000))); // 3_600_000 >= 3_600_000
     }
 }

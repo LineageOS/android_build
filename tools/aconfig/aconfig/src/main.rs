@@ -121,6 +121,8 @@ fn main() -> Result<()> {
             mainline_beta_namespace_config,
             force_read_only,
             group_caches,
+            finalization_overrides_out_path,
+            sdk_version,
         } => {
             let extended_permissions_options = commands::ExtendedPermissionsOptions {
                 default_permission,
@@ -131,6 +133,7 @@ fn main() -> Result<()> {
                 .as_ref()
                 .map(|path| open_single_file(path))
                 .transpose()?;
+            let finalized_flags = load_finalized_flags()?;
             let output = commands::parse_flags(
                 &package,
                 &container,
@@ -140,6 +143,9 @@ fn main() -> Result<()> {
                 open_zero_or_more_files(&group_caches)?, // group_caches
                 extended_permissions_options,
                 cfg!(enable_int_flag),
+                finalized_flags,
+                finalization_overrides_out_path,
+                sdk_version,
             )
             .context("failed to create cache")?;
             write_output_to_file_or_stdout(&cache_out_path, &output)?;
