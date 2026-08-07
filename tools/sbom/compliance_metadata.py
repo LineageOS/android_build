@@ -555,6 +555,14 @@ class SoongApiMetadata:
     # TODO(b/513112621): implement when snapi supports query mainline module installed paths.
     return []
 
+  def get_installed_file_in_dir(self, dir, soong_out_dir):
+    """Queries metadata of installed files located in a specific directory."""
+    dir = dir.removesuffix('/')
+    dir_prefix = dir + '/'
+    all_files = self.get_installed_files2(soong_out_dir)
+
+    return [f for f in all_files if f['installed_file'].startswith(dir_prefix)]
+
   def get_cipd_package_version(self, module_id):
     # The module_id is from the field 'cipd_src' returned by get_installed_files.
     module = self.client.GetModulesByIds(ids=[module_id])[0]
@@ -665,3 +673,8 @@ class SoongApiMetadata:
       result.append(SoongApiMetadata._convert_module_proto_to_dict(module))
 
     return result
+
+  def get_soong_module_of_built_file(self, built_file):
+    """Queries the Soong module that builds the specified file."""
+    modules = self.get_soong_modules_of_built_files([built_file])
+    return modules[0] if modules else None

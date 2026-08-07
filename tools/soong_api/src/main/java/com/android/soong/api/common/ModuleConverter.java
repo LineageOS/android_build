@@ -16,6 +16,8 @@
 
 package com.android.soong.api.common;
 
+import com.android.soong.api.proto.AconfigDeclarationsInfo;
+import com.android.soong.api.proto.AconfigLibraryInfo;
 import com.android.soong.api.proto.CcInfo;
 import com.android.soong.api.proto.CipdPackageInfo;
 import com.android.soong.api.proto.ClassOwner;
@@ -116,6 +118,16 @@ public class ModuleConverter {
   private static final String KEY_COMPONENT_ID = "component_id";
   private static final String KEY_CLASS_OWNERS = "class_owners";
   private static final String KEY_CLASS_PATTERN = "class_pattern";
+
+  // Aconfig Keys and Types
+  private static final String KEY_ACONFIG_PACKAGE = "aconfig_declaration_package";
+  private static final String KEY_ACONFIG_CONTAINER = "aconfig_declaration_container";
+  private static final String KEY_ACONFIG_DECLARATIONS = "aconfig_declarations";
+
+  private static final String TYPE_ACONFIG_DECLARATIONS = "aconfig_declarations";
+  private static final String TYPE_CC_ACONFIG_LIBRARY = "cc_aconfig_library";
+  private static final String TYPE_JAVA_ACONFIG_LIBRARY = "java_aconfig_library";
+  private static final String TYPE_RUST_ACONFIG_LIBRARY = "rust_aconfig_library";
 
   // Test Config Constants
   private static final String TYPE_TEST_TRIGGER = "test_trigger";
@@ -240,6 +252,15 @@ public class ModuleConverter {
             }
           }
         }
+      }
+      case TYPE_ACONFIG_DECLARATIONS -> {
+        AconfigDeclarationsInfo.Builder adBuilder = builder.getAconfigDeclarationsInfoBuilder();
+        setStringIfPresent(obj, KEY_ACONFIG_PACKAGE, adBuilder::setPackageName);
+        setStringIfPresent(obj, KEY_ACONFIG_CONTAINER, adBuilder::setContainer);
+      }
+      case TYPE_CC_ACONFIG_LIBRARY, TYPE_JAVA_ACONFIG_LIBRARY, TYPE_RUST_ACONFIG_LIBRARY -> {
+        AconfigLibraryInfo.Builder alBuilder = builder.getAconfigLibraryInfoBuilder();
+        setStringIfPresent(obj, KEY_ACONFIG_DECLARATIONS, alBuilder::setAconfigDeclarations);
       }
       default -> {}
     }

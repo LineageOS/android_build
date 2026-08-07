@@ -275,6 +275,9 @@ class GeneralTestsOptimizer(OptimizedBuildTarget):
       # in theory this could be 'optimized' as well, but there is no support currently
       modules_to_build.add('general-tests-jacoco')
 
+    if java_coverage_enabled() or native_coverage_enabled():
+      modules_to_build.add('general-tests-symbols')
+
     return modules_to_build
 
   def _get_general_tests_outputs(self) -> list[str]:
@@ -427,6 +430,20 @@ class GeneralTestsOptimizer(OptimizedBuildTarget):
           soong_vars.get('OUT_DIR'), 'soong', 'packaging', 'general-tests_jacoco_report_classes.jar')
       if os.path.exists(general_tests_jacoco_out):
         shutil.copy(general_tests_jacoco_out, dist_dir)
+
+    if java_coverage_enabled() or native_coverage_enabled():
+      general_tests_symbols_out = os.path.join(
+          soong_vars.get('HOST_OUT'), 'general-tests-symbols.zip')
+      build_id = os.environ.get('BUILD_NUMBER')
+      general_tests_symbols_out_with_id = os.path.join(dist_dir, f'general-tests-symbols-{build_id}.zip')
+      if os.path.exists(general_tests_symbols_out):
+        shutil.copy(general_tests_symbols_out, general_tests_symbols_out_with_id)
+
+      general_tests_symbols_mapping_out = os.path.join(
+          soong_vars.get('HOST_OUT'), 'general-tests-symbols-mapping.textproto')
+      general_tests_symbols_mapping_out_with_id = os.path.join(dist_dir, f'general-tests-symbols-mapping-{build_id}.textproto')
+      if os.path.exists(general_tests_symbols_mapping_out):
+        shutil.copy(general_tests_symbols_mapping_out, general_tests_symbols_mapping_out_with_id)
 
     for p in deduplicated_host_outputs:
       file_path = os.path.join(str(src_top), p)
@@ -647,6 +664,9 @@ OPTIMIZED_BUILD_TARGETS.update(GeneralTestsOptimizer.get_optimized_targets())
 # Equivalent to soong's JavaCoverageEnabled()
 def java_coverage_enabled() -> bool:
   return is_env_true('EMMA_INSTRUMENT') or is_env_true('EMMA_INSTRUMENT_STATIC') or is_env_true('EMMA_INSTRUMENT_FRAMEWORK')
+
+def native_coverage_enabled() -> bool:
+  return is_env_true('NATIVE_COVERAGE') or is_env_true('CLANG_COVERAGE')
 
 # Equivalent to soong's IsEnvTrue()
 def is_env_true(env: str) -> bool:

@@ -330,4 +330,44 @@ public class ModuleConverterTest {
         assertEquals("class_team", co.getTeam());
         assertEquals(67890L, co.getComponentId());
     }
+
+    @Test
+    public void testConvertToProto_aconfigDeclarations() {
+        String json = """
+                {
+                  "name": "my_aconfig_decl",
+                  "type": "aconfig_declarations",
+                  "aconfig_declaration_package": "com.android.my.flags",
+                  "aconfig_declaration_container": "system"
+                }
+                """;
+
+        Module module = ModuleConverter.convertToProto(json);
+
+        assertNotNull(module);
+        assertEquals("my_aconfig_decl", module.getName());
+        assertEquals("aconfig_declarations", module.getType());
+        assertTrue(module.hasAconfigDeclarationsInfo());
+        assertEquals("com.android.my.flags", module.getAconfigDeclarationsInfo().getPackageName());
+        assertEquals("system", module.getAconfigDeclarationsInfo().getContainer());
+    }
+
+    @Test
+    public void testConvertToProto_aconfigLibrary() {
+        String json = """
+                {
+                  "name": "my_java_aconfig_lib",
+                  "type": "java_aconfig_library",
+                  "aconfig_declarations": "my_aconfig_decl"
+                }
+                """;
+
+        Module module = ModuleConverter.convertToProto(json);
+
+        assertNotNull(module);
+        assertEquals("my_java_aconfig_lib", module.getName());
+        assertEquals("java_aconfig_library", module.getType());
+        assertTrue(module.hasAconfigLibraryInfo());
+        assertEquals("my_aconfig_decl", module.getAconfigLibraryInfo().getAconfigDeclarations());
+    }
 }

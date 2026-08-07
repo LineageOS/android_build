@@ -105,7 +105,9 @@ message Module {
     TeamInfo team_info = 19;
     CipdPackageInfo cipd_package_info = 22;
     TestOwnershipInfo test_ownership_info = 28;
-    // Next ID: 29
+    AconfigDeclarationsInfo aconfig_declarations_info = 29;
+    AconfigLibraryInfo aconfig_library_info = 30;
+    // Next ID: 31
   }
 }
 
@@ -383,6 +385,21 @@ message Origin {
     // It is set when type is UNCERTAIN
     PossibleModules possible_modules = 6;
   }
+}
+
+// Details of an aconfig_declarations module.
+message AconfigDeclarationsInfo {
+  // The aconfig package name (e.g. "com.android.settings.flags").
+  string package_name = 1;
+
+  // The container defined (e.g. "system").
+  string container = 2;
+}
+
+// Details of an aconfig codegen library module (e.g. cc_aconfig_library, java_aconfig_library).
+message AconfigLibraryInfo {
+  // Name of the source aconfig_declarations module.
+  string aconfig_declarations = 1;
 }
 
 // ==========================================
