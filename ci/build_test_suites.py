@@ -52,6 +52,25 @@ class BuildFailureError(Error):
     self.return_code = return_code
 
 
+def is_bwyn_disabled(build_context: BuildContext) -> bool:
+  if 'disable_bwyn' in build_context.enabled_build_features:
+    return True
+  change_info_path = os.environ.get('CHANGE_INFO')
+  if change_info_path and os.path.isfile(change_info_path):
+    try:
+      with open(change_info_path) as f:
+        ci = json.load(f)
+      for change in ci.get('changes', []):
+        for rev in change.get('revisions', []):
+          commit_msg = rev.get('commit', {}).get('commitMessage', '')
+          for line in commit_msg.splitlines():
+            if line.strip() == 'DISABLE_BWYN=true':
+              return True
+    except Exception:
+      pass
+  return False
+
+
 class BuildPlanner:
   """Class in charge of determining how to optimize build targets.
 
@@ -72,6 +91,10 @@ class BuildPlanner:
     self.target_to_test_infos = defaultdict(list)
 
   def create_build_plan(self):
+
+    if is_bwyn_disabled(self.build_context):
+      logging.info('disable_bwyn is enabled, disabling BWYN V1 packaging and optimizations.')
+      return BuildPlan(set(self.args.extra_targets), set())
 
     if 'optimized_build' not in self.build_context.enabled_build_features:
       return BuildPlan(set(self.args.extra_targets), set())
