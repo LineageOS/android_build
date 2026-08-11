@@ -183,6 +183,10 @@ Usage Examples:
                 response = self.stub.GetInstalledFiles(soong_api_pb2.GetInstalledFilesRequest())
                 return response.installed_files
 
+            def GetAconfigDependencies(self, module_fqns=None):
+                request = soong_api_pb2.GetAconfigDependenciesRequest(module_fqns=module_fqns)
+                return self.stub.GetAconfigDependencies(request).dependencies
+
         remote_client = RemoteClient(stub)
         self._execute_query(remote_client, method_name, raw_params)
 
@@ -206,6 +210,8 @@ Usage Examples:
                     current_key = "types"
                 elif current_key == "id":
                     current_key = "ids"
+                elif current_key == "module_fqn" or current_key == "module_fqns":
+                    current_key = "module_fqns"
 
                 params[current_key] = []
             elif current_key:
@@ -219,10 +225,17 @@ Usage Examples:
             sys.exit(1)
 
         try:
+            import json
             method = getattr(client, method_name)
             responses = method(**params)
-            for msg in responses:
-                print(MessageToJson(msg, preserving_proto_field_name=True))
+            if hasattr(responses, 'items'):
+                output_dict = {}
+                for k, v in responses.items():
+                    output_dict[k] = json.loads(MessageToJson(v, preserving_proto_field_name=True))
+                print(json.dumps(output_dict, indent=2))
+            else:
+                for msg in responses:
+                    print(MessageToJson(msg, preserving_proto_field_name=True))
         except Exception as e:
             print(f"Error during gRPC call: {e}")
 

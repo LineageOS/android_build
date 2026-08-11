@@ -35,6 +35,9 @@ import com.android.soong.api.proto.GetModulesRequest;
 import com.android.soong.api.proto.GetModulesResponse;
 import com.android.soong.api.proto.SnapiServiceGrpc;
 import com.android.soong.api.proto.Module;
+import com.android.soong.api.proto.GetAconfigDependenciesRequest;
+import com.android.soong.api.proto.GetAconfigDependenciesResponse;
+import io.grpc.StatusRuntimeException;
 
 import com.android.soong.api.service.Service;
 import com.android.soong.api.service.ServiceImpl;
@@ -84,13 +87,28 @@ public class ServerTest {
                              "  \"install_files\": [\"/system/app/Bar.apk\"] }";
             stmt.execute(String.format("INSERT INTO modules (name, type, metadata) VALUES ('app_bar', 'android_app', '%s')", jsonBar));
 
+            String jsonSettingsDecl = "{\"name\": \"settings_flags_decl\", \"type\": \"aconfig_declarations\", \"aconfig_declaration_package\": \"com.android.settings.flags\", \"aconfig_declaration_container\": \"system\"}";
+            stmt.execute(String.format("INSERT INTO modules (name, type, metadata) VALUES ('settings_flags_decl', 'aconfig_declarations', '%s')", jsonSettingsDecl));
+
+            String jsonDisplayDecl = "{\"name\": \"display_flags_decl\", \"type\": \"aconfig_declarations\", \"aconfig_declaration_package\": \"com.android.display.flags\", \"aconfig_declaration_container\": \"system\"}";
+            stmt.execute(String.format("INSERT INTO modules (name, type, metadata) VALUES ('display_flags_decl', 'aconfig_declarations', '%s')", jsonDisplayDecl));
+
+            String jsonSettingsLib = "{\"name\": \"settings_flags_java_lib\", \"type\": \"java_aconfig_library\", \"aconfig_declarations\": \"settings_flags_decl\"}";
+            stmt.execute(String.format("INSERT INTO modules (name, type, metadata) VALUES ('settings_flags_java_lib', 'java_aconfig_library', '%s')", jsonSettingsLib));
+
+            String jsonDisplayLib = "{\"name\": \"display_flags_java_lib\", \"type\": \"java_aconfig_library\", \"aconfig_declarations\": \"display_flags_decl\"}";
+            stmt.execute(String.format("INSERT INTO modules (name, type, metadata) VALUES ('display_flags_java_lib', 'java_aconfig_library', '%s')", jsonDisplayLib));
+
+            String jsonAppTest = "{\"name\": \"app_test\", \"type\": \"android_app\", \"path\": \"src/app_test\", \"language\": \"java\", \"static_libs\": [\"settings_flags_java_lib\", \"display_flags_java_lib\"]}";
+            stmt.execute(String.format("INSERT INTO modules (name, type, metadata) VALUES ('app_test', 'android_app', '%s')", jsonAppTest));
+
             // Populate properties table for testing
             stmt.execute("CREATE TABLE properties (id INTEGER NOT NULL, module_id INTEGER NOT NULL, value TEXT NOT NULL)");
             stmt.execute("CREATE INDEX idx_properties_module_id ON properties(module_id)");
             stmt.execute("CREATE INDEX idx_properties_value ON properties(value)");
 
-            stmt.execute("INSERT INTO properties (id, module_id, value) SELECT " + PropertyType.INSTALL_FILES.getId() + ", m.id, j.value FROM modules m, json_each(metadata, '$.install_files') j");
-            stmt.execute("INSERT INTO properties (id, module_id, value) SELECT " + PropertyType.BUILT_FILES.getId() + ", m.id, j.value FROM modules m, json_each(metadata, '$.built_files') j");
+            stmt.execute("INSERT INTO properties (id, module_id, value) SELECT " + PropertyType.INSTALL_FILES.getId() + ", m.id, j.value FROM modules m, json_each(metadata, '$.install_files') j WHERE m.type != 'aconfig_declarations' AND json_type(metadata, '$.install_files') IS NOT NULL");
+            stmt.execute("INSERT INTO properties (id, module_id, value) SELECT " + PropertyType.BUILT_FILES.getId() + ", m.id, j.value FROM modules m, json_each(metadata, '$.built_files') j WHERE m.type != 'aconfig_declarations' AND json_type(metadata, '$.built_files') IS NOT NULL");
         }
 
         Dao dao = new SQLiteDao("file:testdb?mode=memory&cache=shared");
@@ -128,7 +146,7 @@ public class ServerTest {
 
         List<Module> modules = response.getModulesList();
 
-        assertEquals(2, modules.size());
+        assertEquals(7, modules.size());
         assertTrue(modules.stream().anyMatch(m -> m.getName().equals("libfoo")));
     }
 
@@ -190,5 +208,43 @@ public class ServerTest {
         assertEquals(2, results.size());
         assertEquals(id1, results.get(0).getId());
         assertEquals(id2, results.get(1).getId());
+    }
+
+    @Test
+    public void testGetAconfigDependencies_returnsCorrectDeps() {
+        GetAconfigDependenciesRequest request = GetAconfigDependenciesRequest.newBuilder()
+                .addAllModuleFqns(List.of("src/app_test:app_test"))
+                .build();
+
+        GetAconfigDependenciesResponse response = blockingStub.getAconfigDependencies(request);
+        List<com.android.soong.api.proto.ModuleAconfigDependencies> list = response.getDependenciesList();
+
+        assertEquals(1, list.size());
+        com.android.soong.api.proto.ModuleAconfigDependencies dep = list.get(0);
+        assertEquals("src/app_test:app_test", dep.getModuleFqn());
+
+        List<Module> decls = dep.getAconfigDeclarationsList();
+        assertEquals(2, decls.size());
+
+        assertTrue(decls.stream().anyMatch(d -> d.getName().equals("settings_flags_decl")
+                && d.hasAconfigDeclarationsInfo()
+                && d.getAconfigDeclarationsInfo().getPackageName().equals("com.android.settings.flags")
+                && d.getAconfigDeclarationsInfo().getContainer().equals("system")));
+        assertTrue(decls.stream().anyMatch(d -> d.getName().equals("display_flags_decl")
+                && d.hasAconfigDeclarationsInfo()
+                && d.getAconfigDeclarationsInfo().getPackageName().equals("com.android.display.flags")
+                && d.getAconfigDeclarationsInfo().getContainer().equals("system")));
+    }
+
+    @Test
+    public void testGetAconfigDependencies_throwsErrorForNonFqn() {
+        GetAconfigDependenciesRequest request = GetAconfigDependenciesRequest.newBuilder()
+                .addAllModuleFqns(List.of("app_test"))
+                .build();
+
+        StatusRuntimeException thrown = org.junit.Assert.assertThrows(
+                StatusRuntimeException.class,
+                () -> blockingStub.getAconfigDependencies(request));
+        assertTrue(thrown.getMessage().contains("Invalid module FQN"));
     }
 }

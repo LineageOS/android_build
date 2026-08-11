@@ -53,6 +53,9 @@ service SnapiService {
 
   // Returns information of all installed files in a build
   rpc GetInstalledFiles(GetInstalledFilesRequest) returns (GetInstalledFilesResponse);
+
+  // Returns aconfig dependencies for the specified modules.
+  rpc GetAconfigDependencies(GetAconfigDependenciesRequest) returns (GetAconfigDependenciesResponse);
 }
 
 // Request for GetAllModules.
@@ -152,3 +155,18 @@ message GetInstalledFilesResponse {
   // All installed files in a build
   repeated InstalledFile installed_files = 1;
 }
+
+// Request for GetAconfigDependencies
+message GetAconfigDependenciesRequest {
+  string build_id = 1;
+  string target = 2;
+  // Starting target modules specified by their Fully Qualified Names (FQN: "path:name" or "name")
+  repeated string module_fqns = 3;
+}
+
+// Response for GetAconfigDependencies
+message GetAconfigDependenciesResponse {
+  // A list of resolved dependencies for each matched module variant
+  repeated ModuleAconfigDependencies dependencies = 1;
+}
+

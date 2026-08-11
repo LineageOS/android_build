@@ -19,10 +19,12 @@ package com.android.soong.api.client;
 import com.android.soong.api.proto.InstalledFile;
 import com.android.soong.api.proto.Module;
 import com.android.soong.api.proto.Config;
+import com.android.soong.api.proto.ModuleAconfigDependencies;
 import com.google.protobuf.util.JsonFormat;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 
 public class SoongApiClientExample {
 
@@ -154,9 +156,31 @@ public class SoongApiClientExample {
             System.out.println("Done.");
 
             // ==========================================
+            // Example 7: Query Aconfig Dependencies
+            // ==========================================
+            List<String> queryModules = Collections.singletonList("packages/apps/Settings:Settings");
+            System.out.println("\n[7] Querying GetAconfigDependencies (Modules: " + queryModules + ")");
+            System.out.println("--------------------------------------------------");
+
+            List<ModuleAconfigDependencies> deps = client.getAconfigDependencies(queryModules);
+            for (ModuleAconfigDependencies dep : deps) {
+                System.out.println("Module FQN: " + dep.getModuleFqn());
+                for (Module decl : dep.getAconfigDeclarationsList()) {
+                    System.out.println("  - Decl Name: " + decl.getName());
+                    if (decl.hasAconfigDeclarationsInfo()) {
+                        System.out.println("    Package:   " + decl.getAconfigDeclarationsInfo().getPackageName());
+                        System.out.println("    Container: " + decl.getAconfigDeclarationsInfo().getContainer());
+                    }
+                }
+            }
+
+            System.out.println("--------------------------------------------------");
+            System.out.println("Done.");
+
+            // ==========================================
             // Example 6: Get info of installed files
             // ==========================================
-            System.out.println("\n[5] Calling GetInstalledFiles");
+            System.out.println("\n[6] Calling GetInstalledFiles");
             System.out.println("--------------------------------------------------");
 
             List<InstalledFile> installedFiles = client.getInstalledFiles();

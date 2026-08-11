@@ -35,6 +35,9 @@ import com.android.soong.api.proto.Module;
 import com.android.soong.api.proto.Config;
 import com.android.soong.api.proto.GetConfigRequest;
 import com.android.soong.api.proto.GetConfigResponse;
+import com.android.soong.api.proto.GetAconfigDependenciesRequest;
+import com.android.soong.api.proto.GetAconfigDependenciesResponse;
+import com.android.soong.api.proto.ModuleAconfigDependencies;
 import com.android.soong.api.proto.SnapiServiceGrpc;
 import io.grpc.ManagedChannel;
 import io.grpc.ManagedChannelBuilder;
@@ -58,6 +61,7 @@ import java.util.ArrayList;
 import java.util.Enumeration;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.concurrent.TimeUnit;
 
 /**
@@ -251,6 +255,18 @@ public class SoongApiClient implements AutoCloseable {
             blockingStub.getInstalledFiles(
                 GetInstalledFilesRequest.newBuilder().setModuleIdOnly(module_id_only).build());
         return response.getInstalledFilesList();
+    }
+
+    /**
+     * Query aconfig dependencies for the specified starting modules.
+     *
+     * @param moduleFqns A list of module names or FQNs.
+     * @return A list of resolved module dependencies.
+     */
+    public List<ModuleAconfigDependencies> getAconfigDependencies(List<String> moduleFqns) {
+        GetAconfigDependenciesRequest request =
+            GetAconfigDependenciesRequest.newBuilder().addAllModuleFqns(moduleFqns).build();
+        return blockingStub.getAconfigDependencies(request).getDependenciesList();
     }
 
     // --- Lifecycle and Internal Management Methods ---

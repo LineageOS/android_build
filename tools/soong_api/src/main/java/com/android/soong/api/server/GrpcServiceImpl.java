@@ -34,12 +34,16 @@ import com.android.soong.api.proto.GetModulesRequest;
 import com.android.soong.api.proto.GetModulesResponse;
 import com.android.soong.api.proto.SnapiServiceGrpc;
 import com.android.soong.api.proto.Module;
+import com.android.soong.api.proto.GetAconfigDependenciesRequest;
+import com.android.soong.api.proto.GetAconfigDependenciesResponse;
+import com.android.soong.api.proto.ModuleAconfigDependencies;
 
 import com.android.soong.api.service.Service;
 import io.grpc.Status;
 import io.grpc.stub.StreamObserver;
 
 import java.util.List;
+import java.util.Map;
 
 /**
  * Implementation of the gRPC SoongApiService.
@@ -221,6 +225,25 @@ public class GrpcServiceImpl extends SnapiServiceGrpc.SnapiServiceImplBase {
             responseObserver.onError(
                 Status.INTERNAL
                     .withDescription("Error in getInstalledFiles: " + e.getMessage())
+                    .asRuntimeException());
+        }
+    }
+
+    @Override
+    public void getAconfigDependencies(GetAconfigDependenciesRequest request, StreamObserver<GetAconfigDependenciesResponse> responseObserver) {
+        try {
+            List<ModuleAconfigDependencies> deps =
+                service.getAconfigDependencies(request.getBuildId(), request.getTarget(), request.getModuleFqnsList());
+
+            GetAconfigDependenciesResponse response = GetAconfigDependenciesResponse.newBuilder()
+                    .addAllDependencies(deps)
+                    .build();
+            responseObserver.onNext(response);
+            responseObserver.onCompleted();
+        } catch (Exception e) {
+            responseObserver.onError(
+                Status.INTERNAL
+                    .withDescription("Error in getAconfigDependencies: " + e.getMessage())
                     .asRuntimeException());
         }
     }
