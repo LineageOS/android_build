@@ -37,7 +37,20 @@ class TestDiscoveryAgentTest(fake_filesystem_unittest.TestCase):
 
     self.fs.create_dir('/top/out')
 
-  def test_discover_test_zip_regexes_empty_list_raises_error(self):
+  def test_discover_test_zip_regexes_missing_key_raises_error(self):
+    def fake_run(*args, **kwargs):
+      discovery_file = os.path.join('/top/out', 'test_discovery_agent.txt')
+      with open(discovery_file, 'w') as f:
+        json.dump({}, f)
+      return mock.MagicMock(stdout='')
+
+    self.mock_subprocess_run.side_effect = fake_run
+
+    agent = test_discovery_agent.TestDiscoveryAgent(tradefed_args=[])
+    with self.assertRaises(test_discovery_agent.TestDiscoveryError):
+      agent.discover_test_zip_regexes()
+
+  def test_discover_test_zip_regexes_empty_list_succeeds(self):
     def fake_run(*args, **kwargs):
       discovery_file = os.path.join('/top/out', 'test_discovery_agent.txt')
       with open(discovery_file, 'w') as f:
@@ -47,10 +60,22 @@ class TestDiscoveryAgentTest(fake_filesystem_unittest.TestCase):
     self.mock_subprocess_run.side_effect = fake_run
 
     agent = test_discovery_agent.TestDiscoveryAgent(tradefed_args=[])
-    with self.assertRaises(test_discovery_agent.TestDiscoveryError):
-      agent.discover_test_zip_regexes()
+    self.assertEqual(agent.discover_test_zip_regexes(), [])
 
-  def test_discover_test_mapping_test_modules_empty_list_raises_error(self):
+  def test_discover_test_mapping_test_modules_missing_key_raises_error(self):
+    def fake_run(*args, **kwargs):
+      discovery_file = os.path.join('/top/out', 'test_discovery_agent.txt')
+      with open(discovery_file, 'w') as f:
+        json.dump({}, f)
+      return mock.MagicMock(stdout='')
+
+    self.mock_subprocess_run.side_effect = fake_run
+
+    agent = test_discovery_agent.TestDiscoveryAgent(tradefed_args=[])
+    with self.assertRaises(test_discovery_agent.TestDiscoveryError):
+      agent.discover_test_mapping_test_modules()
+
+  def test_discover_test_mapping_test_modules_empty_list_succeeds(self):
     def fake_run(*args, **kwargs):
       discovery_file = os.path.join('/top/out', 'test_discovery_agent.txt')
       with open(discovery_file, 'w') as f:
@@ -60,8 +85,7 @@ class TestDiscoveryAgentTest(fake_filesystem_unittest.TestCase):
     self.mock_subprocess_run.side_effect = fake_run
 
     agent = test_discovery_agent.TestDiscoveryAgent(tradefed_args=[])
-    with self.assertRaises(test_discovery_agent.TestDiscoveryError):
-      agent.discover_test_mapping_test_modules()
+    self.assertEqual(agent.discover_test_mapping_test_modules(), ([], []))
 
 
 if __name__ == '__main__':

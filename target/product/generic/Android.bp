@@ -736,6 +736,14 @@ system_image_defaults {
             "omapi",
         ],
         default: [],
+    }) +
+    // Include omapi daemon in system_image_defaults when any target-isolated
+    // flag (e.g. RELEASE_NATIVE_OMAPI_{SOMETHING}) is enabled.
+    select(release_flag("RELEASE_NATIVE_OMAPI_CUTTLEFISH"), {
+        true: [
+            "omapi",
+        ],
+        default: [],
     }) + select(release_flag("RELEASE_PLATFORM_VERSION_CODENAME"), {
         "REL": [],
         default: [
