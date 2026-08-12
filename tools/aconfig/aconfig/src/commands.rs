@@ -514,6 +514,7 @@ pub fn create_cpp_lib(
     mut input: Input,
     codegen_mode: CodegenMode,
     package: &str,
+    lazy_init: bool,
 ) -> Result<Vec<OutputFile>> {
     // TODO(327420679): Enable export mode for native flag library
     ensure!(
@@ -541,7 +542,14 @@ pub fn create_cpp_lib(
     } else {
         None
     };
-    generate_cpp_code(package, &modified_parsed_flags, codegen_mode, flag_ids, package_fingerprint)
+    generate_cpp_code(
+        package,
+        &modified_parsed_flags,
+        codegen_mode,
+        flag_ids,
+        package_fingerprint,
+        lazy_init,
+    )
 }
 
 pub fn create_rust_lib(
