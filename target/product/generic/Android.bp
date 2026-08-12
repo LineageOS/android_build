@@ -639,6 +639,7 @@ system_image_defaults {
         "keystore2",
         "ld.mc",
         "llkd", // base_system
+        "llndk.libraries.txt",
         "lmkd", // base_system
         "locksettings", // base_system
         "logcat", // base_system
@@ -928,7 +929,6 @@ system_image_defaults {
                 "ims-common", // base_system
                 "init_system", // base_system
                 "javax.obex", // base_system
-                "llndk.libraries.txt", //ok
                 "org.apache.http.legacy", // base_system
                 "perfetto-extras", // system
                 "sanitizer.libraries.txt", // base_system

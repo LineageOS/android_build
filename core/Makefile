@@ -4325,7 +4325,7 @@ $(call declare-0p-target,$(INSTALLED_SYSTEM_OTHER_ODEX_MARKER))
 endif
 
 ifeq ($(USE_BUILD_TIME_DEXOPT),true)
-  invalid_system_other_modules := $(filter $(TARGET_OUT_SYSTEM_OTHER)/%,$(filter-out $(INSTALLED_SYSTEM_OTHER_ODEX_MARKER),$(ALL_DEFAULT_INSTALLED_MODULES)))
+  invalid_system_other_modules := $(filter $(TARGET_OUT_SYSTEM_OTHER)/%.odex $(TARGET_OUT_SYSTEM_OTHER)/%.vdex $(TARGET_OUT_SYSTEM_OTHER)/%.art $(TARGET_OUT_SYSTEM_OTHER)/%.oat,$(filter-out $(INSTALLED_SYSTEM_OTHER_ODEX_MARKER),$(ALL_DEFAULT_INSTALLED_MODULES)))
   ifneq ($(invalid_system_other_modules),)
     $(error Modules are installing to system_other when USE_BUILD_TIME_DEXOPT is true: $(invalid_system_other_modules))
   endif
@@ -4342,22 +4342,20 @@ INSTALLED_FILES_FILE_SYSTEMOTHER := $(PRODUCT_OUT)/installed-files-system-other.
 INSTALLED_FILES_JSON_SYSTEMOTHER := $(INSTALLED_FILES_FILE_SYSTEMOTHER:.txt=.json)
 $(INSTALLED_FILES_FILE_SYSTEMOTHER): .KATI_IMPLICIT_OUTPUTS := $(INSTALLED_FILES_JSON_SYSTEMOTHER)
 
-ifeq ($(USE_BUILD_TIME_DEXOPT),true)
+ifneq ($(strip $(DEXOPT_SYSTEM_OTHER_COMPILED_ZIPS)),)
 $(INSTALLED_FILES_FILE_SYSTEMOTHER): PRIVATE_DEXOPT_COMPILED_ZIPS := $(DEXOPT_SYSTEM_OTHER_COMPILED_ZIPS)
-$(INSTALLED_FILES_FILE_SYSTEMOTHER): $(DEXOPT_SYSTEM_OTHER_COMPILED_ZIPS) $(FILESLIST) $(FILESLIST_UTIL)
-	@echo Installed file list: $@
-	mkdir -p $(dir $@)
-	rm -f $@
-	$(FILESLIST) $(addprefix -zips ,$(PRIVATE_DEXOPT_COMPILED_ZIPS)) -zip-prefix "/system_other" > $(@:.txt=.json)
-	$(FILESLIST_UTIL) -c $(@:.txt=.json) > $@
-else
+$(INSTALLED_FILES_FILE_SYSTEMOTHER): $(DEXOPT_SYSTEM_OTHER_COMPILED_ZIPS) $(HOST_OUT_EXECUTABLES)/zipsync
+endif
 $(INSTALLED_FILES_FILE_SYSTEMOTHER): $(INTERNAL_SYSTEMOTHERIMAGE_FILES) $(FILESLIST) $(FILESLIST_UTIL)
 	@echo Installed file list: $@
 	mkdir -p $(dir $@)
 	rm -f $@
+	# When using build-time dexopt, remove existing oat directories possibly from old builds
+	$(if $(filter true,$(USE_BUILD_TIME_DEXOPT)),\
+		find $(TARGET_OUT_SYSTEM_OTHER) -name oat -type d -exec rm -rf {} + 2>/dev/null || true && \
+		if [ -n "$(PRIVATE_DEXOPT_COMPILED_ZIPS)" ]; then $(HOST_OUT_EXECUTABLES)/zipsync -d $(TARGET_OUT_SYSTEM_OTHER) --keep-existing-files $(PRIVATE_DEXOPT_COMPILED_ZIPS); fi)
 	$(FILESLIST) $(TARGET_OUT_SYSTEM_OTHER) > $(@:.txt=.json)
 	$(FILESLIST_UTIL) -c $(@:.txt=.json) > $@
-endif
 
 $(eval $(call declare-0p-target,$(INSTALLED_FILES_FILE_SYSTEMOTHER)))
 $(eval $(call declare-0p-target,$(INSTALLED_FILES_JSON_SYSTEMOTHER)))
@@ -4375,7 +4373,7 @@ define build-systemotherimage-target
   $(call pretty,"Target system_other fs image: $(INSTALLED_SYSTEMOTHERIMAGE_TARGET)")
   @mkdir -p $(TARGET_OUT_SYSTEM_OTHER)
   $(if $(filter true,$(USE_BUILD_TIME_DEXOPT)),\
-    $(HOST_OUT_EXECUTABLES)/zipsync -d $(TARGET_OUT_SYSTEM_OTHER) $(PRIVATE_DEXOPT_COMPILED_ZIPS))
+    if [ -n "$(PRIVATE_DEXOPT_COMPILED_ZIPS)" ]; then $(HOST_OUT_EXECUTABLES)/zipsync -d $(TARGET_OUT_SYSTEM_OTHER) --keep-existing-files $(PRIVATE_DEXOPT_COMPILED_ZIPS); fi)
   @mkdir -p $(systemotherimage_intermediates) && rm -rf $(systemotherimage_intermediates)/system_other_image_info.txt
   $(call generate-image-prop-dictionary, $(systemotherimage_intermediates)/system_other_image_info.txt,system,skip_fsck=true)
   PATH=$(INTERNAL_USERIMAGES_BINARY_PATHS):$$PATH \

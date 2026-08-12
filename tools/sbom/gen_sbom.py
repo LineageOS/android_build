@@ -23,7 +23,7 @@ Usage examples:
               --product_out out/target/product/vsoc_x86_64 \
               --soong_out out/soong \
               --build_version "$(cat out/target/product/vsoc_x86_64/build_fingerprint.txt)" \
-              --product_mfr=Google \
+              --product_mfr="Google LLC" \
               --json
 
   2. Using SNAPI database (soong_api.db):
@@ -33,7 +33,7 @@ Usage examples:
               --product_out out/target/product/vsoc_x86_64 \
               --soong_out out/soong \
               --build_version "$(cat out/target/product/vsoc_x86_64/build_fingerprint.txt)" \
-              --product_mfr=Google \
+              --product_mfr="Google LLC" \
               --json
 """
 
@@ -58,6 +58,12 @@ PKG_PREBUILT = 'PREBUILT'
 
 # Security tag
 NVD_CPE23 = 'NVD-CPE2.3:'
+
+# The SPDX and Google SBOM compliance specs require that the creator tools are
+# formatted in a specific way. This is version 2, because the legacy
+# generate-sbom.py tool in this same directory is considered v1.
+AB_GEN_SBOM_TOOL = "{tool_name}-{version}".format(
+  tool_name="Android Build Systems gen_sbom", version=2)
 
 # Report
 ISSUE_NO_METADATA = 'No metadata generated in Make for installed files:'
@@ -711,9 +717,17 @@ def get_license_of_product_copy_file(file_path):
 
   return ''
 
+def map_product_mfr(mfr):
+  """Maps the product manufacturer to a compliant SBOM organization name if needed."""
+  if mfr == 'Google':
+    return 'Google LLC'
+  return mfr
+
+
 def main():
   global args
   args = get_args()
+  args.product_mfr = map_product_mfr(args.product_mfr)
 
   setup_logging(logging.DEBUG if args.verbose else logging.WARNING)
   global logger
@@ -745,10 +759,11 @@ def main():
   doc_name = args.build_version
   if args.unbundled_module:
     doc_name = f'{args.build_version}/{args.unbundled_module}'
+
   doc = sbom_data.Document(name=doc_name,
-                           namespace=f'https://www.google.com/sbom/spdx/android/{doc_name}',
-                           creators=['Organization: ' + args.product_mfr,
-                                     'Tool: Android Build Systems gen_sbom'],
+                           namespace=f'https://spdx.google/android/{doc_name}',
+                           creators=[f'Organization: {args.product_mfr}',
+                                     f'Tool: {AB_GEN_SBOM_TOOL}'],
                            describes=product_package_id)
 
   if not args.unbundled_module:
