@@ -88,6 +88,12 @@ PRODUCT_PACKAGES_DEBUG += \
 PRODUCT_HOST_PACKAGES += \
     tinyplay
 
+# When switching user, stop the background user (the one switching from). Note
+# that this would only ensure to initiate the stopping of user and does not
+# guarantee that the user would be stopped when the user switched to started.
+# In other words, the two users may run concurrently for a short period of time.
+PRODUCT_SYSTEM_PROPERTIES += fw.stop_bg_users_on_switch=1
+
 # Enable configurable audio policy
 PRODUCT_PACKAGES += \
     libaudiopolicyengineconfigurable \
