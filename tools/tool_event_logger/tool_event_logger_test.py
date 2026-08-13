@@ -60,7 +60,7 @@ class ToolEventLoggerTest(unittest.TestCase):
         self.clearcut_client.get_last_sent_event().event_time_ms, 100101
     )
 
-  @mock.patch.dict(os.environ, {'ANTIGRAVITY_AGENT': ''})
+  @mock.patch.dict(os.environ, {'INVOKER_INFO_NAME': ''})
   def test_log_event_basic_information(self):
     with self.logger:
       self.logger.log_invocation_started(TEST_EVENT_TIMESTAMP, 'test_command')
@@ -74,14 +74,27 @@ class ToolEventLoggerTest(unittest.TestCase):
     self.assertEqual(log_event.source_root, TEST_SOURCE_ROOT)
     self.assertEqual(log_event.caller, tool_event_pb2.ToolEvent.HUMAN)
 
-  @mock.patch.dict(os.environ, {'ANTIGRAVITY_AGENT': '1'})
+  @mock.patch.dict(
+      os.environ,
+      {
+          'INVOKER_INFO_NAME': 'jetski',
+          'INVOKER_INFO_SESSION_ID': 'deadbeef-1234-5678-90ab-cdef12345678',
+      },
+  )
   def test_log_event_agent_caller(self):
     with self.logger:
       self.logger.log_invocation_started(TEST_EVENT_TIMESTAMP, 'test_command')
 
     sent_event = self.clearcut_client.get_last_sent_event()
     log_event = tool_event_pb2.ToolEvent.FromString(sent_event.source_extension)
-    self.assertEqual(log_event.caller, tool_event_pb2.ToolEvent.AGENT)
+    self.assertEqual(
+        log_event.caller,
+        tool_event_pb2.ToolEvent.AGENT,
+    )
+    self.assertEqual(
+        log_event.session_id,
+        'deadbeef-1234-5678-90ab-cdef12345678',
+    )
 
   def test_log_invocation_started(self):
     expected_invocation_started = tool_event_pb2.ToolEvent.InvocationStarted(
