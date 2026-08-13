@@ -370,4 +370,86 @@ public class ModuleConverterTest {
         assertTrue(module.hasAconfigLibraryInfo());
         assertEquals("my_aconfig_decl", module.getAconfigLibraryInfo().getAconfigDeclarations());
     }
+
+    @Test
+    public void testConvertToProto_deviceInfo() {
+        // Verifies mapping of Android device properties into DeviceInfo.
+        String json = """
+                {
+                  "name": "my_android_device",
+                  "type": "android_device",
+                  "main_device": true,
+                  "super_partition_name": "super",
+                  "filesystems": ["system", "vendor"]
+                }
+                """;
+
+        Module module = ModuleConverter.convertToProto(json);
+
+        assertNotNull(module);
+        assertTrue(module.hasDeviceInfo());
+        assertTrue(module.getDeviceInfo().getMainDevice());
+        assertEquals("super", module.getDeviceInfo().getSuperPartitionName());
+        assertEquals(2, module.getDeviceInfo().getFilesystemsCount());
+        assertEquals("system", module.getDeviceInfo().getFilesystems(0));
+        assertEquals("vendor", module.getDeviceInfo().getFilesystems(1));
+    }
+
+    @Test
+    public void testConvertToProto_superPartitionInfo() {
+        // Verifies mapping of super partition image properties into SuperPartitionInfo.
+        String json = """
+                {
+                  "name": "my_super_image",
+                  "type": "super_image",
+                  "sub_filesystems": ["system", "product", "system_ext"]
+                }
+                """;
+
+        Module module = ModuleConverter.convertToProto(json);
+
+        assertNotNull(module);
+        assertTrue(module.hasSuperPartitionInfo());
+        assertEquals(3, module.getSuperPartitionInfo().getFilesystemsCount());
+        assertEquals("system", module.getSuperPartitionInfo().getFilesystems(0));
+        assertEquals("product", module.getSuperPartitionInfo().getFilesystems(1));
+        assertEquals("system_ext", module.getSuperPartitionInfo().getFilesystems(2));
+    }
+
+    @Test
+    public void testConvertToProto_filesystemInfo() {
+        // Verifies mapping of Android filesystem properties and parsed install pairs.
+        String json = """
+                {
+                  "name": "my_filesystem",
+                  "type": "android_filesystem",
+                  "platform_generated_files": ["etc/build.prop"],
+                  "install_pairs": [
+                    "bin/sh:system/bin/sh::false",
+                    "system/bin/sh:system/bin/sh_link:bin/sh:true"
+                  ]
+                }
+                """;
+
+        Module module = ModuleConverter.convertToProto(json);
+
+        assertNotNull(module);
+        assertTrue(module.hasFilesystemInfo());
+        assertEquals(1, module.getFilesystemInfo().getPlatformGeneratedFilesCount());
+        assertEquals("etc/build.prop", module.getFilesystemInfo().getPlatformGeneratedFiles(0));
+
+        assertEquals(2, module.getFilesystemInfo().getInstallPairsCount());
+
+        var pair1 = module.getFilesystemInfo().getInstallPairs(0);
+        assertEquals("bin/sh", pair1.getSource());
+        assertEquals("system/bin/sh", pair1.getInstalledFile());
+        assertEquals("", pair1.getSymlinkTarget());
+        assertFalse(pair1.getIsDirectory());
+
+        var pair2 = module.getFilesystemInfo().getInstallPairs(1);
+        assertEquals("system/bin/sh", pair2.getSource());
+        assertEquals("system/bin/sh_link", pair2.getInstalledFile());
+        assertEquals("bin/sh", pair2.getSymlinkTarget());
+        assertTrue(pair2.getIsDirectory());
+    }
 }
