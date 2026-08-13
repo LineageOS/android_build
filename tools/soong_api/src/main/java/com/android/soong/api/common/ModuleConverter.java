@@ -106,6 +106,18 @@ public class ModuleConverter {
   private static final String KEY_CIPD_VERSION = "cipd_version";
   private static final String KEY_CIPD_PACKAGE_NAME = "cipd_package_name";
 
+  // Properties for module type: android_device
+  private static final String KEY_MAIN_DEVICE = "main_device";
+  private static final String KEY_FILESYSTEMS = "filesystems";
+  private static final String KEY_SUPER_PARTITION_NAME = "super_partition_name";
+
+  // Properties for module type: android_filesystem
+  private static final String KEY_INSTALL_PAIRS = "install_pairs";
+  private static final String KEY_PLATFORM_GENERATED_FILES = "platform_generated_files";
+
+  // Properties for module type: super_image
+  private static final String KEY_SUB_FILESYSTEMS = "sub_filesystems";
+
   // Module Types
   private static final String TYPE_PACKAGE = "package";
   private static final String TYPE_LICENSE = "license";
@@ -201,6 +213,35 @@ public class ModuleConverter {
     if (obj.has(KEY_LICENSES)) {
       populateRepeatedString(obj, KEY_LICENSES, builder::addLicenses);
     }
+
+    // Android device info
+    setBooleanIfPresent(obj, KEY_MAIN_DEVICE,
+        val -> builder.getDeviceInfoBuilder().setMainDevice(val));
+    setStringIfPresent(obj, KEY_SUPER_PARTITION_NAME,
+        val -> builder.getDeviceInfoBuilder().setSuperPartitionName(val));
+    populateRepeatedString(obj, KEY_FILESYSTEMS,
+        val -> builder.getDeviceInfoBuilder().addFilesystems(val));
+
+    // Super partition info
+    populateRepeatedString(obj, KEY_SUB_FILESYSTEMS,
+        val -> builder.getSuperPartitionInfoBuilder().addFilesystems(val));
+
+    // Android filesystem info
+    populateRepeatedString(obj, KEY_PLATFORM_GENERATED_FILES,
+        val -> builder.getFilesystemInfoBuilder().addPlatformGeneratedFiles(val));
+    populateRepeatedString(obj, KEY_INSTALL_PAIRS,
+        val -> {
+          String[] pair = val.split(":", 4);
+          String source = pair[0];
+          String installedFile = pair[1];
+          String symlinkTarget = pair[2];
+          boolean isDirectory = Boolean.parseBoolean(pair[3]);
+          builder.getFilesystemInfoBuilder().addInstallPairsBuilder()
+              .setSource(source)
+              .setInstalledFile(installedFile)
+              .setSymlinkTarget(symlinkTarget)
+              .setIsDirectory(isDirectory);
+        });
 
     // 3. Extended Info Parsing based on module Type
     String moduleType = getModuleType(builder.getType(), builder.getBaseType());
