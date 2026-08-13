@@ -108,12 +108,19 @@ class ToolEventLogger:
     logging.debug('Sending events to Clearcut.')
     self._clearcut_client.flush_events()
 
+  # Checks if caller is agent (jetski, gemini-cli) or human.
+  # go/invoker-info is used as a heuristic for case when alint is invoked by an agent.
+  def _is_agent_invocation(self) -> tuple[tool_event_pb2.ToolEvent.Caller, str]:
+    invoker_name = os.environ.get('INVOKER_INFO_NAME')
+    trajectory_id = os.environ.get('INVOKER_INFO_SESSION_ID')
+    if invoker_name is not None and (
+        'jetski' in invoker_name or 'gemini' in invoker_name
+    ):
+      return tool_event_pb2.ToolEvent.AGENT, trajectory_id
+    return tool_event_pb2.ToolEvent.HUMAN, None
+
   def _create_tool_event(self):
-    caller = (
-        tool_event_pb2.ToolEvent.AGENT
-        if os.environ.get('ANTIGRAVITY_AGENT') == '1'
-        else tool_event_pb2.ToolEvent.HUMAN
-    )
+    caller, session_id = self._is_agent_invocation()
     return tool_event_pb2.ToolEvent(
         tool_tag=self.tool_tag,
         invocation_id=self.invocation_id,
@@ -121,6 +128,7 @@ class ToolEventLogger:
         host_name=self.host_name,
         source_root=self.source_root,
         caller=caller,
+        session_id=session_id,
     )
 
   def _log_clearcut_event(

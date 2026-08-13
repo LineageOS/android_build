@@ -37,6 +37,8 @@ message ToolEvent {
   }
   // The caller of the tool invocation.
   Caller caller = 8;
+  // Jetski trajectory
+  string session_id = 9;
 
   oneof event {
     InvocationStarted invocation_started = 4;
