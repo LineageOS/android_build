@@ -225,7 +225,7 @@ PRODUCT_PACKAGES += \
     libwilhelm \
     libwrapfd \
     llkd \
-    llndk.libraries.txt \
+    llndk_libs \
     lmkd \
     LocalTransport \
     locksettings \
