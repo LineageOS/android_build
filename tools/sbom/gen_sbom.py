@@ -793,7 +793,7 @@ def main():
     installed_files_metadata = db.get_installed_files_of_module(args.unbundled_module)
   else:
     # Get installed files and corresponding make modules' metadata if an installed file is from a make module.
-    installed_files_metadata = db.get_installed_files()
+    installed_files_metadata = db.get_installed_files(args.soong_out)
 
   # Find which Soong module an installed file is from and merge metadata from Make and Soong
   if not args.snapi:
