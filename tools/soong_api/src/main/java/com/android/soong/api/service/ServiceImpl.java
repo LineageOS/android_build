@@ -19,15 +19,22 @@ package com.android.soong.api.service;
 import com.android.soong.api.common.NormalizedModuleName;
 import com.android.soong.api.db.Dao;
 import com.android.soong.api.proto.Config;
+import com.android.soong.api.proto.DeviceInfo;
+import com.android.soong.api.proto.FilesystemInfo;
+import com.android.soong.api.proto.InstallPair;
 import com.android.soong.api.proto.Module;
 import com.android.soong.api.proto.InstalledFile;
 import com.android.soong.api.proto.Origin;
+import java.io.File;
+import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.stream.Collectors;
 
 public class ServiceImpl implements Service {
@@ -82,29 +89,220 @@ public class ServiceImpl implements Service {
     return dao.getConfig(buildId, target);
   }
 
-  @Override
-  public List<InstalledFile> getInstalledFiles(String buildId, String target,
-      boolean module_id_only) throws Exception {
-    Config config = dao.getConfig(buildId, target);
-    Config.Properties prodProps = config.getGroupsOrThrow("product");
-    boolean soongOnlyBuild = "true".equalsIgnoreCase(
-        getSingleValueOrDefault(prodProps, "PRODUCT_SOONG_ONLY", ""));
-    if (soongOnlyBuild) {
-      return getInstalledFileSoongOnly(buildId, target, module_id_only, config);
+  static class Conf {
+    private Config config;
+    private Config.Properties prodProps;
+    private Config.Properties buildProps;
+
+    Conf(Config config) {
+      this.config = config;
+      this.prodProps = config.getGroupsOrThrow("product");
+      this.buildProps = config.getGroupsOrThrow("build");
     }
-    return getInstalledFilesMake(buildId, target, module_id_only, config);
+
+    Config getConfig() {
+      return config;
+    }
+
+    boolean isSoongOnlyBuild() {
+      return "true".equalsIgnoreCase(getSingleValueOrDefault(prodProps, "PRODUCT_SOONG_ONLY", ""));
+    }
+
+    String getProdOut() {
+      return getSingleValueOrDefault(buildProps, "PRODUCT_OUT", null);
+    }
+
+    String getSoongOut() {
+      return getSingleValueOrDefault(buildProps, "SOONG_OUT_DIR", null);
+    }
+
+    List<String> getSoongNamespaces(){
+      return getListValue(prodProps, "PRODUCT_SOONG_NAMESPACES");
+    }
+
+    List<String> getProductPackages() {
+      List<String> productPackages = new ArrayList<>(getListValue(prodProps, "PRODUCT_PACKAGES"));
+      String buildVariant = getSingleValueOrDefault(buildProps, "TARGET_BUILD_VARIANT", "");
+      if ("eng".equals(buildVariant)) {
+        productPackages.addAll(getListValue(prodProps, "PRODUCT_PACKAGES_ENG"));
+        productPackages.addAll(getListValue(prodProps, "PRODUCT_PACKAGES_DEBUG"));
+      } else if ("debug".equals(buildVariant)) {
+        productPackages.addAll(getListValue(prodProps, "PRODUCT_PACKAGES_DEBUG"));
+      }
+      return productPackages;
+    }
+
+    List<String> getProductCopyFiles() {
+      return getListValue(prodProps, "PRODUCT_COPY_FILES");
+    }
+  }
+
+  @Override
+  public List<InstalledFile> getInstalledFiles(String buildId, String target, boolean moduleIdOnly)
+      throws Exception {
+    Conf conf = new Conf(dao.getConfig(buildId, target));
+    if (conf.isSoongOnlyBuild()) {
+      return getInstalledFileSoongOnly(buildId, target, moduleIdOnly, conf);
+    }
+    return getInstalledFilesMake(buildId, target, moduleIdOnly, conf);
   }
 
   private List<InstalledFile> getInstalledFileSoongOnly(String buildId, String target,
-      boolean moduleIdOnly, Config config) throws Exception {
-    //TODO: implement this for Soong-only builds.
-    throw new Exception("Not implemented for Soong-only builds.");
+      boolean moduleIdOnly, Conf conf) throws Exception {
+    List<Module> devices = getModulesByTypes(buildId, target, List.of("android_device"));
+    Module mainDevice = null;
+    for (Module deviceModule : devices) {
+      if (deviceModule.getDeviceInfo().getMainDevice()) {
+        mainDevice = deviceModule;
+        break;
+      }
+    }
+    if (mainDevice == null) {
+      throw new Exception("Could not find main device.");
+    }
+
+    DeviceInfo deviceInfo = mainDevice.getDeviceInfo();
+    List<String> filesystems = new ArrayList<>(deviceInfo.getFilesystemsList());
+    if (!deviceInfo.getSuperPartitionName().isEmpty()) {
+      // Get filesystems from super partition
+      Module superPartitionModule =
+          getExactOneModuleByName(buildId, target, deviceInfo.getSuperPartitionName());
+      filesystems.addAll(superPartitionModule.getSuperPartitionInfo().getFilesystemsList());
+    }
+
+    // Prepare all installed files and their builders
+    Map<String, InstalledFile.Builder> installedFileMap = new TreeMap<>();
+    List<Module> fsModules = new ArrayList<>(filesystems.size());
+    for (String fsName : filesystems) {
+      Module fsModule = getExactOneModuleByName(buildId, target, fsName);
+      fsModules.add(fsModule);
+      for (InstallPair pair : fsModule.getFilesystemInfo().getInstallPairsList()) {
+        String installedFile = pair.getInstalledFile();
+        InstalledFile.Builder builder = InstalledFile.newBuilder().setPath(installedFile);
+        installedFileMap.put(installedFile, builder);
+      }
+    }
+
+    // Kernel and dtb.img
+    //TODO: for android products only
+    String kernelInstallPath = conf.getProdOut() + "/" + "kernel";
+    installedFileMap.put(kernelInstallPath, InstalledFile.newBuilder().setPath(kernelInstallPath));
+    String dtbInstallPath = conf.getProdOut() + "/" + "dtb.img";
+    installedFileMap.put(dtbInstallPath, InstalledFile.newBuilder().setPath(dtbInstallPath));
+
+    // Update installed files' origin if they are from PRODUCT_COPY_FILES
+    UpdateInstallFileInfoWithProductCopyFiles(installedFileMap, conf);
+
+    // Iterate all remaining installed files and update their origins
+    for (Module fsModule : fsModules) {
+      FilesystemInfo fsInfo = fsModule.getFilesystemInfo();
+      List<String> platformGeneratedFiles = fsInfo.getPlatformGeneratedFilesList();
+      for (InstallPair pair : fsInfo.getInstallPairsList()) {
+        InstalledFile.Builder builder = installedFileMap.get(pair.getInstalledFile());
+        Origin.Builder originBuilder = builder.getOriginBuilder();
+        if (originBuilder.getType() != Origin.Type.UNKNOWN) {
+          continue;
+        }
+
+        if (pair.getIsDirectory() || platformGeneratedFiles.contains(pair.getInstalledFile())) {
+          originBuilder.setType(Origin.Type.GENERATED_BY_PLATFORM);
+          continue;
+        }
+        if (!pair.getSymlinkTarget().isEmpty()) {
+          List<Module> modules =
+              getModulesByInstallPaths(buildId, target, List.of(pair.getInstalledFile()));
+          if (modules.isEmpty()) {
+            originBuilder.setType(Origin.Type.GENERATED_BY_PLATFORM);
+          } else if (modules.size() == 1) {
+            originBuilder.setType(Origin.Type.MODULE);
+            setModuleInfo(moduleIdOnly, originBuilder, modules.get(0));
+          } else {
+            determineModuleOrigin(moduleIdOnly, conf, originBuilder, modules);
+            if (originBuilder.getType() != Origin.Type.UNCERTAIN) {
+              continue;
+            }
+            // If still UNCERTAIN after running determineModuleOrigin, check if the symlink file is
+            // installed by the symlink target's module
+            List<String> possibleModuleIds =
+                originBuilder.getPossibleModules().getModulesList()
+                    .stream().map(Module::getId).toList();
+            Path symlinkPath = Paths.get(pair.getInstalledFile());
+            String targetPath = getInstallPathOfSymlinkTarget(conf.getProdOut(), symlinkPath,
+                pair.getSymlinkTarget());
+            if (installedFileMap.containsKey(targetPath)
+                && installedFileMap.get(targetPath).getOrigin().getType() == Origin.Type.MODULE) {
+              Module module;
+              Origin.Builder targetFileOrigin =
+                  installedFileMap.get(targetPath).getOriginBuilder();
+              if (targetFileOrigin.hasModuleMsg()) {
+                module = targetFileOrigin.getModuleMsg();
+              } else {
+                module = getModulesByIds(
+                    buildId, target, List.of(targetFileOrigin.getModuleId())).get(0);
+              }
+              if (module.getInstallFilesList().contains(pair.getInstalledFile())
+                  && possibleModuleIds.contains(module.getId())) {
+                originBuilder.setType(Origin.Type.MODULE);
+                setModuleInfo(moduleIdOnly, originBuilder, module);
+              }
+            }
+          }
+          continue;
+        }
+
+        String source = pair.getSource();
+        List<Module> modules;
+        if (source.startsWith(conf.getSoongOut())) {
+          // Build output of a module
+          modules = getModulesByBuiltFiles(buildId, target, List.of(source));
+        } else {
+          // File in source tree
+          modules = getModulesByInstallPaths(buildId, target, List.of(pair.getInstalledFile()));
+        }
+        //filter out modules that don't install to the installed file
+        modules.removeIf(m -> !m.getInstallFilesList().contains(pair.getInstalledFile()));
+        if (modules.size() == 1) {
+          originBuilder.setType(Origin.Type.MODULE);
+          setModuleInfo(moduleIdOnly, originBuilder, modules.get(0));
+        } else if (modules.size() > 1) {
+          determineModuleOrigin(moduleIdOnly, conf, originBuilder, modules);
+        }
+      }
+    }
+
+    return installedFileMap.values().stream()
+        .map(InstalledFile.Builder::build)
+        .collect(Collectors.toList());
+  }
+
+  private static String getInstallPathOfSymlinkTarget(
+      String prodOutDir, Path symlinkPath, String symlinkTarget) {
+    String targetPath;
+    if (Paths.get(symlinkTarget).isAbsolute()) {
+      targetPath = prodOutDir + symlinkTarget;
+    } else {
+      Path baseDir = symlinkPath.getParent();
+      Path resolvedPath = baseDir.resolve(symlinkTarget);
+      targetPath = resolvedPath.normalize().toString();
+    }
+    return targetPath;
+  }
+
+  private Module getExactOneModuleByName(String buildId, String target, String moduleName)
+      throws Exception {
+    List<Module> modules = getModules(buildId, target, List.of(moduleName));
+    if (modules.isEmpty()) {
+      throw new Exception(String.format("Module [%s]: not found", moduleName));
+    } else if (modules.size() > 1) {
+      throw new Exception(
+          String.format("Module [%s]: multiple modules found with the name", moduleName));
+    }
+    return modules.get(0);
   }
 
   private List<InstalledFile> getInstalledFilesMake(String buildId, String target,
-      boolean module_id_only, Config config) throws Exception {
-    Config.Properties prodProps = config.getGroupsOrThrow("product");
-    Config.Properties buildProps = config.getGroupsOrThrow("build");
+      boolean moduleIdOnly, Conf conf) throws Exception {
+    Config.Properties buildProps = conf.getConfig().getGroupsOrThrow("build");
 
     // Get installed files from configuration
     List<String> installedFiles = getListValue(buildProps, "installed_files");
@@ -115,35 +313,7 @@ public class ServiceImpl implements Service {
     }
 
     // Update info of files installed by PRODUCT_COPY_FILES
-    String prodOutDir = getSingleValueOrDefault(buildProps, "PRODUCT_OUT", null);
-    List<String> productCopyFilePairs = getListValue(prodProps, "PRODUCT_COPY_FILES");
-    for (String pair : productCopyFilePairs) {
-      String[] parts = pair.split(":");
-      if (parts.length < 2) {
-        continue;
-      }
-      String src = parts[0];
-      String dest = parts[1];
-      String owner = parts.length > 2 ? parts[2] : null;
-
-      String installedFilePath = prodOutDir + "/" + dest;
-      if (!installedFileMap.containsKey(installedFilePath)) {
-        continue;
-      }
-      InstalledFile.Builder builder = installedFileMap.get(installedFilePath);
-      if (builder.getOrigin().getType() != Origin.Type.UNKNOWN) {
-        continue;
-      }
-      builder.getOriginBuilder()
-          .setType(Origin.Type.PRODUCT_COPY_FILES)
-          .getProductCopyFileBuilder()
-          .setSource(src)
-          .setDest(dest)
-          .setRawValue(pair);
-      if (owner != null) {
-        builder.getOriginBuilder().getProductCopyFileBuilder().setOwner(owner);
-      }
-    }
+    UpdateInstallFileInfoWithProductCopyFiles(installedFileMap, conf);
 
     // Update info of files generated in the build process
     Set<String> platformGeneratedFiles = new HashSet<>();
@@ -172,8 +342,7 @@ public class ServiceImpl implements Service {
     }
 
     // kernel module copy files
-    List<String> kernelModuleCopyFiles = getListValue(buildProps,
-        "KERNEL_MODULE_COPY_FILES");
+    List<String> kernelModuleCopyFiles = getListValue(buildProps, "KERNEL_MODULE_COPY_FILES");
     for (String pair : kernelModuleCopyFiles) {
       String[] parts = pair.split(":");
       if (parts.length < 3) {
@@ -193,19 +362,9 @@ public class ServiceImpl implements Service {
           .setSource(parts[0])
           .setDest(parts[1])
           .setRawValue(pair);
-
     }
 
     // Figure out which make/soong module is the origin of an installed file.
-    List<String> productPackages = new ArrayList<>(getListValue(prodProps, "PRODUCT_PACKAGES"));
-    String buildVariant = getSingleValueOrDefault(buildProps, "TARGET_BUILD_VARIANT", "");
-    if ("eng".equals(buildVariant)) {
-      productPackages.addAll(getListValue(prodProps, "PRODUCT_PACKAGES_ENG"));
-      productPackages.addAll(getListValue(prodProps, "PRODUCT_PACKAGES_DEBUG"));
-    } else if ("debug".equals(buildVariant)) {
-      productPackages.addAll(getListValue(prodProps, "PRODUCT_PACKAGES_DEBUG"));
-    }
-
     for (Map.Entry<String, InstalledFile.Builder> entry : installedFileMap.entrySet()) {
       String installedFilePath = entry.getKey();
       InstalledFile.Builder installedFileBuilder = entry.getValue();
@@ -220,93 +379,10 @@ public class ServiceImpl implements Service {
       }
       if (modules.size() == 1) {
         originBuilder.setType(Origin.Type.MODULE);
-        setModuleInfo(module_id_only, originBuilder, modules.get(0));
+        setModuleInfo(moduleIdOnly, originBuilder, modules.get(0));
         continue;
       }
-
-      // There are multiple modules, figure out which one is the origin.
-      List<String> soongNamespaces = getListValue(prodProps, "PRODUCT_SOONG_NAMESPACES");
-      // Remove modules which have soong namespace that is not included in PRODUCT_SOONG_NAMESPACES
-      modules.removeIf(m -> m.getDisabled() ||
-          (!m.getSoongNamespace().isEmpty() && !soongNamespaces.contains(m.getSoongNamespace())));
-      if (modules.size() == 1) {
-        originBuilder.setType(Origin.Type.MODULE);
-        setModuleInfo(module_id_only, originBuilder, modules.get(0));
-        continue;
-      }
-
-      // Pick the module which appears in installed packages first
-      int firstPackageIndex = -1;
-      Module firstModule = null;
-      for (Module m : modules) {
-        int idx = productPackages.indexOf(m.getName());
-        if (idx == -1) {
-          continue;
-        }
-        String soongNamespace = m.getSoongNamespace();
-        if ((firstModule == null || idx < firstPackageIndex) &&
-            (soongNamespace.isEmpty() || soongNamespaces.contains(soongNamespace))){
-          firstModule = m;
-          firstPackageIndex = idx;
-        }
-      }
-      if (firstModule != null) {
-        originBuilder.setType(Origin.Type.MODULE);
-        setModuleInfo(module_id_only, originBuilder, firstModule);
-        continue;
-      }
-
-      // Pick the module which has soong namespace that is included in PRODUCT_SOONG_NAMESPACES
-      boolean found = false;
-      for (Module m : modules) {
-        if (!m.getSoongNamespace().isEmpty() && soongNamespaces.contains(m.getSoongNamespace())) {
-          originBuilder.setType(Origin.Type.MODULE);
-          setModuleInfo(module_id_only, originBuilder, modules.get(0));
-          found = true;
-        }
-      }
-      if (found) {
-        continue;
-      }
-
-      // There are still two or more modules, pick the first one (the primary module) if all are variants of the same module.
-      // Example case:
-      //   1) /vendor/etc/vintf/manifest/bluetooth_audio.xml can be installed by both arm and arm64 variants of
-      //      android.hardware.bluetooth.audio-impl in hardware/interfaces/bluetooth/audio/aidl/default/Android.bp
-      //   2) /vendor/etc/vintf/manifest/audiocontrol-caremu.xml, reported as installed file of shared and static variant
-      //      of audiocontrol-caremu in device/generic/car/emulator/audio/halservice/Android.bp
-      Set<String> fqns = new HashSet<>();
-      for (Module m : modules) {
-        fqns.add(m.getPath() + ":" + m.getName());
-      }
-      if (fqns.size() == 1) {
-        originBuilder.setType(Origin.Type.MODULE);
-        setModuleInfo(module_id_only, originBuilder, modules.get(0));
-        continue;
-      }
-
-      // Pick the soong module if there is a soong module and some make modules
-      // Case: LOCAL_FULL_INIT_RC files, Soong modules are processed first, so rc files from make modules are ignored.
-      List<Module> soongModules = new ArrayList<>();
-      List<Module> makeModules = new ArrayList<>();
-      for (Module m : modules) {
-        if (m.getIsMakeModule()) {
-          makeModules.add(m);
-        } else {
-          soongModules.add(m);
-        }
-      }
-      if (soongModules.size() == 1) {
-        originBuilder.setType(Origin.Type.MODULE);
-        setModuleInfo(module_id_only, originBuilder, soongModules.get(0));
-        continue;
-      }
-
-      // Not sure which one to pick
-      originBuilder
-          .setType(Origin.Type.UNCERTAIN)
-          .getPossibleModulesBuilder()
-          .addAllModules(modules);
+      determineModuleOrigin(moduleIdOnly, conf, originBuilder, modules);
     }
 
     return installedFileMap.values().stream()
@@ -314,9 +390,132 @@ public class ServiceImpl implements Service {
         .collect(Collectors.toList());
   }
 
+  private static void determineModuleOrigin(
+      boolean moduleIdOnly, Conf conf, Origin.Builder originBuilder, List<Module> modules) {
+    // There are multiple modules, figure out which one is the origin.
+    // Remove modules which have soong namespace that is not included in PRODUCT_SOONG_NAMESPACES
+    List<String> soongNamespaces = conf.getSoongNamespaces();
+    modules.removeIf(m -> m.getDisabled() ||
+        (!m.getSoongNamespace().isEmpty() && !soongNamespaces.contains(m.getSoongNamespace())));
+    if (modules.size() == 1) {
+      originBuilder.setType(Origin.Type.MODULE);
+      setModuleInfo(moduleIdOnly, originBuilder, modules.get(0));
+      return;
+    }
+
+    // Pick the module which appears in installed packages first
+    List<String> productPackages = conf.getProductPackages();
+    int firstPackageIndex = -1;
+    Module firstModule = null;
+    for (Module m : modules) {
+      int idx = productPackages.indexOf(m.getName());
+      if (idx == -1) {
+        continue;
+      }
+      String soongNamespace = m.getSoongNamespace();
+      if ((firstModule == null || idx < firstPackageIndex) &&
+          (soongNamespace.isEmpty() || soongNamespaces.contains(soongNamespace))){
+        firstModule = m;
+        firstPackageIndex = idx;
+      }
+    }
+    if (firstModule != null) {
+      originBuilder.setType(Origin.Type.MODULE);
+      setModuleInfo(moduleIdOnly, originBuilder, firstModule);
+      return;
+    }
+
+    // Pick the module which has soong namespace that is included in PRODUCT_SOONG_NAMESPACES
+    boolean found = false;
+    for (Module m : modules) {
+      if (!m.getSoongNamespace().isEmpty() && soongNamespaces.contains(m.getSoongNamespace())) {
+        originBuilder.setType(Origin.Type.MODULE);
+        setModuleInfo(moduleIdOnly, originBuilder, m);
+        found = true;
+      }
+    }
+    if (found) {
+      return;
+    }
+
+    // There are still two or more modules, pick the first one (the primary module) if all are
+    // variants of the same module.
+    // Example case:
+    //   1) /vendor/etc/vintf/manifest/bluetooth_audio.xml can be installed by both arm and arm64
+    //   variants of android.hardware.bluetooth.audio-impl in
+    //      hardware/interfaces/bluetooth/audio/aidl/default/Android.bp
+    //   2) /vendor/etc/vintf/manifest/audiocontrol-caremu.xml, reported as installed file of
+    //   shared and static variant of audiocontrol-caremu in
+    //      device/generic/car/emulator/audio/halservice/Android.bp
+    Set<String> fqns = new HashSet<>();
+    for (Module m : modules) {
+      fqns.add(m.getPath() + ":" + m.getName());
+    }
+    if (fqns.size() == 1) {
+      originBuilder.setType(Origin.Type.MODULE);
+      setModuleInfo(moduleIdOnly, originBuilder, modules.get(0));
+      return;
+    }
+
+    // Pick the soong module if there is a soong module and some make modules
+    // Case: LOCAL_FULL_INIT_RC files, Soong modules are processed first, so rc files from make
+    // modules are ignored.
+    List<Module> soongModules = new ArrayList<>();
+    List<Module> makeModules = new ArrayList<>();
+    for (Module m : modules) {
+      if (m.getIsMakeModule()) {
+        makeModules.add(m);
+      } else {
+        soongModules.add(m);
+      }
+    }
+    if (soongModules.size() == 1) {
+      originBuilder.setType(Origin.Type.MODULE);
+      setModuleInfo(moduleIdOnly, originBuilder, soongModules.get(0));
+      return;
+    }
+
+    // Not sure which one to pick
+    originBuilder
+        .setType(Origin.Type.UNCERTAIN)
+        .getPossibleModulesBuilder()
+        .addAllModules(modules);
+  }
+
+  private static void UpdateInstallFileInfoWithProductCopyFiles(
+      Map<String, InstalledFile.Builder> installedFileMap, Conf conf) {
+    for (String pair : conf.getProductCopyFiles()) {
+      String[] parts = pair.split(":");
+      if (parts.length < 2) {
+        continue;
+      }
+      String src = parts[0];
+      String dest = parts[1];
+      String owner = parts.length > 2 ? parts[2] : null;
+
+      String installedFilePath = conf.getProdOut() + "/" + dest;
+      if (!installedFileMap.containsKey(installedFilePath)) {
+        continue;
+      }
+      InstalledFile.Builder builder = installedFileMap.get(installedFilePath);
+      if (builder.getOrigin().getType() != Origin.Type.UNKNOWN) {
+        continue;
+      }
+      builder.getOriginBuilder()
+          .setType(Origin.Type.PRODUCT_COPY_FILES)
+          .getProductCopyFileBuilder()
+          .setSource(src)
+          .setDest(dest)
+          .setRawValue(pair);
+      if (owner != null) {
+        builder.getOriginBuilder().getProductCopyFileBuilder().setOwner(owner);
+      }
+    }
+  }
+
   private static void setModuleInfo(
-      boolean module_id_only, Origin.Builder originBuilder, Module module) {
-    if (module_id_only) {
+      boolean moduleIdOnly, Origin.Builder originBuilder, Module module) {
+    if (moduleIdOnly) {
       originBuilder.setModuleId(module.getId());
     } else {
       originBuilder.setModuleMsg(module);
@@ -328,7 +527,8 @@ public class ServiceImpl implements Service {
     return val.getListValue().getValuesList();
   }
 
-  private String getSingleValueOrDefault(Config.Properties props, String key, String defaultVal) {
+  private static String getSingleValueOrDefault(
+      Config.Properties props, String key, String defaultVal) {
     Config.Value val = props.getPropertiesMap().get(key);
     if (val != null && val.hasSingleValue()) {
       return val.getSingleValue();
