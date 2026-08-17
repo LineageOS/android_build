@@ -30,12 +30,14 @@ public class CustomFeatureFlags implements FeatureFlags {
 
 
     @Override
+    @android.annotation.ChecksFlag(Flags.FLAG_MEMBER_FLAG)
     public boolean memberFlag() {
         return getValue(Flags.FLAG_MEMBER_FLAG,
             FeatureFlags::memberFlag);
     }
 
     @Override
+    @android.annotation.ChecksFlag(Flags.FLAG_NON_GROUPED_FLAG)
     public boolean nonGroupedFlag() {
         return getValue(Flags.FLAG_NON_GROUPED_FLAG,
             FeatureFlags::nonGroupedFlag);

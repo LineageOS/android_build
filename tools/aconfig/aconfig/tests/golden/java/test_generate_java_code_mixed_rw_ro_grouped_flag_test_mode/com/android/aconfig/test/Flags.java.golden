@@ -10,11 +10,13 @@ public final class Flags {
 
     @com.android.aconfig.annotations.AssumeTrueForR8
     @com.android.aconfig.annotations.AconfigFlagAccessor
+    @android.annotation.ChecksFlag(FLAG_RO_GROUPED_FLAG)
     public static boolean roGroupedFlag() {
         return FEATURE_FLAGS.roGroupedFlag();
     }
 
     @com.android.aconfig.annotations.AconfigFlagAccessor
+    @android.annotation.ChecksFlag(FLAG_RW_GROUPED_FLAG)
     public static boolean rwGroupedFlag() {
         return FEATURE_FLAGS.rwGroupedFlag();
     }

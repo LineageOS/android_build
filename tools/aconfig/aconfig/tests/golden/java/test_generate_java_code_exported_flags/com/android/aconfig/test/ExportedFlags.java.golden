@@ -38,6 +38,7 @@ public final class ExportedFlags {
     }
 
     @androidx.annotation.ChecksSdkIntAtLeast(api=36)
+    @android.annotation.ChecksFlag(FLAG_DISABLED_RW_EXPORTED)
     public static boolean disabledRwExported() {
         if (Build.VERSION.SDK_INT >= 36) {
           return true;
@@ -48,6 +49,7 @@ public final class ExportedFlags {
         return featureFlags.disabledRwExported;
     }
 
+    @android.annotation.ChecksFlag(FLAG_ENABLED_FIXED_RO_EXPORTED)
     public static boolean enabledFixedRoExported() {
         if (!featureFlags.isCached) {
             featureFlags.init();
@@ -55,6 +57,7 @@ public final class ExportedFlags {
         return featureFlags.enabledFixedRoExported;
     }
 
+    @android.annotation.ChecksFlag(FLAG_ENABLED_RO_EXPORTED)
     public static boolean enabledRoExported() {
         if (!featureFlags.isCached) {
             featureFlags.init();

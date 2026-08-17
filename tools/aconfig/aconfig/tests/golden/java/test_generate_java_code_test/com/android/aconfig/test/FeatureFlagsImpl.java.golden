@@ -5,6 +5,7 @@ public final class FeatureFlagsImpl implements FeatureFlags {
 
     @Override
     @com.android.aconfig.annotations.AconfigFlagAccessor
+    @android.annotation.ChecksFlag(Flags.FLAG_DISABLED_RO)
     public boolean disabledRo() {
         throw new UnsupportedOperationException(
             "Method is not implemented.");
@@ -12,6 +13,7 @@ public final class FeatureFlagsImpl implements FeatureFlags {
 
     @Override
     @com.android.aconfig.annotations.AconfigFlagAccessor
+    @android.annotation.ChecksFlag(Flags.FLAG_DISABLED_RW)
     public boolean disabledRw() {
         throw new UnsupportedOperationException(
             "Method is not implemented.");
@@ -19,6 +21,7 @@ public final class FeatureFlagsImpl implements FeatureFlags {
 
     @Override
     @com.android.aconfig.annotations.AconfigFlagAccessor
+    @android.annotation.ChecksFlag(Flags.FLAG_DISABLED_RW_EXPORTED)
     public boolean disabledRwExported() {
         throw new UnsupportedOperationException(
             "Method is not implemented.");
@@ -26,6 +29,7 @@ public final class FeatureFlagsImpl implements FeatureFlags {
 
     @Override
     @com.android.aconfig.annotations.AconfigFlagAccessor
+    @android.annotation.ChecksFlag(Flags.FLAG_DISABLED_RW_IN_OTHER_NAMESPACE)
     public boolean disabledRwInOtherNamespace() {
         throw new UnsupportedOperationException(
             "Method is not implemented.");
@@ -33,6 +37,7 @@ public final class FeatureFlagsImpl implements FeatureFlags {
 
     @Override
     @com.android.aconfig.annotations.AconfigFlagAccessor
+    @android.annotation.ChecksFlag(Flags.FLAG_ENABLED_FIXED_RO)
     public boolean enabledFixedRo() {
         throw new UnsupportedOperationException(
             "Method is not implemented.");
@@ -40,6 +45,7 @@ public final class FeatureFlagsImpl implements FeatureFlags {
 
     @Override
     @com.android.aconfig.annotations.AconfigFlagAccessor
+    @android.annotation.ChecksFlag(Flags.FLAG_ENABLED_FIXED_RO_EXPORTED)
     public boolean enabledFixedRoExported() {
         throw new UnsupportedOperationException(
             "Method is not implemented.");
@@ -47,6 +53,7 @@ public final class FeatureFlagsImpl implements FeatureFlags {
 
     @Override
     @com.android.aconfig.annotations.AconfigFlagAccessor
+    @android.annotation.ChecksFlag(Flags.FLAG_ENABLED_RO)
     public boolean enabledRo() {
         throw new UnsupportedOperationException(
             "Method is not implemented.");
@@ -54,6 +61,7 @@ public final class FeatureFlagsImpl implements FeatureFlags {
 
     @Override
     @com.android.aconfig.annotations.AconfigFlagAccessor
+    @android.annotation.ChecksFlag(Flags.FLAG_ENABLED_RO_EXPORTED)
     public boolean enabledRoExported() {
         throw new UnsupportedOperationException(
             "Method is not implemented.");
@@ -61,6 +69,7 @@ public final class FeatureFlagsImpl implements FeatureFlags {
 
     @Override
     @com.android.aconfig.annotations.AconfigFlagAccessor
+    @android.annotation.ChecksFlag(Flags.FLAG_ENABLED_RW)
     public boolean enabledRw() {
         throw new UnsupportedOperationException(
             "Method is not implemented.");
@@ -68,6 +77,7 @@ public final class FeatureFlagsImpl implements FeatureFlags {
 
     @Override
     @com.android.aconfig.annotations.AconfigFlagAccessor
+    @android.annotation.ChecksFlag(Flags.FLAG_RO_INT_FLAG)
     public long roIntFlag() {
         throw new UnsupportedOperationException(
             "Method is not implemented.");
@@ -75,6 +85,7 @@ public final class FeatureFlagsImpl implements FeatureFlags {
 
     @Override
     @com.android.aconfig.annotations.AconfigFlagAccessor
+    @android.annotation.ChecksFlag(Flags.FLAG_RW_INT_FLAG)
     public long rwIntFlag() {
         throw new UnsupportedOperationException(
             "Method is not implemented.");

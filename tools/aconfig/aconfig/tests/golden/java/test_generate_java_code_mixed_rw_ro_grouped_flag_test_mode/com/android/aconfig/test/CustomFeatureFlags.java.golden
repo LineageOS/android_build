@@ -27,12 +27,14 @@ public class CustomFeatureFlags implements FeatureFlags {
 
 
     @Override
+    @android.annotation.ChecksFlag(Flags.FLAG_RO_GROUPED_FLAG)
     public boolean roGroupedFlag() {
         return getValue(Flags.FLAG_RO_GROUPED_FLAG,
             FeatureFlags::roGroupedFlag);
     }
 
     @Override
+    @android.annotation.ChecksFlag(Flags.FLAG_RW_GROUPED_FLAG)
     public boolean rwGroupedFlag() {
         return getValue(Flags.FLAG_RW_GROUPED_FLAG,
             FeatureFlags::rwGroupedFlag);

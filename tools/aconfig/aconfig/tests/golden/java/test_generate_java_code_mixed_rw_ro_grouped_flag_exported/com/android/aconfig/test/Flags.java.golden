@@ -8,10 +8,12 @@ public final class Flags {
     @android.annotation.Hide
     public static final String FLAG_RW_GROUPED_FLAG = "com.android.aconfig.test.rw_grouped_flag";
 
+    @android.annotation.ChecksFlag(FLAG_RO_GROUPED_FLAG)
     public static boolean roGroupedFlag() {
         return FEATURE_FLAGS.roGroupedFlag();
     }
 
+    @android.annotation.ChecksFlag(FLAG_RW_GROUPED_FLAG)
     public static boolean rwGroupedFlag() {
         return FEATURE_FLAGS.rwGroupedFlag();
     }
