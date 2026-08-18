@@ -162,6 +162,7 @@ def get_args():
   parser.add_argument('--product_mfr', required=True, help='The product manufacturer.')
   parser.add_argument('--json', action='store_true', default=False, help='Generated SBOM file in SPDX JSON format')
   parser.add_argument('--unbundled_module', help='Module name, e.g. com.google.android.adbd, for which SBOM is generated')
+  parser.add_argument('--server_path', help='The path of soong_api_server binary')
 
   return parser.parse_args()
 
@@ -737,7 +738,7 @@ def main():
 
   global db
   if args.snapi:
-    db = compliance_metadata.SoongApiMetadata(args.metadata)
+    db = compliance_metadata.SoongApiMetadata(args.metadata, args.server_path)
   else:
     db = compliance_metadata.MetadataDb(args.metadata)
   if args.debug:

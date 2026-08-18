@@ -245,8 +245,8 @@ class MetadataDb:
 class SoongApiMetadata:
   logger = logging.getLogger(f'{__name__}.SoongApiMetadata')
 
-  def __init__(self, db_path=None):
-    self.client = SoongApiClient(db_path=db_path, rebuild=False, verbose=False)
+  def __init__(self, db_path=None, server_path=None):
+    self.client = SoongApiClient(db_path=db_path, rebuild=False, verbose=False, server_path=server_path)
     self.logger = SoongApiMetadata.logger
 
   def dump_debug_db(self, *args, **kwargs):
