@@ -37,6 +37,9 @@ import com.android.soong.api.proto.Module;
 import com.android.soong.api.proto.GetAconfigDependenciesRequest;
 import com.android.soong.api.proto.GetAconfigDependenciesResponse;
 import com.android.soong.api.proto.ModuleAconfigDependencies;
+import com.android.soong.api.proto.GetAconfigConsumersRequest;
+import com.android.soong.api.proto.GetAconfigConsumersResponse;
+import com.android.soong.api.proto.AconfigConsumers;
 
 import com.android.soong.api.service.Service;
 import io.grpc.Status;
@@ -244,6 +247,28 @@ public class GrpcServiceImpl extends SnapiServiceGrpc.SnapiServiceImplBase {
             responseObserver.onError(
                 Status.INTERNAL
                     .withDescription("Error in getAconfigDependencies: " + e.getMessage())
+                    .asRuntimeException());
+        }
+    }
+
+    @Override
+    public void getAconfigConsumers(GetAconfigConsumersRequest request, StreamObserver<GetAconfigConsumersResponse> responseObserver) {
+        try {
+            List<AconfigConsumers> consumers =
+                service.getAconfigConsumers(
+                    request.getBuildId(),
+                    request.getTarget(),
+                    request.getAconfigPackagesList());
+
+            GetAconfigConsumersResponse response = GetAconfigConsumersResponse.newBuilder()
+                    .addAllAconfigConsumers(consumers)
+                    .build();
+            responseObserver.onNext(response);
+            responseObserver.onCompleted();
+        } catch (Exception e) {
+            responseObserver.onError(
+                Status.INTERNAL
+                    .withDescription("Error in getAconfigConsumers: " + e.getMessage())
                     .asRuntimeException());
         }
     }

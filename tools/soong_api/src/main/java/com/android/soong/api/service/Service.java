@@ -16,6 +16,7 @@
 
 package com.android.soong.api.service;
 
+import com.android.soong.api.proto.AconfigConsumers;
 import com.android.soong.api.proto.Config;
 import com.android.soong.api.proto.Module;
 import com.android.soong.api.proto.InstalledFile;
@@ -70,4 +71,10 @@ public interface Service {
    */
   List<ModuleAconfigDependencies> getAconfigDependencies(
       String buildId, String target, List<String> moduleFqns) throws Exception;
+
+  /**
+   * Returns modules that transitively consume the specified aconfig packages.
+   */
+  List<AconfigConsumers> getAconfigConsumers(
+      String buildId, String target, List<String> aconfigPackages) throws Exception;
 }
