@@ -46,6 +46,7 @@ public final class FeatureFlagsImpl implements FeatureFlags {
     }
 
     @Override
+    @android.annotation.ChecksFlag(Flags.FLAG_RO_GROUPED_FLAG)
     public boolean roGroupedFlag() {
         if (!isCached) {
             init();
@@ -54,6 +55,7 @@ public final class FeatureFlagsImpl implements FeatureFlags {
     }
 
     @Override
+    @android.annotation.ChecksFlag(Flags.FLAG_RW_GROUPED_FLAG)
     public boolean rwGroupedFlag() {
         if (!isCached) {
             init();

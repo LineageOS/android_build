@@ -5,6 +5,7 @@ public final class FeatureFlagsImpl implements FeatureFlags {
 
     @Override
     @com.android.aconfig.annotations.AconfigFlagAccessor
+    @android.annotation.ChecksFlag(Flags.FLAG_RO_GROUPED_FLAG)
     public boolean roGroupedFlag() {
         throw new UnsupportedOperationException(
             "Method is not implemented.");
@@ -12,6 +13,7 @@ public final class FeatureFlagsImpl implements FeatureFlags {
 
     @Override
     @com.android.aconfig.annotations.AconfigFlagAccessor
+    @android.annotation.ChecksFlag(Flags.FLAG_RO_NON_GROUPED_FLAG)
     public boolean roNonGroupedFlag() {
         throw new UnsupportedOperationException(
             "Method is not implemented.");

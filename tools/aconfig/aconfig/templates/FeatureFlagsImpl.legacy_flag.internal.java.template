@@ -9,6 +9,7 @@ import android.provider.DeviceConfig;
 {{ -if not library_exported }}
     @com.android.aconfig.annotations.AconfigFlagAccessor
 {{ -endif }}{#- end of not library_exported #}
+    @android.annotation.ChecksFlag(Flags.FLAG_{flag.flag_name_constant_suffix})
     public {flag.type_info.type_name} {flag.method_name}() \{
 {{ -if flag.is_read_write }}
         try \{

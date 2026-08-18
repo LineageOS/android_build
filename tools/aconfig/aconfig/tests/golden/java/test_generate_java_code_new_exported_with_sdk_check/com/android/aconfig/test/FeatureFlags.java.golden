@@ -2,10 +2,13 @@ package com.android.aconfig.test;
 @android.annotation.Hide
 public interface FeatureFlags {
 
+    @android.annotation.ChecksFlag(Flags.FLAG_DISABLED_RW_EXPORTED)
     boolean disabledRwExported();
 
+    @android.annotation.ChecksFlag(Flags.FLAG_ENABLED_FIXED_RO_EXPORTED)
     boolean enabledFixedRoExported();
 
+    @android.annotation.ChecksFlag(Flags.FLAG_ENABLED_RO_EXPORTED)
     boolean enabledRoExported();
 
 }

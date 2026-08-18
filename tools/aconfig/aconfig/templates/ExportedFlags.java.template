@@ -49,6 +49,7 @@ public final class ExportedFlags \{
     {{ -if flag.finalized_sdk_present }}
     @androidx.annotation.ChecksSdkIntAtLeast(api={flag.finalized_in_sdk})
     {{ -endif}}  {#- end finalized_sdk_present #}
+    @android.annotation.ChecksFlag(FLAG_{flag.flag_name_constant_suffix})
     public static {flag.type_info.type_name} {flag.method_name}() \{
         {{ -if flag.finalized_sdk_present }}
         {{ -if flag.type_info.is_boolean }}
