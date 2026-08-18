@@ -92,6 +92,16 @@ message Module {
   // For make modules only, paths of LICENSE/NOTICE files.
   repeated string notice_files = 27;
 
+  // Info specific to aconfig codegen library modules (e.g.,
+  // java_aconfig_library, cc_aconfig_library).
+  //
+  // Note: This field is deliberately kept OUTSIDE of the `extended_info`
+  // oneof because codegen libraries overlap with standard language
+  // modules. For instance, a java_aconfig_library is both a Java
+  // library (populating java_info) and an aconfig codegen library
+  // (populating this field).
+  AconfigLibraryInfo aconfig_library_info = 30;
+
   // 4. Module-Specific Extended Info
   // Utilizing `oneof` to enforce strict boundaries between mutually exclusive
   // module properties (e.g. language-specific properties vs test configs).
@@ -106,7 +116,6 @@ message Module {
     CipdPackageInfo cipd_package_info = 22;
     TestOwnershipInfo test_ownership_info = 28;
     AconfigDeclarationsInfo aconfig_declarations_info = 29;
-    AconfigLibraryInfo aconfig_library_info = 30;
     DeviceInfo device_info = 31;
     FilesystemInfo filesystem_info = 32;
     SuperPartitionInfo super_partition_info = 33;
@@ -575,3 +584,13 @@ message TestModulePlan {
   // E.g. "native-test-timeout=900000"
   repeated string module_args = 4;
 }
+
+// A resolved set of aconfig dependencies for a target module.
+message ModuleAconfigDependencies {
+  // Fully Qualified Name of the starting module.
+  string module_fqn = 1;
+
+  // List of resolved aconfig_declarations modules.
+  repeated Module aconfig_declarations = 2;
+}
+

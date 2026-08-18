@@ -280,6 +280,24 @@ class SoongApiClient:
         response = self.stub.GetInstalledFiles(request)
         return response.installed_files
 
+    def GetAconfigDependencies(self, module_fqns=None):
+        """
+        Query aconfig dependencies for the specified starting modules.
+        Args:
+            module_fqns (str or list of str): The FQNs of the modules (e.g. ["packages/apps/Settings:Settings"]).
+        Returns:
+            list of ModuleAconfigDependencies: A list of resolved module dependencies.
+        """
+        if not module_fqns:
+            raise ValueError("The 'module_fqns' argument is required for GetAconfigDependencies.")
+
+        if isinstance(module_fqns, str):
+            module_fqns = [module_fqns]
+
+        request = soong_api_pb2.GetAconfigDependenciesRequest(module_fqns=module_fqns)
+        response = self.stub.GetAconfigDependencies(request)
+        return response.dependencies
+
     # --- Internal Methods ---
 
     def _check_os(self):

@@ -144,6 +144,25 @@ def main():
             print("Done.")
 
             # ==================================================================
+            # Example 8: Query Aconfig Dependencies
+            # ==================================================================
+            query_modules = ["packages/apps/Settings:Settings"]
+            print(f"\n[8] Querying GetAconfigDependencies (Modules: {query_modules})")
+            print("-" * 50)
+
+            deps = client.GetAconfigDependencies(query_modules)
+            for dep in deps:
+                print(f"Module FQN: {dep.module_fqn}")
+                for decl in dep.aconfig_declarations:
+                    print(f"  - Decl Name: {decl.name}")
+                    if decl.HasField("aconfig_declarations_info"):
+                        print(f"    Package:   {decl.aconfig_declarations_info.package_name}")
+                        print(f"    Container: {decl.aconfig_declarations_info.container}")
+
+            print("-" * 50)
+            print("Done.")
+
+            # ==================================================================
             # Example 7: GetInstalledFiles
             # ==================================================================
             print(f"\n[7] Calling GetInstalledFiles")

@@ -19,6 +19,7 @@ package com.android.soong.api.service;
 import com.android.soong.api.proto.Config;
 import com.android.soong.api.proto.Module;
 import com.android.soong.api.proto.InstalledFile;
+import com.android.soong.api.proto.ModuleAconfigDependencies;
 import java.util.List;
 
 public interface Service {
@@ -63,4 +64,10 @@ public interface Service {
 
   List<InstalledFile> getInstalledFiles(String buildId, String target, boolean module_id_only)
       throws Exception;
+
+  /**
+   * Returns transitively resolved aconfig dependencies for the given modules.
+   */
+  List<ModuleAconfigDependencies> getAconfigDependencies(
+      String buildId, String target, List<String> moduleFqns) throws Exception;
 }
