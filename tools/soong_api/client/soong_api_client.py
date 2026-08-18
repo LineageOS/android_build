@@ -50,7 +50,7 @@ class SoongApiClient:
     DEFAULT_OUT_DIR = "out"
     DEFAULT_HOST_OUT_REL = "out/host/linux-x86"
 
-    def __init__(self, db_path=None, rebuild=True, verbose=True, use_uds=False):
+    def __init__(self, db_path=None, rebuild=True, verbose=True, use_uds=False, server_path=None):
         """
         Initializes the client.
         Args:
@@ -61,10 +61,15 @@ class SoongApiClient:
             verbose (bool): Print debug logs.
             use_uds (bool): If True, use Unix Domain Socket (UDS). Defaults to False (TCP).
         """
-        self._check_os()
-        self.android_top = self._find_android_top()
-        self.soong_ui = self.android_top / self.SOONG_UI_BASH_REL
-        self.server_path = self._resolve_server_path()
+        if not rebuild and db_path and server_path:
+            # No need to probe env, for running in ninja
+            rebuild = False
+            self.server_path = server_path
+        else:
+            self._check_os()
+            self.android_top = self._find_android_top()
+            self.soong_ui = self.android_top / self.SOONG_UI_BASH_REL
+            self.server_path = self._resolve_server_path()
 
         # Handle custom vs standard database path
         if db_path:
