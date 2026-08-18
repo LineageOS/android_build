@@ -25,12 +25,16 @@ import com.android.soong.api.proto.InstallPair;
 import com.android.soong.api.proto.Module;
 import com.android.soong.api.proto.InstalledFile;
 import com.android.soong.api.proto.Origin;
+import com.android.soong.api.proto.ModuleAconfigDependencies;
 import java.io.File;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -534,5 +538,92 @@ public class ServiceImpl implements Service {
       return val.getSingleValue();
     }
     return defaultVal;
+  }
+
+  /**
+   * Transitively resolves all aconfig declarations that the specified target modules depend on.
+   *
+   * <p>This method performs a bottom-up Breadth-First Search (BFS) graph traversal for each input
+   * module FQN until leaf-level aconfig_declarations modules are reached.
+   */
+  @Override
+  public List<ModuleAconfigDependencies> getAconfigDependencies(
+      String buildId, String target, List<String> moduleFqns) throws Exception {
+    List<ModuleAconfigDependencies> results = new ArrayList<>();
+
+    for (String fqn : moduleFqns) {
+      NormalizedModuleName q = NormalizedModuleName.parse(fqn);
+      if (q.getType() != NormalizedModuleName.ModuleNameType.FQPM
+          && q.getType() != NormalizedModuleName.ModuleNameType.FQNM) {
+        throw new IllegalArgumentException(
+            "Invalid module FQN: '" + fqn + "'. Must be a Fully Qualified Name in the format "
+            + "'<path>:<module_name>' (e.g. 'packages/apps/Settings:Settings') or "
+            + "'//<namespace>:<module_name>'.");
+      }
+
+      List<Module> rootModules = dao.getModules(buildId, target, Collections.singletonList(q));
+
+      for (Module rootModule : rootModules) {
+        ModuleAconfigDependencies.Builder builder = ModuleAconfigDependencies.newBuilder()
+            .setModuleFqn(fqn);
+
+        Set<String> visited = new HashSet<>();
+        visited.add(rootModule.getName());
+        List<Module> currentLevel = Collections.singletonList(rootModule);
+
+        while (!currentLevel.isEmpty()) {
+          List<String> nextLevelNames = new ArrayList<>();
+
+          for (Module m : currentLevel) {
+            if (m.hasAconfigDeclarationsInfo()) {
+              builder.addAconfigDeclarations(m);
+              continue;
+            }
+
+            for (String dep : getDependencies(m)) {
+              if (!dep.isEmpty() && visited.add(dep)) {
+                nextLevelNames.add(dep);
+              }
+            }
+          }
+
+          if (nextLevelNames.isEmpty()) {
+            break;
+          }
+
+          List<NormalizedModuleName> nextQueries = nextLevelNames.stream()
+              .map(NormalizedModuleName::parse)
+              .collect(Collectors.toList());
+
+          currentLevel = dao.getModules(buildId, target, nextQueries);
+        }
+
+        results.add(builder.build());
+      }
+    }
+
+    return results;
+  }
+
+  private static List<String> getDependencies(Module module) {
+    List<String> deps = new ArrayList<>();
+    if (module.hasCcInfo()) {
+      deps.addAll(module.getCcInfo().getLibsList());
+      deps.addAll(module.getCcInfo().getStaticLibsList());
+      deps.addAll(module.getCcInfo().getWholeStaticLibsList());
+      deps.addAll(module.getCcInfo().getHeaderLibsList());
+    }
+    if (module.hasJavaInfo()) {
+      deps.addAll(module.getJavaInfo().getLibsList());
+      deps.addAll(module.getJavaInfo().getStaticLibsList());
+    }
+    if (module.hasRustInfo()) {
+      deps.addAll(module.getRustInfo().getStaticLibsList());
+      deps.addAll(module.getRustInfo().getWholeStaticLibsList());
+    }
+    if (module.hasAconfigLibraryInfo()) {
+      deps.add(module.getAconfigLibraryInfo().getAconfigDeclarations());
+    }
+    return deps;
   }
 }
