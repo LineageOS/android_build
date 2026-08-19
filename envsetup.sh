@@ -1050,18 +1050,14 @@ function enable_zsh_completion() {
 }
 
 function validate_current_shell() {
-    local current_sh="$(ps -o command -p $$)"
-    case "$current_sh" in
-        *bash*)
-            function check_type() { type -t "$1"; }
-            ;;
-        *zsh*)
-            function check_type() { type "$1"; }
-            enable_zsh_completion ;;
-        *)
-            echo -e "WARNING: Only bash and zsh are supported.\nUse of other shell would lead to erroneous results."
-            ;;
-    esac
+    if [ -n "$BASH_VERSION" ]; then
+        function check_type() { type -t "$1"; }
+    elif [ -n "$ZSH_VERSION" ]; then
+        function check_type() { type "$1"; }
+        enable_zsh_completion
+    else
+        echo -e "WARNING: Only bash and zsh are supported.\nUse of other shell would lead to erroneous results."
+    fi
 }
 
 # Execute the contents of any vendorsetup.sh files we can find.
