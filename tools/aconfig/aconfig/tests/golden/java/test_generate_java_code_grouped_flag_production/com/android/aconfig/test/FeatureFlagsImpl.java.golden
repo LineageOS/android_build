@@ -49,6 +49,7 @@ public final class FeatureFlagsImpl implements FeatureFlags {
 
     @Override
     @com.android.aconfig.annotations.AconfigFlagAccessor
+    @android.annotation.ChecksFlag(Flags.FLAG_MEMBER_FLAG)
     public boolean memberFlag() {
         if (!isCached) {
             init();
@@ -58,6 +59,7 @@ public final class FeatureFlagsImpl implements FeatureFlags {
 
     @Override
     @com.android.aconfig.annotations.AconfigFlagAccessor
+    @android.annotation.ChecksFlag(Flags.FLAG_NON_GROUPED_FLAG)
     public boolean nonGroupedFlag() {
         if (!isCached) {
             init();

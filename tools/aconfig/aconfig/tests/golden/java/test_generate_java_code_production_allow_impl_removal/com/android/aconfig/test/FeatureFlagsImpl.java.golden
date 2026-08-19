@@ -34,6 +34,7 @@ final class FeatureFlagsImpl implements FeatureFlags {
 
     @Override
     @com.android.aconfig.annotations.AconfigFlagAccessor
+    @android.annotation.ChecksFlag(Flags.FLAG_DISABLED_RW)
     public boolean disabledRw() {
         if (!isCached) {
             init();
@@ -43,6 +44,7 @@ final class FeatureFlagsImpl implements FeatureFlags {
 
     @Override
     @com.android.aconfig.annotations.AconfigFlagAccessor
+    @android.annotation.ChecksFlag(Flags.FLAG_DISABLED_RW_EXPORTED)
     public boolean disabledRwExported() {
         if (!isCached) {
             init();
@@ -52,6 +54,7 @@ final class FeatureFlagsImpl implements FeatureFlags {
 
     @Override
     @com.android.aconfig.annotations.AconfigFlagAccessor
+    @android.annotation.ChecksFlag(Flags.FLAG_DISABLED_RW_IN_OTHER_NAMESPACE)
     public boolean disabledRwInOtherNamespace() {
         if (!isCached) {
             init();
@@ -61,6 +64,7 @@ final class FeatureFlagsImpl implements FeatureFlags {
 
     @Override
     @com.android.aconfig.annotations.AconfigFlagAccessor
+    @android.annotation.ChecksFlag(Flags.FLAG_ENABLED_RW)
     public boolean enabledRw() {
         if (!isCached) {
             init();
@@ -70,6 +74,7 @@ final class FeatureFlagsImpl implements FeatureFlags {
 
     @Override
     @com.android.aconfig.annotations.AconfigFlagAccessor
+    @android.annotation.ChecksFlag(Flags.FLAG_RW_INT_FLAG)
     public long rwIntFlag() {
         if (!isCached) {
             init();

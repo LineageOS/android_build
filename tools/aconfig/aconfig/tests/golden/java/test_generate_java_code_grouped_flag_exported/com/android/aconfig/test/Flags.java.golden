@@ -8,10 +8,12 @@ public final class Flags {
     @android.annotation.Hide
     public static final String FLAG_NON_GROUPED_FLAG = "com.android.aconfig.test.non_grouped_flag";
 
+    @android.annotation.ChecksFlag(FLAG_MEMBER_FLAG)
     public static boolean memberFlag() {
         return FEATURE_FLAGS.memberFlag();
     }
 
+    @android.annotation.ChecksFlag(FLAG_NON_GROUPED_FLAG)
     public static boolean nonGroupedFlag() {
         return FEATURE_FLAGS.nonGroupedFlag();
     }

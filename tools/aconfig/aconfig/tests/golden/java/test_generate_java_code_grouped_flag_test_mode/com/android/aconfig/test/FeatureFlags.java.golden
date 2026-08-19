@@ -3,9 +3,11 @@ package com.android.aconfig.test;
 public interface FeatureFlags {
 
     @com.android.aconfig.annotations.AconfigFlagAccessor
+    @android.annotation.ChecksFlag(Flags.FLAG_MEMBER_FLAG)
     boolean memberFlag();
 
     @com.android.aconfig.annotations.AconfigFlagAccessor
+    @android.annotation.ChecksFlag(Flags.FLAG_NON_GROUPED_FLAG)
     boolean nonGroupedFlag();
 
 }

@@ -4,9 +4,11 @@ public interface FeatureFlags {
 
     @com.android.aconfig.annotations.AssumeFalseForR8
     @com.android.aconfig.annotations.AconfigFlagAccessor
+    @android.annotation.ChecksFlag(Flags.FLAG_RO_GROUPED_FLAG)
     boolean roGroupedFlag();
 
     @com.android.aconfig.annotations.AconfigFlagAccessor
+    @android.annotation.ChecksFlag(Flags.FLAG_RW_GROUPED_FLAG)
     boolean rwGroupedFlag();
 
 }
