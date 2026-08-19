@@ -40,6 +40,15 @@ message ToolEvent {
   // Jetski trajectory
   string session_id = 9;
 
+  enum WorkspaceType {
+    WORKSPACE_TYPE_UNSPECIFIED = 0;
+    LOCAL_GIT = 1;
+    COG = 2;
+    ABFS = 3;
+  }
+
+  WorkspaceType workspace_type = 10;
+
   oneof event {
     InvocationStarted invocation_started = 4;
     InvocationStopped invocation_stopped = 5;
