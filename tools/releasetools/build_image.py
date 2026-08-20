@@ -425,6 +425,88 @@ def BuildImageMkfs(in_dir, prop_dict, out_file, target_out, fs_config, otatools_
     build_command.extend(["-b", f2fs_blocksize])
     if prop_dict.get("f2fs_packed_ssa") == "1":
       build_command.append("--packed_ssa")
+  elif fs_type.startswith("vfat"):
+    # Create empty file
+    partition_size = int(prop_dict["image_size"])
+    with open(out_file, "wb") as f:
+      f.truncate(partition_size)
+
+    # Create temp dir for symlinks to mtools
+    temp_bin_dir = tempfile.mkdtemp()
+    try:
+      mtools_path = prop_dict.get("mtools")
+      if not mtools_path and otatools_dir:
+        mtools_path = os.path.join(otatools_dir, "bin", "mtools")
+
+      if not mtools_path:
+        raise BuildImageError("mtools not found in property file")
+      if not os.path.exists(mtools_path):
+        if common.OPTIONS.search_path:
+          search_path_bin = os.path.join(common.OPTIONS.search_path, "bin", mtools_path)
+          if os.path.exists(search_path_bin):
+            mtools_path = search_path_bin
+          elif os.path.exists(os.path.join(common.OPTIONS.search_path, mtools_path)):
+            mtools_path = os.path.join(common.OPTIONS.search_path, mtools_path)
+        if not os.path.exists(mtools_path):
+          which_path = shutil.which(mtools_path)
+          if which_path:
+            mtools_path = which_path
+
+      if not os.path.exists(mtools_path):
+        raise BuildImageError("mtools not found at '{}'".format(mtools_path))
+
+      # Create symlinks for tools that build_image needs
+      abs_mtools_path = os.path.abspath(mtools_path)
+      os.symlink(abs_mtools_path, os.path.join(temp_bin_dir, "mformat"))
+      os.symlink(abs_mtools_path, os.path.join(temp_bin_dir, "mcopy"))
+      os.symlink(abs_mtools_path, os.path.join(temp_bin_dir, "mmd"))
+
+      # Prepare env
+      env = os.environ.copy()
+      env["PATH"] = f"{temp_bin_dir}:{env['PATH']}"
+      if otatools_dir:
+        env["PATH"] = f"{os.path.join(otatools_dir, 'bin')}:{env['PATH']}"
+
+      # Format
+      format_cmd = ["mformat", "-i", out_file]
+      vfat_size = 32
+      if ":" in fs_type:
+        try:
+          vfat_size = int(fs_type.split(":")[1])
+        except ValueError:
+          raise BuildImageError("Invalid vfat size in fs_type: {}".format(fs_type))
+
+      if vfat_size == 32:
+        format_cmd.append("-F")
+        # Default FAT32 with geometry that allows small images (e.g. 64MB)
+        format_cmd.extend(["-h", "64", "-t", "32", "-c", "1"])
+      elif vfat_size in (12, 16):
+        # Calculate sectors per cluster to satisfy FAT limits
+        sectors_per_cluster = 1
+        total_sectors = partition_size // 512
+        limit = 4085 if vfat_size == 12 else 65525
+        min_sectors = total_sectors // limit
+        while sectors_per_cluster <= min_sectors:
+          sectors_per_cluster *= 2
+
+        format_cmd.extend(["-c", str(sectors_per_cluster)])
+      else:
+        raise BuildImageError("Unsupported vfat size: {}".format(vfat_size))
+
+      format_cmd.append("::")
+
+      common.RunAndCheckOutput(format_cmd, env=env)
+
+      # Copy
+      copy_cmd = ["mcopy", "-s", "-i", out_file]
+      for item in os.listdir(in_dir):
+        copy_cmd.append(os.path.join(in_dir, item))
+      copy_cmd.append("::")
+
+      mkfs_output = common.RunAndCheckOutput(copy_cmd, env=env)
+      return mkfs_output
+    finally:
+      shutil.rmtree(temp_bin_dir)
   else:
     raise BuildImageError(
         "Error: unknown filesystem type: {}".format(fs_type))
@@ -723,6 +805,7 @@ def ImagePropFromGlobalDict(glob_dict, mount_point):
       "f2fs_packed_ssa",
       "skip_fsck",
       "ext_mkuserimg",
+      "mtools",
       "avb_enable",
       "avb_avbtool",
       "use_dynamic_partition_size",
@@ -733,6 +816,7 @@ def ImagePropFromGlobalDict(glob_dict, mount_point):
     copy_prop(p, p)
 
   ro_mount_points = set([
+      "android_esp",
       "odm",
       "odm_dlkm",
       "oem",
@@ -1016,6 +1100,8 @@ def main(argv):
       mount_point = "product"
     elif image_filename == "system_ext.img":
       mount_point = "system_ext"
+    elif image_filename == "android_esp.img" or image_filename == "esp.img":
+      mount_point = "android_esp"
     elif "vbmeta" in image_filename:
       mount_point = "vbmeta"
     else:

@@ -69,6 +69,7 @@ python_defaults {
         "tune2fs",
         "mkf2fsuserimg",
         "fsck.f2fs",
+        "mtools",
     ],
 }
 

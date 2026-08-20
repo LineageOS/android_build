@@ -156,6 +156,7 @@ cc_genrule {
         ":lz4",
         ":make_f2fs",
         ":make_f2fs_casefold",
+        ":mtools",
         ":merge_ota",
         ":merge_target_files",
         "//device/generic/goldfish:mk_combined_img",
