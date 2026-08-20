@@ -112,6 +112,22 @@ def main():
             print('linker_config_files = ', config.groups['build'].properties['linker_config_files'].list_value)
 
             # ==========================================
+            # Example 4B: Query Release Flags
+            # ==========================================
+            print(f"\n[4B] Querying Release Flags from Configuration")
+            print("-" * 50)
+
+            if "flags" in config.groups:
+                release_flags = config.groups["flags"].properties
+                print(f"Total Release Flags: {len(release_flags)}")
+                print("Sample Release Flags (First 10):")
+                for flag_name in sorted(release_flags.keys())[:10]:
+                    val = release_flags[flag_name].single_value
+                    print(f"  {flag_name} = {val}")
+            else:
+                print("No 'flags' group found in config.")
+
+            # ==========================================
             # Example 5: Query by Database IDs
             # ==========================================
             query_ids = [1, 2]

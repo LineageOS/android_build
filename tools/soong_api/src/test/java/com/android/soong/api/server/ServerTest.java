@@ -35,6 +35,8 @@ import com.android.soong.api.proto.GetModulesRequest;
 import com.android.soong.api.proto.GetModulesResponse;
 import com.android.soong.api.proto.SnapiServiceGrpc;
 import com.android.soong.api.proto.Module;
+import com.android.soong.api.proto.GetConfigRequest;
+import com.android.soong.api.proto.GetConfigResponse;
 import com.android.soong.api.proto.GetAconfigDependenciesRequest;
 import com.android.soong.api.proto.GetAconfigDependenciesResponse;
 import com.android.soong.api.proto.GetAconfigConsumersRequest;
@@ -115,6 +117,13 @@ public class ServerTest {
 
             stmt.execute("INSERT INTO properties (id, module_id, value) SELECT " + PropertyType.INSTALL_FILES.getId() + ", m.id, j.value FROM modules m, json_each(metadata, '$.install_files') j WHERE m.type != 'aconfig_declarations' AND json_type(metadata, '$.install_files') IS NOT NULL");
             stmt.execute("INSERT INTO properties (id, module_id, value) SELECT " + PropertyType.BUILT_FILES.getId() + ", m.id, j.value FROM modules m, json_each(metadata, '$.built_files') j WHERE m.type != 'aconfig_declarations' AND json_type(metadata, '$.built_files') IS NOT NULL");
+
+            // Populate configs table for testing
+            stmt.execute("CREATE TABLE configs (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, config TEXT)");
+            String jsonConfig1 = "{\"product\": {\"PRODUCT_NAME\": \"cf_x86_64_phone\", \"PRODUCT_DEVICE\": \"vsoc_x86_64\"}, \"flags\": {\"RELEASE_PLATFORM_VERSION\": \"AP2A\", \"RELEASE_PIXEL_TC_SERVICE_ENABLED\": \"false\"}}";
+            String jsonConfig2 = "{\"build\": {\"PRODUCT_OUT\": \"out/target/product/vsoc_x86_64\", \"SOONG_OUT_DIR\": \"out/soong\"}}";
+            stmt.execute(String.format("INSERT INTO configs (name, config) VALUES ('config-1', '%s')", jsonConfig1));
+            stmt.execute(String.format("INSERT INTO configs (name, config) VALUES ('config-2', '%s')", jsonConfig2));
         }
 
         Dao dao = new SQLiteDao("file:testdb?mode=memory&cache=shared");
@@ -306,5 +315,19 @@ public class ServerTest {
                 StatusRuntimeException.class,
                 () -> blockingStub.getAconfigConsumers(request));
         assertTrue(thrown.getMessage().contains("Aconfig package not found"));
+    }
+
+    @Test
+    public void testGetConfig_returnsFlags() {
+        GetConfigRequest request = GetConfigRequest.newBuilder().build();
+        GetConfigResponse response = blockingStub.getConfig(request);
+
+        com.android.soong.api.proto.Config config = response.getConfig();
+        assertTrue(config.containsGroups("product"));
+        assertTrue(config.containsGroups("build"));
+        assertTrue(config.containsGroups("flags"));
+
+        assertEquals("AP2A", config.getGroupsOrThrow("flags").getPropertiesOrThrow("RELEASE_PLATFORM_VERSION").getSingleValue());
+        assertEquals("false", config.getGroupsOrThrow("flags").getPropertiesOrThrow("RELEASE_PIXEL_TC_SERVICE_ENABLED").getSingleValue());
     }
 }
