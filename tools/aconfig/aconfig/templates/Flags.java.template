@@ -35,9 +35,6 @@ public final class Flags \{
 {{ -endif }}
 {{ -endif }}
 {{ -endif }}
-{{ -if not library_exported }}
-    @com.android.aconfig.annotations.AconfigFlagAccessor
-{{ -endif }}
 {{ -if item.finalized_sdk_present }}
     @android.annotation.ChecksSdkIntAtLeast(api={item.finalized_in_sdk})
 {{ -endif}}
