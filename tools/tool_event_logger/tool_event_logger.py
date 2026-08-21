@@ -30,6 +30,46 @@ from proto import tool_event_pb2
 LOG_SOURCE = 2395
 
 
+def is_abfs_workspace(cwd: str) -> bool:
+  """Returns True if cwd or any parent directory contains a .abfs.ws marker."""
+  cur = os.path.abspath(cwd)
+  while True:
+    if os.path.exists(os.path.join(cur, '.abfs.ws')):
+      return True
+    parent = os.path.dirname(cur)
+    if parent == cur:
+      return False
+    cur = parent
+
+
+def is_repo_workspace(cwd: str) -> bool:
+  """Returns True if cwd or any parent directory contains a .repo folder."""
+  cur = os.path.abspath(cwd)
+  while True:
+    if os.path.isdir(os.path.join(cur, '.repo')):
+      return True
+    parent = os.path.dirname(cur)
+    if parent == cur:
+      return False
+    cur = parent
+
+
+def get_workspace_type() -> int:
+  """Determines the workspace type of the current environment."""
+  try:
+    cwd = os.getcwd()
+    if is_abfs_workspace(cwd):
+      return tool_event_pb2.ToolEvent.ABFS
+    if cwd.startswith('/google/cog/'):
+      return tool_event_pb2.ToolEvent.COG
+    if is_repo_workspace(cwd):
+      return tool_event_pb2.ToolEvent.LOCAL_GIT
+  except Exception:
+    pass
+
+  return tool_event_pb2.ToolEvent.WORKSPACE_TYPE_UNSPECIFIED
+
+
 class ToolEventLogger:
   """Logs tool events to Sawmill through Clearcut."""
 
@@ -43,6 +83,7 @@ class ToolEventLogger:
       platform_version: str,
       python_version: str,
       client: clearcut_client.Clearcut,
+      workspace_type: int = tool_event_pb2.ToolEvent.WORKSPACE_TYPE_UNSPECIFIED,
   ):
     self.tool_tag = tool_tag
     self.invocation_id = invocation_id
@@ -51,6 +92,7 @@ class ToolEventLogger:
     self.source_root = source_root
     self.platform_version = platform_version
     self.python_version = python_version
+    self.workspace_type = workspace_type
     self._clearcut_client = client
 
   @classmethod
@@ -64,6 +106,7 @@ class ToolEventLogger:
         platform_version=platform.platform(),
         python_version=platform.python_version(),
         client=clearcut_client.Clearcut(LOG_SOURCE),
+        workspace_type=get_workspace_type(),
     )
 
   def __enter__(self):
@@ -129,6 +172,7 @@ class ToolEventLogger:
         source_root=self.source_root,
         caller=caller,
         session_id=session_id,
+        workspace_type=self.workspace_type,
     )
 
   def _log_clearcut_event(
