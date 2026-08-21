@@ -2,11 +2,9 @@ package com.android.aconfig.test;
 @android.annotation.Hide
 public interface FeatureFlags {
 
-    @com.android.aconfig.annotations.AconfigFlagAccessor
     @android.annotation.ChecksFlag(Flags.FLAG_MEMBER_FLAG_1)
     boolean memberFlag1();
 
-    @com.android.aconfig.annotations.AconfigFlagAccessor
     @android.annotation.ChecksFlag(Flags.FLAG_MEMBER_FLAG_2)
     boolean memberFlag2();
 

@@ -3,56 +3,48 @@ package com.android.aconfig.test;
 public final class FeatureFlagsImpl implements FeatureFlags {
 
     @Override
-    @com.android.aconfig.annotations.AconfigFlagAccessor
     @android.annotation.ChecksFlag(Flags.FLAG_DISABLED_RO)
     public boolean disabledRo() {
         return false;
     }
 
     @Override
-    @com.android.aconfig.annotations.AconfigFlagAccessor
     @android.annotation.ChecksFlag(Flags.FLAG_DISABLED_RW)
     public boolean disabledRw() {
         return false;
     }
 
     @Override
-    @com.android.aconfig.annotations.AconfigFlagAccessor
     @android.annotation.ChecksFlag(Flags.FLAG_DISABLED_RW_IN_OTHER_NAMESPACE)
     public boolean disabledRwInOtherNamespace() {
         return false;
     }
 
     @Override
-    @com.android.aconfig.annotations.AconfigFlagAccessor
     @android.annotation.ChecksFlag(Flags.FLAG_ENABLED_FIXED_RO)
     public boolean enabledFixedRo() {
         return true;
     }
 
     @Override
-    @com.android.aconfig.annotations.AconfigFlagAccessor
     @android.annotation.ChecksFlag(Flags.FLAG_ENABLED_RO)
     public boolean enabledRo() {
         return true;
     }
 
     @Override
-    @com.android.aconfig.annotations.AconfigFlagAccessor
     @android.annotation.ChecksFlag(Flags.FLAG_ENABLED_RW)
     public boolean enabledRw() {
         return true;
     }
 
     @Override
-    @com.android.aconfig.annotations.AconfigFlagAccessor
     @android.annotation.ChecksFlag(Flags.FLAG_RO_INT_FLAG)
     public long roIntFlag() {
         return -11L;
     }
 
     @Override
-    @com.android.aconfig.annotations.AconfigFlagAccessor
     @android.annotation.ChecksFlag(Flags.FLAG_RW_INT_FLAG)
     public long rwIntFlag() {
         return 44L;
