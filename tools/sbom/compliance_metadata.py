@@ -146,7 +146,7 @@ class MetadataDb:
       installed_files_metadata.append(metadata)
     return installed_files_metadata
 
-  def get_installed_file_in_dir(self, dir):
+  def get_installed_file_in_dir(self, dir, unused=None):
     dir = dir.removesuffix('/')
     cursor = self.conn.execute(
         'select installed_file, module_path, is_soong_module, is_prebuilt_make_module, product_copy_files, '
@@ -352,7 +352,7 @@ class SoongApiMetadata:
     """Queries metadata of installed files located in a specific directory."""
     dir = dir.removesuffix('/')
     dir_prefix = dir + '/'
-    all_files = self.get_installed_files2(soong_out_dir)
+    all_files = self.get_installed_files(soong_out_dir)
 
     return [f for f in all_files if f['installed_file'].startswith(dir_prefix)]
 
