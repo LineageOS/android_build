@@ -86,6 +86,10 @@ public class LoaderTest {
                     "a/b/c/d.txt:product/etc/e.txt",
                     "h/i/j/k.xml:system_ext/etc/m.xml"
                 ]
+            },
+            "flags": {
+                "RELEASE_PLATFORM_VERSION": "AP2A",
+                "RELEASE_PIXEL_TC_SERVICE_ENABLED": "false"
             }
         }
         """;
@@ -233,6 +237,8 @@ public class LoaderTest {
         assertConfigExists("config-1", "abcdef");
         assertConfigExists("config-1", "a/b/c/d.txt:product/etc/e.txt");
         assertConfigExists("config-1", "h/i/j/k.xml:system_ext/etc/m.xml");
+        assertConfigExists("config-1", "RELEASE_PLATFORM_VERSION");
+        assertConfigExists("config-1", "RELEASE_PIXEL_TC_SERVICE_ENABLED");
     }
 
     @Test

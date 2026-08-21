@@ -112,6 +112,22 @@ def main():
             print('linker_config_files = ', config.groups['build'].properties['linker_config_files'].list_value)
 
             # ==========================================
+            # Example 4B: Query Release Flags
+            # ==========================================
+            print(f"\n[4B] Querying Release Flags from Configuration")
+            print("-" * 50)
+
+            if "flags" in config.groups:
+                release_flags = config.groups["flags"].properties
+                print(f"Total Release Flags: {len(release_flags)}")
+                print("Sample Release Flags (First 10):")
+                for flag_name in sorted(release_flags.keys())[:10]:
+                    val = release_flags[flag_name].single_value
+                    print(f"  {flag_name} = {val}")
+            else:
+                print("No 'flags' group found in config.")
+
+            # ==========================================
             # Example 5: Query by Database IDs
             # ==========================================
             query_ids = [1, 2]
@@ -171,6 +187,25 @@ def main():
             installed_files = client.GetInstalledFiles()
             print(f"Number of installed files: {len(installed_files)}")
             print(f"Example installed file: {installed_files[0]}")
+
+            print("-" * 50)
+            print("Done.")
+
+            # ==================================================================
+            # Example 9: Query Aconfig Consumers
+            # ==================================================================
+            query_packages = ["com.android.settings.flags"]
+            print(f"\n[9] Querying GetAconfigConsumers (Packages: {query_packages})")
+            print("-" * 50)
+
+            results = client.GetAconfigConsumers(aconfig_packages=query_packages)
+            for res in results:
+                print(f"Package: {res.package_name}")
+                if res.HasField("aconfig_declaration"):
+                    print(f"  Declaration: {res.aconfig_declaration.name}")
+                print(f"  Consumers ({len(res.consumers)}): {[c.name for c in res.consumers[:10]]}")
+                if len(res.consumers) > 10:
+                    print(f"    ... and {len(res.consumers) - 10} more")
 
             print("-" * 50)
             print("Done.")

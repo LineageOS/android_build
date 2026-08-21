@@ -24,6 +24,10 @@ $(call json_start)
       $(call add_json_str_array, $v, $($v)) \
     )
   $(call end_json_map)
+  $(call add_json_map,flags)
+    $(foreach flag,$(_ALL_RELEASE_FLAGS),\
+      $(call add_json_str,$(flag),$(_ALL_RELEASE_FLAGS.$(flag).VALUE)))
+  $(call end_json_map)
 $(call json_end)
 
 _CONFIG_1_JSON := $(SOONG_OUT_DIR)/soong_api/$(TARGET_PRODUCT)/config-1.json

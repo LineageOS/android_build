@@ -303,6 +303,26 @@ class SoongApiClient:
         response = self.stub.GetAconfigDependencies(request)
         return response.dependencies
 
+    def GetAconfigConsumers(self, aconfig_packages=None):
+        """
+        Query downstream aconfig consumers for the specified aconfig package(s).
+        Args:
+            aconfig_packages (str or list of str): Aconfig package name(s).
+        Returns:
+            list of AconfigConsumers: A list of consumer results.
+        """
+        if not aconfig_packages:
+            raise ValueError("The 'aconfig_packages' argument is required for GetAconfigConsumers.")
+
+        if isinstance(aconfig_packages, str):
+            aconfig_packages = [aconfig_packages]
+
+        request = soong_api_pb2.GetAconfigConsumersRequest(
+            aconfig_packages=aconfig_packages
+        )
+        response = self.stub.GetAconfigConsumers(request)
+        return response.aconfig_consumers
+
     # --- Internal Methods ---
 
     def _check_os(self):

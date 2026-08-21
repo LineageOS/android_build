@@ -103,7 +103,6 @@ import android.util.Log;
 {{ -endif }}{#- end of runtime_lookup_required #}
 {{ for flag in overridable_flag_elements }}
     @Override
-    @com.android.aconfig.annotations.AconfigFlagAccessor
     @android.annotation.ChecksFlag(Flags.FLAG_{flag.flag_name_constant_suffix})
     public {flag.type_info.type_name} {flag.method_name}() \{
 {{ -if flag.is_read_write }}

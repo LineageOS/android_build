@@ -26,6 +26,7 @@ import com.android.soong.api.proto.Module;
 import com.android.soong.api.proto.InstalledFile;
 import com.android.soong.api.proto.Origin;
 import com.android.soong.api.proto.ModuleAconfigDependencies;
+import com.android.soong.api.proto.AconfigConsumers;
 import java.io.File;
 import java.nio.file.Path;
 import java.nio.file.Paths;
@@ -625,5 +626,119 @@ public class ServiceImpl implements Service {
       deps.add(module.getAconfigLibraryInfo().getAconfigDeclarations());
     }
     return deps;
+  }
+
+  /**
+   * Returns modules that transitively consume the specified aconfig packages.
+   *
+   * <p>This method builds an in-memory reverse dependency graph by traversing all modules and
+   * performs top-down Breadth-First Search (BFS) starting from the matched aconfig_declarations.
+   */
+  @Override
+  public List<AconfigConsumers> getAconfigConsumers(
+      String buildId, String target, List<String> aconfigPackages) throws Exception {
+    List<AconfigConsumers> results = new ArrayList<>();
+    if (aconfigPackages == null || aconfigPackages.isEmpty()) {
+      return results;
+    }
+
+    List<Module> allModules = dao.getAllModules(buildId, target);
+
+    // Pass 1: Index aconfig_declarations modules by package and map their short names to FQNs.
+    // In Android.bp, aconfig codegen libraries (e.g. java_aconfig_library) declare dependencies
+    // using short names (e.g. aconfig_declarations: "settings_flags_decl"). We pre-index
+    // declarations to FQNs so reverseDeps can be uniformly constructed with pure FQN keys.
+    Map<String, String> declShortNameToFqn = new HashMap<>();
+    Map<String, Module> packageToDeclModule = new HashMap<>();
+    for (Module m : allModules) {
+      if (m.hasAconfigDeclarationsInfo()) {
+        declShortNameToFqn.put(m.getName(), getModuleFqn(m));
+        String pkg = m.getAconfigDeclarationsInfo().getPackageName();
+        if (!pkg.isEmpty()) {
+          packageToDeclModule.put(pkg, m);
+        }
+      }
+    }
+
+    // Pass 2: Invert dependency edges to construct the reverse dependency graph with normalized
+    // FQN keys.
+    Map<String, List<Module>> reverseDeps = new HashMap<>();
+    for (Module m : allModules) {
+      for (String dep : getDependencies(m)) {
+        if (!dep.isEmpty()) {
+          String resolvedDep = declShortNameToFqn.getOrDefault(dep, dep);
+          reverseDeps.computeIfAbsent(resolvedDep, k -> new ArrayList<>()).add(m);
+        }
+      }
+    }
+
+    // Process queries by aconfig_packages
+    for (String pkgName : aconfigPackages) {
+      Module declModule = packageToDeclModule.get(pkgName);
+      if (declModule == null) {
+        throw new IllegalArgumentException("Aconfig package not found: " + pkgName);
+      }
+
+      AconfigConsumers.Builder builder =
+          AconfigConsumers.newBuilder()
+              .setPackageName(pkgName)
+              .setAconfigDeclaration(declModule);
+      List<Module> consumers =
+          findTransitiveConsumers(Collections.singletonList(declModule), reverseDeps);
+      builder.addAllConsumers(consumers);
+      results.add(builder.build());
+    }
+
+    return results;
+  }
+
+  private static String getModuleFqn(Module module) {
+    if (module.getPath().isEmpty() || ".".equals(module.getPath())) {
+      return module.getName();
+    }
+    return module.getPath() + ":" + module.getName();
+  }
+
+  /**
+   * Traverses the reverse dependency graph using Breadth-First Search (BFS) to find all downstream
+   * consumer modules that transitively depend on the starting root declaration modules.
+   *
+   * @param rootModules The initial aconfig_declarations module(s) to start traversing from.
+   * @param reverseDeps The in-memory reverse dependency graph (dependency FQN -> list of
+   *     consumers).
+   * @return A list of all unique downstream modules that depend on the root modules.
+   */
+  private static List<Module> findTransitiveConsumers(
+      List<Module> rootModules, Map<String, List<Module>> reverseDeps) {
+    List<Module> consumers = new ArrayList<>();
+    Set<String> visited = new HashSet<>();
+    List<Module> currentLevel = new ArrayList<>();
+
+    // Initialize the BFS starting level with the root declaration modules.
+    for (Module root : rootModules) {
+      visited.add(root.getId());
+      currentLevel.add(root);
+    }
+
+    // Traverse the graph level-by-level (BFS).
+    while (!currentLevel.isEmpty()) {
+      List<Module> nextLevel = new ArrayList<>();
+      for (Module current : currentLevel) {
+        String fqn = getModuleFqn(current);
+        List<Module> directConsumers = reverseDeps.get(fqn);
+        if (directConsumers != null) {
+          for (Module consumer : directConsumers) {
+            // Avoid cycles or duplicate visits using the unique module database ID.
+            if (visited.add(consumer.getId())) {
+              consumers.add(consumer);
+              nextLevel.add(consumer);
+            }
+          }
+        }
+      }
+      currentLevel = nextLevel;
+    }
+
+    return consumers;
   }
 }

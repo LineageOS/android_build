@@ -464,6 +464,27 @@ message AconfigLibraryInfo {
   string aconfig_declarations = 1;
 }
 
+// A resolved set of aconfig dependencies for a target module.
+message ModuleAconfigDependencies {
+  // Fully Qualified Name of the starting module.
+  string module_fqn = 1;
+
+  // List of resolved aconfig_declarations modules.
+  repeated Module aconfig_declarations = 2;
+}
+
+// A resolved set of downstream consumers for an aconfig package.
+message AconfigConsumers {
+  // The queried aconfig package name (e.g. "com.android.settings.flags").
+  string package_name = 1;
+
+  // The unique resolved aconfig_declarations module for this package.
+  Module aconfig_declaration = 2;
+
+  // List of downstream consumer modules that transitively depend on this aconfig package.
+  repeated Module consumers = 3;
+}
+
 // ==========================================
 // Test Configuration Properties
 // ==========================================
@@ -585,12 +606,4 @@ message TestModulePlan {
   repeated string module_args = 4;
 }
 
-// A resolved set of aconfig dependencies for a target module.
-message ModuleAconfigDependencies {
-  // Fully Qualified Name of the starting module.
-  string module_fqn = 1;
-
-  // List of resolved aconfig_declarations modules.
-  repeated Module aconfig_declarations = 2;
-}
 

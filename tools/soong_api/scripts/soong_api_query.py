@@ -187,6 +187,12 @@ Usage Examples:
                 request = soong_api_pb2.GetAconfigDependenciesRequest(module_fqns=module_fqns)
                 return self.stub.GetAconfigDependencies(request).dependencies
 
+            def GetAconfigConsumers(self, aconfig_packages=None):
+                request = soong_api_pb2.GetAconfigConsumersRequest(
+                    aconfig_packages=aconfig_packages or []
+                )
+                return self.stub.GetAconfigConsumers(request).aconfig_consumers
+
         remote_client = RemoteClient(stub)
         self._execute_query(remote_client, method_name, raw_params)
 
@@ -212,6 +218,8 @@ Usage Examples:
                     current_key = "ids"
                 elif current_key == "module_fqn" or current_key == "module_fqns":
                     current_key = "module_fqns"
+                elif current_key == "aconfig_package" or current_key == "aconfig_packages":
+                    current_key = "aconfig_packages"
 
                 params[current_key] = []
             elif current_key:

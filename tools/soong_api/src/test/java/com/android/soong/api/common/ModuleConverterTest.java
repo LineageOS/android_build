@@ -21,10 +21,12 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 
+import com.android.soong.api.proto.Config;
 import com.android.soong.api.proto.Module;
 import com.android.soong.api.proto.TestConfig;
 import com.android.soong.api.proto.TestOwnershipInfo;
 import com.android.soong.api.proto.ClassOwner;
+import java.util.List;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.JUnit4;
@@ -452,4 +454,46 @@ public class ModuleConverterTest {
         assertEquals("bin/sh", pair2.getSymlinkTarget());
         assertTrue(pair2.getIsDirectory());
     }
+
+    @Test
+    public void testConvertToConfig_withFlags() {
+        String jsonConfig1 = """
+                {
+                  "product": {
+                    "PRODUCT_NAME": "cf_x86_64_phone",
+                    "PRODUCT_DEVICE": "vsoc_x86_64"
+                  },
+                  "flags": {
+                    "RELEASE_PLATFORM_VERSION": "AP2A",
+                    "RELEASE_PIXEL_TC_SERVICE_ENABLED": "false"
+                  }
+                }
+                """;
+        String jsonConfig2 = """
+                {
+                  "build": {
+                    "PRODUCT_OUT": "out/target/product/vsoc_x86_64",
+                    "SOONG_OUT_DIR": "out/soong"
+                  }
+                }
+                """;
+
+        Config config = ModuleConverter.convertToConfig(List.of(jsonConfig1, jsonConfig2));
+
+        assertNotNull(config);
+        assertEquals(3, config.getGroupsCount());
+
+        assertTrue(config.containsGroups("product"));
+        assertEquals("cf_x86_64_phone", config.getGroupsOrThrow("product").getPropertiesOrThrow("PRODUCT_NAME").getSingleValue());
+        assertEquals("vsoc_x86_64", config.getGroupsOrThrow("product").getPropertiesOrThrow("PRODUCT_DEVICE").getSingleValue());
+
+        assertTrue(config.containsGroups("flags"));
+        assertEquals("AP2A", config.getGroupsOrThrow("flags").getPropertiesOrThrow("RELEASE_PLATFORM_VERSION").getSingleValue());
+        assertEquals("false", config.getGroupsOrThrow("flags").getPropertiesOrThrow("RELEASE_PIXEL_TC_SERVICE_ENABLED").getSingleValue());
+
+        assertTrue(config.containsGroups("build"));
+        assertEquals("out/target/product/vsoc_x86_64", config.getGroupsOrThrow("build").getPropertiesOrThrow("PRODUCT_OUT").getSingleValue());
+        assertEquals("out/soong", config.getGroupsOrThrow("build").getPropertiesOrThrow("SOONG_OUT_DIR").getSingleValue());
+    }
 }
+

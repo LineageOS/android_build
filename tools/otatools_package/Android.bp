@@ -207,6 +207,7 @@ cc_genrule {
         default: [],
     }) + select(soong_config_variable("otatools", "use_otatools_recovery_signing_tools"), {
         true: [
+            ":sign_ota_recovery_image",
             ":sign_recovery_image",
             ":signing_utils",
         ],
