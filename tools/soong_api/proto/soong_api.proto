@@ -56,6 +56,9 @@ service SnapiService {
 
   // Returns aconfig dependencies for the specified modules.
   rpc GetAconfigDependencies(GetAconfigDependenciesRequest) returns (GetAconfigDependenciesResponse);
+
+  // Returns modules that consume the specified aconfig declarations or packages.
+  rpc GetAconfigConsumers(GetAconfigConsumersRequest) returns (GetAconfigConsumersResponse);
 }
 
 // Request for GetAllModules.
@@ -169,4 +172,20 @@ message GetAconfigDependenciesResponse {
   // A list of resolved dependencies for each matched module variant
   repeated ModuleAconfigDependencies dependencies = 1;
 }
+
+// Request for GetAconfigConsumers
+message GetAconfigConsumersRequest {
+  string build_id = 1;
+  string target = 2;
+  // Target aconfig package names (e.g. "com.android.settings.flags").
+  // Aconfig package names are globally unique across the Android platform.
+  repeated string aconfig_packages = 3;
+}
+
+// Response for GetAconfigConsumers
+message GetAconfigConsumersResponse {
+  // A list of consumers for each aconfig package.
+  repeated AconfigConsumers aconfig_consumers = 1;
+}
+
 

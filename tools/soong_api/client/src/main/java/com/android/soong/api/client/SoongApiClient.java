@@ -38,6 +38,9 @@ import com.android.soong.api.proto.GetConfigResponse;
 import com.android.soong.api.proto.GetAconfigDependenciesRequest;
 import com.android.soong.api.proto.GetAconfigDependenciesResponse;
 import com.android.soong.api.proto.ModuleAconfigDependencies;
+import com.android.soong.api.proto.GetAconfigConsumersRequest;
+import com.android.soong.api.proto.GetAconfigConsumersResponse;
+import com.android.soong.api.proto.AconfigConsumers;
 import com.android.soong.api.proto.SnapiServiceGrpc;
 import io.grpc.ManagedChannel;
 import io.grpc.ManagedChannelBuilder;
@@ -267,6 +270,20 @@ public class SoongApiClient implements AutoCloseable {
         GetAconfigDependenciesRequest request =
             GetAconfigDependenciesRequest.newBuilder().addAllModuleFqns(moduleFqns).build();
         return blockingStub.getAconfigDependencies(request).getDependenciesList();
+    }
+
+    /**
+     * Query downstream aconfig consumers for the specified aconfig package(s).
+     *
+     * @param aconfigPackages A list of aconfig package names.
+     * @return A list of consumer results.
+     */
+    public List<AconfigConsumers> getAconfigConsumers(List<String> aconfigPackages) {
+        GetAconfigConsumersRequest.Builder builder = GetAconfigConsumersRequest.newBuilder();
+        if (aconfigPackages != null) {
+            builder.addAllAconfigPackages(aconfigPackages);
+        }
+        return blockingStub.getAconfigConsumers(builder.build()).getAconfigConsumersList();
     }
 
     // --- Lifecycle and Internal Management Methods ---

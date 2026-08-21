@@ -37,6 +37,9 @@ import com.android.soong.api.proto.SnapiServiceGrpc;
 import com.android.soong.api.proto.Module;
 import com.android.soong.api.proto.GetAconfigDependenciesRequest;
 import com.android.soong.api.proto.GetAconfigDependenciesResponse;
+import com.android.soong.api.proto.GetAconfigConsumersRequest;
+import com.android.soong.api.proto.GetAconfigConsumersResponse;
+import com.android.soong.api.proto.AconfigConsumers;
 import io.grpc.StatusRuntimeException;
 
 import com.android.soong.api.service.Service;
@@ -93,14 +96,17 @@ public class ServerTest {
             String jsonDisplayDecl = "{\"name\": \"display_flags_decl\", \"type\": \"aconfig_declarations\", \"aconfig_declaration_package\": \"com.android.display.flags\", \"aconfig_declaration_container\": \"system\"}";
             stmt.execute(String.format("INSERT INTO modules (name, type, metadata) VALUES ('display_flags_decl', 'aconfig_declarations', '%s')", jsonDisplayDecl));
 
-            String jsonSettingsLib = "{\"name\": \"settings_flags_java_lib\", \"type\": \"java_aconfig_library\", \"aconfig_declarations\": \"settings_flags_decl\"}";
+            String jsonSettingsLib = "{\"name\": \"settings_flags_java_lib\", \"type\": \"java_aconfig_library\", \"path\": \"packages/apps/Settings/aconfig\", \"aconfig_declarations\": \"settings_flags_decl\"}";
             stmt.execute(String.format("INSERT INTO modules (name, type, metadata) VALUES ('settings_flags_java_lib', 'java_aconfig_library', '%s')", jsonSettingsLib));
 
-            String jsonDisplayLib = "{\"name\": \"display_flags_java_lib\", \"type\": \"java_aconfig_library\", \"aconfig_declarations\": \"display_flags_decl\"}";
+            String jsonDisplayLib = "{\"name\": \"display_flags_java_lib\", \"type\": \"java_aconfig_library\", \"path\": \"packages/modules/Display/aconfig\", \"aconfig_declarations\": \"display_flags_decl\"}";
             stmt.execute(String.format("INSERT INTO modules (name, type, metadata) VALUES ('display_flags_java_lib', 'java_aconfig_library', '%s')", jsonDisplayLib));
 
-            String jsonAppTest = "{\"name\": \"app_test\", \"type\": \"android_app\", \"path\": \"src/app_test\", \"language\": \"java\", \"static_libs\": [\"settings_flags_java_lib\", \"display_flags_java_lib\"]}";
+            String jsonAppTest = "{\"name\": \"app_test\", \"type\": \"android_app\", \"path\": \"src/app_test\", \"language\": \"java\", \"static_libs\": [\"packages/apps/Settings/aconfig:settings_flags_java_lib\", \"packages/modules/Display/aconfig:display_flags_java_lib\"]}";
             stmt.execute(String.format("INSERT INTO modules (name, type, metadata) VALUES ('app_test', 'android_app', '%s')", jsonAppTest));
+
+            String jsonCtsTest = "{\"name\": \"CtsSettingsTestCases\", \"type\": \"android_test\", \"path\": \"cts/tests/tests/settings\", \"language\": \"java\", \"static_libs\": [\"packages/apps/Settings/aconfig:settings_flags_java_lib\"]}";
+            stmt.execute(String.format("INSERT INTO modules (name, type, metadata) VALUES ('CtsSettingsTestCases', 'android_test', '%s')", jsonCtsTest));
 
             // Populate properties table for testing
             stmt.execute("CREATE TABLE properties (id INTEGER NOT NULL, module_id INTEGER NOT NULL, value TEXT NOT NULL)");
@@ -146,7 +152,7 @@ public class ServerTest {
 
         List<Module> modules = response.getModulesList();
 
-        assertEquals(7, modules.size());
+        assertEquals(8, modules.size());
         assertTrue(modules.stream().anyMatch(m -> m.getName().equals("libfoo")));
     }
 
@@ -246,5 +252,59 @@ public class ServerTest {
                 StatusRuntimeException.class,
                 () -> blockingStub.getAconfigDependencies(request));
         assertTrue(thrown.getMessage().contains("Invalid module FQN"));
+    }
+
+    @Test
+    public void testGetAconfigConsumers_returnsCorrectConsumers() {
+        GetAconfigConsumersRequest request = GetAconfigConsumersRequest.newBuilder()
+                .addAllAconfigPackages(List.of("com.android.settings.flags"))
+                .build();
+
+        GetAconfigConsumersResponse response = blockingStub.getAconfigConsumers(request);
+        List<AconfigConsumers> results = response.getAconfigConsumersList();
+
+        assertEquals(1, results.size());
+        AconfigConsumers res = results.get(0);
+        assertEquals("com.android.settings.flags", res.getPackageName());
+
+        assertTrue(res.hasAconfigDeclaration());
+        assertEquals("settings_flags_decl", res.getAconfigDeclaration().getName());
+
+        List<Module> consumers = res.getConsumersList();
+        assertEquals(3, consumers.size());
+        assertTrue(consumers.stream().anyMatch(m -> m.getName().equals("settings_flags_java_lib")));
+        assertTrue(consumers.stream().anyMatch(m -> m.getName().equals("app_test")));
+        assertTrue(consumers.stream().anyMatch(m -> m.getName().equals("CtsSettingsTestCases")));
+    }
+
+    @Test
+    public void testGetAconfigConsumers_batchQuery() {
+        GetAconfigConsumersRequest request = GetAconfigConsumersRequest.newBuilder()
+                .addAllAconfigPackages(List.of("com.android.settings.flags", "com.android.display.flags"))
+                .build();
+
+        GetAconfigConsumersResponse response = blockingStub.getAconfigConsumers(request);
+        List<AconfigConsumers> results = response.getAconfigConsumersList();
+
+        assertEquals(2, results.size());
+        assertEquals("com.android.settings.flags", results.get(0).getPackageName());
+        assertEquals("settings_flags_decl", results.get(0).getAconfigDeclaration().getName());
+        assertEquals(3, results.get(0).getConsumersCount());
+
+        assertEquals("com.android.display.flags", results.get(1).getPackageName());
+        assertEquals("display_flags_decl", results.get(1).getAconfigDeclaration().getName());
+        assertEquals(2, results.get(1).getConsumersCount());
+    }
+
+    @Test
+    public void testGetAconfigConsumers_throwsErrorForUnknownPackage() {
+        GetAconfigConsumersRequest request = GetAconfigConsumersRequest.newBuilder()
+                .addAllAconfigPackages(List.of("com.android.unknown.flags"))
+                .build();
+
+        StatusRuntimeException thrown = org.junit.Assert.assertThrows(
+                StatusRuntimeException.class,
+                () -> blockingStub.getAconfigConsumers(request));
+        assertTrue(thrown.getMessage().contains("Aconfig package not found"));
     }
 }

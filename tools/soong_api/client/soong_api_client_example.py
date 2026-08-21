@@ -175,6 +175,25 @@ def main():
             print("-" * 50)
             print("Done.")
 
+            # ==================================================================
+            # Example 9: Query Aconfig Consumers
+            # ==================================================================
+            query_packages = ["com.android.settings.flags"]
+            print(f"\n[9] Querying GetAconfigConsumers (Packages: {query_packages})")
+            print("-" * 50)
+
+            results = client.GetAconfigConsumers(aconfig_packages=query_packages)
+            for res in results:
+                print(f"Package: {res.package_name}")
+                if res.HasField("aconfig_declaration"):
+                    print(f"  Declaration: {res.aconfig_declaration.name}")
+                print(f"  Consumers ({len(res.consumers)}): {[c.name for c in res.consumers[:10]]}")
+                if len(res.consumers) > 10:
+                    print(f"    ... and {len(res.consumers) - 10} more")
+
+            print("-" * 50)
+            print("Done.")
+
     except Exception as e:
         print(f"Fatal Error: {e}", file=sys.stderr)
         sys.exit(1)
