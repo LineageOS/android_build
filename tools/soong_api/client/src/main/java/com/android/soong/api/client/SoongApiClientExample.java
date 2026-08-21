@@ -141,6 +141,24 @@ public class SoongApiClientExample {
             System.out.println("linker_config_files = " + listStr);
 
             // ==========================================
+            // Example 4B: Query Release Flags
+            // ==========================================
+            System.out.println("\n[4B] Querying Release Flags from Configuration");
+            System.out.println("--------------------------------------------------");
+
+            if (config.containsGroups("flags")) {
+                var flagsGroup = config.getGroupsOrThrow("flags");
+                var flagsMap = flagsGroup.getPropertiesMap();
+                System.out.println("Total Release Flags: " + flagsMap.size());
+                System.out.println("Sample Release Flags (First 10):");
+                flagsMap.entrySet().stream().sorted(Map.Entry.comparingByKey()).limit(10).forEach(entry -> {
+                    System.out.println("  " + entry.getKey() + " = " + entry.getValue().getSingleValue());
+                });
+            } else {
+                System.out.println("No 'flags' group found in config.");
+            }
+
+            // ==========================================
             // Example 5: Query by Database IDs
             // ==========================================
             List<String> queryIds = Arrays.asList("1", "2");
