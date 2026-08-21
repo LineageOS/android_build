@@ -90,8 +90,6 @@ _board_strip_readonly_list += BOARD_ODM_DLKMIMAGE_FILE_SYSTEM_TYPE
 _board_strip_readonly_list += BOARD_SYSTEM_DLKMIMAGE_PARTITION_SIZE
 _board_strip_readonly_list += BOARD_SYSTEM_DLKMIMAGE_FILE_SYSTEM_TYPE
 _board_strip_readonly_list += BOARD_PVMFWIMAGE_PARTITION_SIZE
-_board_strip_readonly_list += BOARD_ANDROID_ESPIMAGE_PARTITION_SIZE
-_board_strip_readonly_list += BOARD_ANDROID_ESPIMAGE_FILE_SYSTEM_TYPE
 
 # Logical partitions related variables.
 _board_strip_readonly_list += BOARD_SYSTEMIMAGE_PARTITION_RESERVED_SIZE
@@ -652,13 +650,6 @@ else ifeq ($(PRODUCT_BUILD_USERDATA_IMAGE),true)
   BUILDING_USERDATA_IMAGE := true
 endif
 .KATI_READONLY := BUILDING_USERDATA_IMAGE
-
-# Are we building an ESP image
-BUILDING_ANDROID_ESP_IMAGE :=
-ifeq ($(PRODUCT_BUILD_ANDROID_ESP_IMAGE),true)
-  BUILDING_ANDROID_ESP_IMAGE := true
-endif
-.KATI_READONLY := BUILDING_ANDROID_ESP_IMAGE
 
 # Are we building a vbmeta image
 BUILDING_VBMETA_IMAGE := true

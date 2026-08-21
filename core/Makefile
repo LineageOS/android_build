@@ -2288,14 +2288,9 @@ $(call add-common-flags-to-image-props,$(1),$(2))
 endef
 
 # $(1): the path of the output dictionary file
-# $(2): a subset of "system vendor cache userdata product system_ext oem odm vendor_dlkm odm_dlkm system_dlkm android_esp"
+# $(2): a subset of "system vendor cache userdata product system_ext oem odm vendor_dlkm odm_dlkm system_dlkm"
 # $(3): additional "key=value" pairs to append to the dictionary file.
 define generate-image-prop-dictionary
-$(if $(filter $(2),android_esp),\
-    $(if $(BOARD_ANDROID_ESPIMAGE_FILE_SYSTEM_TYPE),$(hide) echo "android_esp_fs_type=$(BOARD_ANDROID_ESPIMAGE_FILE_SYSTEM_TYPE)" >> $(1))\
-    $(if $(BOARD_ANDROID_ESPIMAGE_PARTITION_SIZE),$(hide) echo "android_esp_size=$(BOARD_ANDROID_ESPIMAGE_PARTITION_SIZE)" >> $(1))\
-    $(call add-common-ro-flags-to-image-props,android_esp,$(1))\
-)
 $(if $(filter $(2),system),\
     $(if $(INTERNAL_SYSTEM_OTHER_PARTITION_SIZE),$(hide) echo "system_other_size=$(INTERNAL_SYSTEM_OTHER_PARTITION_SIZE)" >> $(1))
     $(if $(PRODUCT_SYSTEM_HEADROOM),$(hide) echo "system_headroom=$(PRODUCT_SYSTEM_HEADROOM)" >> $(1))
@@ -2348,7 +2343,6 @@ $(if $(filter $(2),oem),\
     $(call add-common-flags-to-image-props,oem,$(1))
 )
 $(hide) echo "ext_mkuserimg=$(notdir $(MKEXTUSERIMG))" >> $(1)
-$(hide) echo "mtools=mtools" >> $(1)
 
 $(if $(filter true,$(TARGET_USERIMAGES_USE_EXT2)),$(hide) echo "fs_type=ext2" >> $(1),
   $(if $(filter true,$(TARGET_USERIMAGES_USE_EXT3)),$(hide) echo "fs_type=ext3" >> $(1),
@@ -2490,9 +2484,6 @@ ifdef BUILDING_ODM_DLKM_IMAGE
 endif
 ifdef BUILDING_SYSTEM_DLKM_IMAGE
   PROP_DICTIONARY_IMAGES += system_dlkm
-endif
-ifeq ($(BUILDING_ANDROID_ESP_IMAGE),true)
-  PROP_DICTIONARY_IMAGES += android_esp
 endif
 define generate-userimage-prop-dictionary
   $(call generate-image-prop-dictionary,$(1),$(PROP_DICTIONARY_IMAGES),$(2))
@@ -5071,21 +5062,6 @@ $(eval $(call copy-one-file,$(INTERNAL_PVMFW_EMBEDDED_AVBKEY),$(INSTALLED_PVMFW_
 
 endif # BOARD_USES_PVMFWIMAGE
 
-# EFI System Partition image
-ifeq ($(BUILDING_ANDROID_ESP_IMAGE),true)
-INTERNAL_ANDROID_ESPIMAGE_FILES := $(call module-target-built-files,android_esp)
-INSTALLED_ANDROID_ESPIMAGE_TARGET := $(PRODUCT_OUT)/android_esp.img
-INSTALLED_ESPIMAGE_TARGET := $(INSTALLED_ANDROID_ESPIMAGE_TARGET)
-$(eval $(call copy-one-file,$(INTERNAL_ANDROID_ESPIMAGE_FILES),$(INSTALLED_ANDROID_ESPIMAGE_TARGET)))
-
-.PHONY: android_espimage espimage
-android_espimage espimage: $(INSTALLED_ANDROID_ESPIMAGE_TARGET)
-
-$(call declare-1p-container,$(INSTALLED_ANDROID_ESPIMAGE_TARGET),)
-$(call declare-container-license-deps,$(INSTALLED_ANDROID_ESPIMAGE_TARGET),$(INTERNAL_ANDROID_ESPIMAGE_FILES),$(PRODUCT_OUT)/:/)
-UNMOUNTED_NOTICE_VENDOR_DEPS += $(INSTALLED_ANDROID_ESPIMAGE_TARGET)
-endif
-
 # Returns a list of image targets corresponding to the given list of partitions. For example, it
 # returns "$(INSTALLED_PRODUCTIMAGE_TARGET)" for "product", or "$(INSTALLED_SYSTEMIMAGE_TARGET)
 # $(INSTALLED_VENDORIMAGE_TARGET)" for "system vendor".
@@ -6316,7 +6292,6 @@ INTERNAL_OTATOOLS_MODULES := \
   mkfs.erofs \
   mkf2fsuserimg \
   mksquashfs \
-  mtools \
   mkuserimg_mke2fs \
   ota_extractor \
   ota_from_target_files \
@@ -7071,7 +7046,6 @@ endif
 # directories are up-to-date.
 $(BUILT_TARGET_FILES_DIR): \
 	    $(INSTALLED_RADIOIMAGE_TARGET) \
-	    $(INSTALLED_ANDROID_ESPIMAGE_TARGET) \
 	    $(INSTALLED_RECOVERYIMAGE_TARGET) \
 	    $(INSTALLED_CACHEIMAGE_TARGET) \
 	    $(INSTALLED_DTBOIMAGE_TARGET) \
@@ -7475,12 +7449,6 @@ endif
 ifdef BOARD_PREBUILT_BOOTLOADER
 	$(hide) mkdir -p $(zip_root)/IMAGES
 	$(hide) cp $(INSTALLED_BOOTLOADER_MODULE) $(zip_root)/IMAGES/
-endif
-ifneq ($(INSTALLED_ANDROID_ESPIMAGE_TARGET),)
-	$(hide) mkdir -p $(zip_root)/IMAGES
-	$(hide) cp $(INSTALLED_ANDROID_ESPIMAGE_TARGET) $(zip_root)/IMAGES/
-	$(hide) mkdir -p $(zip_root)/ANDROID_ESP
-	$(hide) cp -R $(patsubst %.img,%,$(INTERNAL_ANDROID_ESPIMAGE_FILES))/* $(zip_root)/ANDROID_ESP/
 endif
 ifneq ($(strip $(BOARD_CUSTOMIMAGES_PARTITION_LIST)),)
 	$(hide) mkdir -p $(zip_root)/PREBUILT_IMAGES
@@ -8086,6 +8054,7 @@ INSTALLED_SUPERIMAGE_TARGET := $(PRODUCT_OUT)/super.img
 INSTALLED_SUPERIMAGE_DEPENDENCIES := $(LPMAKE) $(BUILD_SUPER_IMAGE) \
     $(foreach p, $(BOARD_SUPER_PARTITION_PARTITION_LIST), $(INSTALLED_$(call to-upper,$(p))IMAGE_TARGET))
 
+INSTALLED_ESPIMAGE_TARGET := $(PRODUCT_OUT)/esp.img
 
 ifdef BUILDING_SYSTEM_OTHER_IMAGE
 ifneq ($(filter system,$(BOARD_SUPER_PARTITION_PARTITION_LIST)),)
@@ -8552,7 +8521,7 @@ endif
 # ---------------------------------
 
 ifneq (,$(strip $(PACK_DESKTOP_ESP_IMAGE)))
-  PACK_IMAGE_DEPS += $(INSTALLED_ANDROID_ESPIMAGE_TARGET)
+  PACK_IMAGE_DEPS += $(INSTALLED_ESPIMAGE_TARGET)
 endif # PACK_DESKTOP_ESP_IMAGE
 
 ifneq ($(filter dtbo, $(AB_OTA_PARTITIONS)),)

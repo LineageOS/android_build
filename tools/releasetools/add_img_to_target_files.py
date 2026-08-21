@@ -947,7 +947,6 @@ def AddImagesToTargetFiles(filename):
   has_system_ext = HasPartition("system_ext")
   has_system = HasPartition("system")
   has_system_other = HasPartition("system_other")
-  has_android_esp = HasPartition("android_esp")
   has_userdata = OPTIONS.info_dict.get("building_userdata_image") == "true"
   has_cache = OPTIONS.info_dict.get("building_cache_image") == "true"
 
@@ -1066,20 +1065,6 @@ def AddImagesToTargetFiles(filename):
       banner(partition)
       partitions[partition] = add_func(output_zip, *add_args)
 
-  def AddAndroidEsp(output_zip):
-    """Turn the ANDROID_ESP/ directory into an android_esp.img image."""
-    img = OutputFile(
-        output_zip, OPTIONS.input_tmp, "IMAGES", "android_esp.img")
-    if os.path.exists(img.name):
-      logger.info("android_esp.img already exists; not rebuilding")
-      return img.name
-
-    # CreateImage expects the input directory to contain a subdirectory named
-    # after the partition in uppercase.
-    # In target_files, the staging dir is ANDROID_ESP/
-    CreateImage(OPTIONS.input_tmp, OPTIONS.info_dict, "android_esp", img)
-    return img.name
-
   add_partition_calls = (
       ("system", has_system, AddSystem, [recovery_image, boot_image]),
       ("vendor", has_vendor, AddVendor, [recovery_image, boot_image]),
@@ -1090,7 +1075,6 @@ def AddImagesToTargetFiles(filename):
       ("odm_dlkm", has_odm_dlkm, AddOdmDlkm, []),
       ("system_dlkm", has_system_dlkm, AddSystemDlkm, []),
       ("system_other", has_system_other, AddSystemOther, []),
-      ("android_esp", has_android_esp, AddAndroidEsp, []),
   )
   # If output_zip exists, each add_partition_calls writes bytes to the same output_zip,
   # which is not thread-safe. So, run them in serial if output_zip exists.
