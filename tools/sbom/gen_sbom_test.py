@@ -38,7 +38,7 @@ class GenSbomTest(unittest.TestCase):
   def tearDown(self):
     self.test_dir.cleanup()
 
-  @patch('compliance_metadata.MetadataDb')
+  @patch('compliance_metadata.SoongApiMetadata')
   @patch('gen_sbom.checksum')
   @patch('os.path.isfile')
   @patch('os.path.islink')
@@ -62,7 +62,6 @@ class GenSbomTest(unittest.TestCase):
             'whole_static_dep_files': ''
         }
     ]
-    mock_db.get_soong_module_of_installed_file.return_value = None
 
     mock_isfile.return_value = True
     mock_islink.return_value = False
@@ -76,6 +75,7 @@ class GenSbomTest(unittest.TestCase):
         '--metadata', 'dummy.db',
         '--product_out', 'out/target/product/vsoc_x86_64',
         '--soong_out', 'out/soong',
+        '--snapi',
         '--build_version', '12345',
         '--product_mfr', 'Google',
         '--json'
