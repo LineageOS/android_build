@@ -64,7 +64,7 @@ class SoongApiClient:
         if not rebuild and db_path and server_path:
             # No need to probe env, for running in ninja
             rebuild = False
-            self.server_path = server_path
+            self.server_path = Path(server_path)
         else:
             self._check_os()
             self.android_top = self._find_android_top()
