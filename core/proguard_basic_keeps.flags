@@ -1,5 +1,6 @@
-# Preserve line number information for debugging stack traces.
--keepattributes SourceFile,LineNumberTable
+# Keep the source file attribute for non-optimized builds to avoid the need for stack trace
+# deobfuscation.
+-keepattributes SourceFile
 
 # Annotations are implemented as attributes, so we have to explicitly keep them.
 # Keep all runtime-visible annotations like RuntimeVisibleParameterAnnotations
