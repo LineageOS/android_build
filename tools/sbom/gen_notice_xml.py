@@ -63,6 +63,7 @@ def get_args():
   parser.add_argument('--snapi', action='store_true', default=False, help='Use Soong API database for SBOM generation.')
   parser.add_argument('--product_out', required=True, help='The path of PRODUCT_OUT, e.g. out/target/product/vsoc_x86_64.')
   parser.add_argument('--soong_out', required=True, help='The path of Soong output directory, e.g. out/soong')
+  parser.add_argument('--server_path', help='The path of soong_api_server binary')
 
   return parser.parse_args()
 
@@ -145,7 +146,7 @@ def main():
 
   global db
   if args.snapi:
-    db = compliance_metadata.SoongApiMetadata(args.metadata)
+    db = compliance_metadata.SoongApiMetadata(args.metadata, args.server_path)
   else:
     db = compliance_metadata.MetadataDb(args.metadata)
   if args.debug:
