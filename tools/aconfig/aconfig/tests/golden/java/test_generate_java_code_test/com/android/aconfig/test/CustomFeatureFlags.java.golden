@@ -27,77 +27,66 @@ public class CustomFeatureFlags implements FeatureFlags {
 
 
     @Override
-    @android.annotation.ChecksFlag(Flags.FLAG_DISABLED_RO)
     public boolean disabledRo() {
         return getValue(Flags.FLAG_DISABLED_RO,
             FeatureFlags::disabledRo);
     }
 
     @Override
-    @android.annotation.ChecksFlag(Flags.FLAG_DISABLED_RW)
     public boolean disabledRw() {
         return getValue(Flags.FLAG_DISABLED_RW,
             FeatureFlags::disabledRw);
     }
 
     @Override
-    @android.annotation.ChecksFlag(Flags.FLAG_DISABLED_RW_EXPORTED)
     public boolean disabledRwExported() {
         return getValue(Flags.FLAG_DISABLED_RW_EXPORTED,
             FeatureFlags::disabledRwExported);
     }
 
     @Override
-    @android.annotation.ChecksFlag(Flags.FLAG_DISABLED_RW_IN_OTHER_NAMESPACE)
     public boolean disabledRwInOtherNamespace() {
         return getValue(Flags.FLAG_DISABLED_RW_IN_OTHER_NAMESPACE,
             FeatureFlags::disabledRwInOtherNamespace);
     }
 
     @Override
-    @android.annotation.ChecksFlag(Flags.FLAG_ENABLED_FIXED_RO)
     public boolean enabledFixedRo() {
         return getValue(Flags.FLAG_ENABLED_FIXED_RO,
             FeatureFlags::enabledFixedRo);
     }
 
     @Override
-    @android.annotation.ChecksFlag(Flags.FLAG_ENABLED_FIXED_RO_EXPORTED)
     public boolean enabledFixedRoExported() {
         return getValue(Flags.FLAG_ENABLED_FIXED_RO_EXPORTED,
             FeatureFlags::enabledFixedRoExported);
     }
 
     @Override
-    @android.annotation.ChecksFlag(Flags.FLAG_ENABLED_RO)
     public boolean enabledRo() {
         return getValue(Flags.FLAG_ENABLED_RO,
             FeatureFlags::enabledRo);
     }
 
     @Override
-    @android.annotation.ChecksFlag(Flags.FLAG_ENABLED_RO_EXPORTED)
     public boolean enabledRoExported() {
         return getValue(Flags.FLAG_ENABLED_RO_EXPORTED,
             FeatureFlags::enabledRoExported);
     }
 
     @Override
-    @android.annotation.ChecksFlag(Flags.FLAG_ENABLED_RW)
     public boolean enabledRw() {
         return getValue(Flags.FLAG_ENABLED_RW,
             FeatureFlags::enabledRw);
     }
 
     @Override
-    @android.annotation.ChecksFlag(Flags.FLAG_RO_INT_FLAG)
     public long roIntFlag() {
         return getGenericValue(Flags.FLAG_RO_INT_FLAG,
             FeatureFlags::roIntFlag);
     }
 
     @Override
-    @android.annotation.ChecksFlag(Flags.FLAG_RW_INT_FLAG)
     public long rwIntFlag() {
         return getGenericValue(Flags.FLAG_RW_INT_FLAG,
             FeatureFlags::rwIntFlag);

@@ -29,7 +29,6 @@ public final class FeatureFlagsImpl implements FeatureFlags {
     }
 
     @Override
-    @android.annotation.ChecksFlag(Flags.FLAG_DISABLED_RW_EXPORTED)
     public boolean disabledRwExported() {
         if (!isCached) {
             init();
@@ -38,7 +37,6 @@ public final class FeatureFlagsImpl implements FeatureFlags {
     }
 
     @Override
-    @android.annotation.ChecksFlag(Flags.FLAG_ENABLED_FIXED_RO_EXPORTED)
     public boolean enabledFixedRoExported() {
         if (!isCached) {
             init();
@@ -47,7 +45,6 @@ public final class FeatureFlagsImpl implements FeatureFlags {
     }
 
     @Override
-    @android.annotation.ChecksFlag(Flags.FLAG_ENABLED_RO_EXPORTED)
     public boolean enabledRoExported() {
         if (!isCached) {
             init();

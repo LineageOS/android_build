@@ -3,10 +3,8 @@ package com.android.aconfig.test;
 public interface FeatureFlags {
 
     @com.android.aconfig.annotations.AssumeFalseForR8
-    @android.annotation.ChecksFlag(Flags.FLAG_RO_GROUPED_FLAG)
     boolean roGroupedFlag();
 
-    @android.annotation.ChecksFlag(Flags.FLAG_RW_GROUPED_FLAG)
     boolean rwGroupedFlag();
 
 }

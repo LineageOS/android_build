@@ -10,17 +10,14 @@ public final class Flags {
     @android.annotation.Hide
     public static final String FLAG_ENABLED_RO_EXPORTED = "com.android.aconfig.test.enabled_ro_exported";
 
-    @android.annotation.ChecksFlag(FLAG_DISABLED_RW_EXPORTED)
     public static boolean disabledRwExported() {
         return FEATURE_FLAGS.disabledRwExported();
     }
 
-    @android.annotation.ChecksFlag(FLAG_ENABLED_FIXED_RO_EXPORTED)
     public static boolean enabledFixedRoExported() {
         return FEATURE_FLAGS.enabledFixedRoExported();
     }
 
-    @android.annotation.ChecksFlag(FLAG_ENABLED_RO_EXPORTED)
     public static boolean enabledRoExported() {
         return FEATURE_FLAGS.enabledRoExported();
     }

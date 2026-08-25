@@ -20,7 +20,6 @@ public interface FeatureFlags \{
 {{ -endif- }}
 {{ -endif- }}
 {{ -endif }}
-    @android.annotation.ChecksFlag(Flags.FLAG_{item.flag_name_constant_suffix})
     {item.type_info.type_name} {item.method_name}();
 {{ endfor }}
 }

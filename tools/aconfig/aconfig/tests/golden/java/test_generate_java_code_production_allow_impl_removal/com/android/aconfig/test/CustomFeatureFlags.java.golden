@@ -27,35 +27,30 @@ public class CustomFeatureFlags implements FeatureFlags {
 
 
     @Override
-    @android.annotation.ChecksFlag(Flags.FLAG_DISABLED_RW)
     public boolean disabledRw() {
         return getValue(Flags.FLAG_DISABLED_RW,
             FeatureFlags::disabledRw);
     }
 
     @Override
-    @android.annotation.ChecksFlag(Flags.FLAG_DISABLED_RW_EXPORTED)
     public boolean disabledRwExported() {
         return getValue(Flags.FLAG_DISABLED_RW_EXPORTED,
             FeatureFlags::disabledRwExported);
     }
 
     @Override
-    @android.annotation.ChecksFlag(Flags.FLAG_DISABLED_RW_IN_OTHER_NAMESPACE)
     public boolean disabledRwInOtherNamespace() {
         return getValue(Flags.FLAG_DISABLED_RW_IN_OTHER_NAMESPACE,
             FeatureFlags::disabledRwInOtherNamespace);
     }
 
     @Override
-    @android.annotation.ChecksFlag(Flags.FLAG_ENABLED_RW)
     public boolean enabledRw() {
         return getValue(Flags.FLAG_ENABLED_RW,
             FeatureFlags::enabledRw);
     }
 
     @Override
-    @android.annotation.ChecksFlag(Flags.FLAG_RW_INT_FLAG)
     public long rwIntFlag() {
         return getGenericValue(Flags.FLAG_RW_INT_FLAG,
             FeatureFlags::rwIntFlag);

@@ -30,14 +30,12 @@ public class CustomFeatureFlags implements FeatureFlags {
 
 
     @Override
-    @android.annotation.ChecksFlag(Flags.FLAG_MEMBER_FLAG_1)
     public boolean memberFlag1() {
         return getValue(Flags.FLAG_MEMBER_FLAG_1,
             FeatureFlags::memberFlag1);
     }
 
     @Override
-    @android.annotation.ChecksFlag(Flags.FLAG_MEMBER_FLAG_2)
     public boolean memberFlag2() {
         return getValue(Flags.FLAG_MEMBER_FLAG_2,
             FeatureFlags::memberFlag2);
