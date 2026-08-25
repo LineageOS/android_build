@@ -48,6 +48,7 @@ import pathlib
 import queue
 import metadata_file_pb2
 import sbom_data
+import sbom_utils
 import sbom_writers
 import sys
 
@@ -759,10 +760,10 @@ def main():
                                       files_analyzed=True)
   doc_name = args.build_version
   if args.unbundled_module:
-    doc_name = f'{args.build_version}/{args.unbundled_module}'
+    doc_name = f'prebuilt/{args.build_version}/{args.unbundled_module}'
 
   doc = sbom_data.Document(name=doc_name,
-                           namespace=f'https://spdx.google/android/{doc_name}',
+                           namespace=sbom_utils.generate_document_namespace(doc_name),
                            creators=[f'Organization: {args.product_mfr}',
                                      f'Tool: {AB_GEN_SBOM_TOOL}'],
                            describes=product_package_id)
