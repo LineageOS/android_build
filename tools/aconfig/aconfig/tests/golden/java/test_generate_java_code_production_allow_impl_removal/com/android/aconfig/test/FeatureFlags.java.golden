@@ -2,19 +2,14 @@ package com.android.aconfig.test;
 @android.annotation.Hide
 public interface FeatureFlags {
 
-    @android.annotation.ChecksFlag(Flags.FLAG_DISABLED_RW)
     boolean disabledRw();
 
-    @android.annotation.ChecksFlag(Flags.FLAG_DISABLED_RW_EXPORTED)
     boolean disabledRwExported();
 
-    @android.annotation.ChecksFlag(Flags.FLAG_DISABLED_RW_IN_OTHER_NAMESPACE)
     boolean disabledRwInOtherNamespace();
 
-    @android.annotation.ChecksFlag(Flags.FLAG_ENABLED_RW)
     boolean enabledRw();
 
-    @android.annotation.ChecksFlag(Flags.FLAG_RW_INT_FLAG)
     long rwIntFlag();
 
 }

@@ -54,7 +54,6 @@ public final class FeatureFlagsImpl implements FeatureFlags {
     }
 
     @Override
-    @android.annotation.ChecksFlag(Flags.FLAG_MEMBER_FLAG_1)
     public boolean memberFlag1() {
         if (!isCached) {
             init();
@@ -63,7 +62,6 @@ public final class FeatureFlagsImpl implements FeatureFlags {
     }
 
     @Override
-    @android.annotation.ChecksFlag(Flags.FLAG_MEMBER_FLAG_2)
     public boolean memberFlag2() {
         if (!isCached) {
             init();

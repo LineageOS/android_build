@@ -27,61 +27,50 @@ public final class Flags {
     public static final String FLAG_RW_INT_FLAG = "com.android.aconfig.test.rw_int_flag";
 
     @com.android.aconfig.annotations.AssumeFalseForR8
-    @android.annotation.ChecksFlag(FLAG_DISABLED_RO)
     public static boolean disabledRo() {
         return false;
     }
 
-    @android.annotation.ChecksFlag(FLAG_DISABLED_RW)
     public static boolean disabledRw() {
         return FEATURE_FLAGS.disabledRw();
     }
 
-    @android.annotation.ChecksFlag(FLAG_DISABLED_RW_EXPORTED)
     public static boolean disabledRwExported() {
         return FEATURE_FLAGS.disabledRwExported();
     }
 
-    @android.annotation.ChecksFlag(FLAG_DISABLED_RW_IN_OTHER_NAMESPACE)
     public static boolean disabledRwInOtherNamespace() {
         return FEATURE_FLAGS.disabledRwInOtherNamespace();
     }
 
     @com.android.aconfig.annotations.AssumeTrueForR8
-    @android.annotation.ChecksFlag(FLAG_ENABLED_FIXED_RO)
     public static boolean enabledFixedRo() {
         return true;
     }
 
     @com.android.aconfig.annotations.AssumeTrueForR8
-    @android.annotation.ChecksFlag(FLAG_ENABLED_FIXED_RO_EXPORTED)
     public static boolean enabledFixedRoExported() {
         return true;
     }
 
     @com.android.aconfig.annotations.AssumeTrueForR8
-    @android.annotation.ChecksFlag(FLAG_ENABLED_RO)
     public static boolean enabledRo() {
         return true;
     }
 
     @com.android.aconfig.annotations.AssumeTrueForR8
-    @android.annotation.ChecksFlag(FLAG_ENABLED_RO_EXPORTED)
     public static boolean enabledRoExported() {
         return true;
     }
 
-    @android.annotation.ChecksFlag(FLAG_ENABLED_RW)
     public static boolean enabledRw() {
         return FEATURE_FLAGS.enabledRw();
     }
 
-    @android.annotation.ChecksFlag(FLAG_RO_INT_FLAG)
     public static long roIntFlag() {
         return -11L;
     }
 
-    @android.annotation.ChecksFlag(FLAG_RW_INT_FLAG)
     public static long rwIntFlag() {
         return FEATURE_FLAGS.rwIntFlag();
     }
