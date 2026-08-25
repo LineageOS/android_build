@@ -2220,11 +2220,6 @@ ifneq ($(filter \
     $(BOARD_SYSTEM_DLKMIMAGE_FILE_SYSTEM_TYPE) \
   ,erofs),)
 INTERNAL_USERIMAGES_DEPS += $(MKEROFS)
-ifeq ($(BOARD_EROFS_USE_LEGACY_COMPRESSION),true)
-BOARD_EROFS_COMPRESSOR ?= "lz4"
-else
-BOARD_EROFS_COMPRESSOR ?= "lz4hc,9"
-endif
 endif
 
 ifneq ($(filter \
