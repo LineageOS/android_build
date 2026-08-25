@@ -17,4 +17,8 @@
 # Package Safety Evaluator optional system extension library and permission manifest
 PRODUCT_PACKAGES += \
     com.android.extensions.safetyevaluator \
-    safetyevaluator.extension.xml \
+    safetyevaluator.extension.xml
+
+# Add extension to the system_server jar
+PRODUCT_SYSTEM_SERVER_JARS += \
+    com.android.extensions.safetyevaluator
