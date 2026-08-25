@@ -21,8 +21,8 @@ use std::path::PathBuf;
 use tinytemplate::TinyTemplate;
 
 use aconfig_protos::{
-    ParsedFlagExt, ProtoFlagPermission, ProtoFlagState, ProtoFlagStorageBackend, ProtoFlagType,
-    ProtoParsedFlag,
+    ParsedFlagExt, ProtoFlagPermission, ProtoFlagPurpose, ProtoFlagState, ProtoFlagStorageBackend,
+    ProtoFlagType, ProtoParsedFlag,
 };
 
 use crate::codegen::{self, CodegenMode, get_flag_offset_in_storage_file};
@@ -38,8 +38,12 @@ pub fn generate_cpp_code(
     let mut readwrite_bool_count = 0;
     let mut readwrite_int_count = 0;
 
-    let member_flags: Vec<&ProtoParsedFlag> =
-        parsed_flags.iter().filter(|pf| pf.package() == package).collect();
+    let member_flags: Vec<&ProtoParsedFlag> = parsed_flags
+        .iter()
+        .filter(|pf| {
+            pf.package() == package && pf.metadata.purpose() != ProtoFlagPurpose::PURPOSE_FLAG_GROUP
+        })
+        .collect();
 
     let class_elements = member_flags
         .iter()
@@ -61,8 +65,11 @@ pub fn generate_cpp_code(
     let header = package.replace('.', "_");
     let package_macro = header.to_uppercase();
     let cpp_namespace = package.replace('.', "::");
-    ensure!(class_elements.len() > 0);
-    let container = class_elements[0].container.clone();
+    let container = parsed_flags
+        .iter()
+        .find(|pf| pf.package() == package)
+        .map(|pf| pf.container().to_string())
+        .unwrap_or_else(|| "system".to_string());
     ensure!(codegen::is_valid_name_ident(&header));
     let use_package_fingerprint = package_fingerprint.is_some();
     let group_packages = create_group_packages(&class_elements);
@@ -332,7 +339,7 @@ fn create_class_element(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use aconfig_protos::ProtoParsedFlags;
+    use aconfig_protos::{ProtoFlagMetadata, ProtoParsedFlags};
     use std::collections::HashMap;
 
     use crate::commands::assign_flag_ids;
@@ -1366,5 +1373,46 @@ parsed_flag {
         .unwrap();
 
         compare_with_goldens("test_generate_cpp_code_multi_group_package_test_mode", generated);
+    }
+
+    #[test]
+    fn test_generate_cpp_code_omit_group_flags() {
+        let mut group_flag = ProtoParsedFlag::new();
+        group_flag.set_package("com.example.package".to_string());
+        group_flag.set_name("my_group_flag".to_string());
+        group_flag.set_namespace("namespace".to_string());
+        group_flag.set_container("system".to_string());
+        let mut metadata = ProtoFlagMetadata::new();
+        metadata.set_purpose(ProtoFlagPurpose::PURPOSE_FLAG_GROUP);
+        group_flag.metadata = Some(metadata).into();
+
+        let mut member_flag = ProtoParsedFlag::new();
+        member_flag.set_package("com.example.package".to_string());
+        member_flag.set_name("my_member_flag".to_string());
+        member_flag.set_namespace("namespace".to_string());
+        member_flag.set_container("system".to_string());
+
+        let parsed_flags = vec![group_flag, member_flag];
+        let flag_ids = HashMap::from([
+            ("my_group_flag".to_string(), 0_u16),
+            ("my_member_flag".to_string(), 1_u16),
+        ]);
+
+        let generated_files = generate_cpp_code(
+            "com.example.package",
+            &parsed_flags,
+            CodegenMode::Production,
+            flag_ids,
+            None,
+        )
+        .unwrap();
+        let header_file = generated_files
+            .iter()
+            .find(|f| f.path.to_str().unwrap().contains("com_example_package.h"))
+            .unwrap();
+        let contents = std::str::from_utf8(&header_file.contents).unwrap();
+
+        assert!(contents.contains("my_member_flag"));
+        assert!(!contents.contains("my_group_flag"));
     }
 }

@@ -19,8 +19,8 @@ use serde::Serialize;
 use tinytemplate::TinyTemplate;
 
 use aconfig_protos::{
-    ParsedFlagExt, ProtoFlagPermission, ProtoFlagState, ProtoFlagStorageBackend, ProtoFlagType,
-    ProtoParsedFlag,
+    ParsedFlagExt, ProtoFlagPermission, ProtoFlagPurpose, ProtoFlagState, ProtoFlagStorageBackend,
+    ProtoFlagType, ProtoParsedFlag,
 };
 
 use std::collections::HashMap;
@@ -35,15 +35,23 @@ pub fn generate_rust_code(
     codegen_mode: CodegenMode,
     package_fingerprint: Option<u64>,
 ) -> Result<OutputFile> {
-    let member_flags: Vec<&ProtoParsedFlag> =
-        parsed_flags.iter().filter(|pf| pf.package() == package).collect();
+    let member_flags: Vec<&ProtoParsedFlag> = parsed_flags
+        .iter()
+        .filter(|pf| {
+            pf.package() == package && pf.metadata.purpose() != ProtoFlagPurpose::PURPOSE_FLAG_GROUP
+        })
+        .collect();
 
     let template_flags = member_flags
         .iter()
         .map(|pf| TemplateParsedFlag::new(package, flag_ids.clone(), pf, parsed_flags))
         .collect::<Result<Vec<TemplateParsedFlag>>>()?;
     let has_readwrite = template_flags.iter().any(|item| item.readwrite);
-    let container = (template_flags.first().expect("zero template flags").container).to_string();
+    let container = parsed_flags
+        .iter()
+        .find(|pf| pf.package() == package)
+        .map(|pf| pf.container().to_string())
+        .unwrap_or_else(|| "system".to_string());
     let use_package_fingerprint = package_fingerprint.is_some();
 
     let group_packages = create_group_packages(&template_flags);
@@ -259,6 +267,7 @@ impl TemplateParsedFlag {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use aconfig_protos::ProtoFlagMetadata;
 
     use crate::commands::assign_flag_ids;
     use std::collections::HashSet;
@@ -1226,5 +1235,42 @@ parsed_flag {
         .unwrap();
 
         compare_with_goldens("test_generate_rust_code_multi_group_package_test_mode", generated);
+    }
+
+    #[test]
+    fn test_generate_rust_code_omit_group_flags() {
+        let mut group_flag = ProtoParsedFlag::new();
+        group_flag.set_package("com.example.package".to_string());
+        group_flag.set_name("my_group_flag".to_string());
+        group_flag.set_namespace("namespace".to_string());
+        group_flag.set_container("system".to_string());
+        let mut metadata = ProtoFlagMetadata::new();
+        metadata.set_purpose(ProtoFlagPurpose::PURPOSE_FLAG_GROUP);
+        group_flag.metadata = Some(metadata).into();
+
+        let mut member_flag = ProtoParsedFlag::new();
+        member_flag.set_package("com.example.package".to_string());
+        member_flag.set_name("my_member_flag".to_string());
+        member_flag.set_namespace("namespace".to_string());
+        member_flag.set_container("system".to_string());
+
+        let parsed_flags = vec![group_flag, member_flag];
+        let flag_ids = HashMap::from([
+            ("my_group_flag".to_string(), 0_u16),
+            ("my_member_flag".to_string(), 1_u16),
+        ]);
+
+        let generated_file = generate_rust_code(
+            "com.example.package",
+            flag_ids,
+            &parsed_flags,
+            CodegenMode::Production,
+            None,
+        )
+        .unwrap();
+        let contents = std::str::from_utf8(&generated_file.contents).unwrap();
+
+        assert!(contents.contains("my_member_flag"));
+        assert!(!contents.contains("my_group_flag"));
     }
 }

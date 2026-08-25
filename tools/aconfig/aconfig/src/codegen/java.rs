@@ -23,7 +23,8 @@ use tinytemplate::TinyTemplate;
 use crate::codegen::{self, CodegenMode, get_flag_offset_in_storage_file};
 use crate::commands::OutputFile;
 use aconfig_protos::{
-    ProtoFlagPermission, ProtoFlagState, ProtoFlagStorageBackend, ProtoFlagType, ProtoParsedFlag,
+    ProtoFlagPermission, ProtoFlagPurpose, ProtoFlagState, ProtoFlagStorageBackend, ProtoFlagType,
+    ProtoParsedFlag,
 };
 use convert_finalized_flags::{ApiLevel, FinalizedFlag, FinalizedFlagMap};
 use std::collections::HashMap;
@@ -49,8 +50,12 @@ pub fn generate_java_code(
     let mut use_device_config = false;
     let mut use_aconfigd = false;
 
-    let member_flags: Vec<&ProtoParsedFlag> =
-        parsed_flags.iter().filter(|pf| pf.package() == package).collect();
+    let member_flags: Vec<&ProtoParsedFlag> = parsed_flags
+        .iter()
+        .filter(|pf| {
+            pf.package() == package && pf.metadata.purpose() != ProtoFlagPurpose::PURPOSE_FLAG_GROUP
+        })
+        .collect();
 
     let flag_elements: Vec<FlagElement> = member_flags
         .iter()
@@ -80,7 +85,11 @@ pub fn generate_java_code(
     let library_exported = config.codegen_mode == CodegenMode::Exported;
     let runtime_lookup_required =
         flag_elements.iter().any(|elem| elem.is_read_write) || library_exported;
-    let container = (flag_elements.first().expect("zero template flags").container).to_string();
+    let container = parsed_flags
+        .iter()
+        .find(|pf| pf.package() == package)
+        .map(|pf| pf.container().to_string())
+        .unwrap_or_else(|| "system".to_string());
     let is_platform_container =
         matches!(container.as_str(), "system" | "system_ext" | "product" | "vendor");
     let preserve_impl_interface = !config.allow_impl_interface_removal || is_test_mode;
@@ -512,6 +521,7 @@ mod tests {
     use super::*;
     use crate::commands::assign_flag_ids;
     use crate::test::first_significant_code_diff;
+    use aconfig_protos::ProtoFlagMetadata;
     use convert_finalized_flags::ApiLevel;
     use std::collections::{HashMap, HashSet};
     use std::fs;
@@ -2490,5 +2500,41 @@ parsed_flag {
             "test_generate_java_code_multi_group_package_exported",
             generated_files,
         );
+    }
+
+    #[test]
+    fn test_generate_java_code_omit_group_flags() {
+        let mut group_flag = ProtoParsedFlag::new();
+        group_flag.set_package("com.example.package".to_string());
+        group_flag.set_name("my_group_flag".to_string());
+        group_flag.set_namespace("namespace".to_string());
+        group_flag.set_container("system".to_string());
+        let mut metadata = ProtoFlagMetadata::new();
+        metadata.set_purpose(ProtoFlagPurpose::PURPOSE_FLAG_GROUP);
+        group_flag.metadata = Some(metadata).into();
+
+        let mut member_flag = ProtoParsedFlag::new();
+        member_flag.set_package("com.example.package".to_string());
+        member_flag.set_name("my_member_flag".to_string());
+        member_flag.set_namespace("namespace".to_string());
+        member_flag.set_container("system".to_string());
+
+        let parsed_flags = vec![group_flag, member_flag];
+        let flag_ids = HashMap::from([
+            ("my_group_flag".to_string(), 0_u16),
+            ("my_member_flag".to_string(), 1_u16),
+        ]);
+        let config = JavaCodegenConfig { flag_ids, ..Default::default() };
+
+        let generated_files =
+            generate_java_code("com.example.package", &parsed_flags, config).unwrap();
+        let feature_flags = generated_files
+            .iter()
+            .find(|f| f.path.to_str().unwrap().contains("FeatureFlags.java"))
+            .unwrap();
+        let contents = std::str::from_utf8(&feature_flags.contents).unwrap();
+
+        assert!(contents.contains("myMemberFlag"));
+        assert!(!contents.contains("myGroupFlag"));
     }
 }
