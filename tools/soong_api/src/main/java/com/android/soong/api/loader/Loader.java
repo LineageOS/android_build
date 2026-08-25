@@ -18,10 +18,12 @@ package com.android.soong.api.loader;
 
 import com.android.soong.api.common.PropertyType;
 import com.google.gson.Gson;
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.stream.JsonReader;
 
-
+import java.io.ByteArrayInputStream;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileNotFoundException;
@@ -29,13 +31,19 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
-
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.PreparedStatement;
 import java.sql.SQLException;
 import java.sql.Statement;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
 import java.util.Enumeration;
+import java.util.List;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
 
@@ -44,29 +52,58 @@ import java.util.zip.ZipFile;
  */
 public class Loader {
 
+    private static final int BATCH_SIZE = 10_000;
+    private final Gson gson = new Gson();
 
-    /**
-     * Executes the conversion logic: reads the input file and populates the SQLite database.
-     *
-     * @param inputFile The input soong_api.zip or soong_api.json file.
-     * @param outputDb The output SQLite DB file.
-     */
+    // In-memory data holder for parsed records from one chunk
+    private static class ParsedChunk {
+        final List<ParsedModule> modules = new ArrayList<>();
+        final List<ParsedProperty> properties = new ArrayList<>();
+    }
+
+    private static class ParsedModule {
+        final String name;
+        final String type;
+        final String rawJson;
+
+        ParsedModule(String name, String type, String rawJson) {
+            this.name = name;
+            this.type = type;
+            this.rawJson = rawJson;
+        }
+    }
+
+    private static class ParsedProperty {
+        final int propertyTypeId;
+        final int relativeModuleIndex;
+        final String value;
+
+        ParsedProperty(int propertyTypeId, int relativeModuleIndex, String value) {
+            this.propertyTypeId = propertyTypeId;
+            this.relativeModuleIndex = relativeModuleIndex;
+            this.value = value;
+        }
+    }
+
     public void load(File inputFile, File outputDb) throws IOException, SQLException {
         if (!inputFile.exists()) {
             throw new FileNotFoundException("Input file not found: " + inputFile.getAbsolutePath());
         }
 
-        // Establish JDBC connection to an in-memory database to avoid disk I/O bottlenecks during parsing
-        String memoryDbUrl = "jdbc:sqlite::memory:";
-        try (Connection conn = DriverManager.getConnection(memoryDbUrl)) {
-            // Apply SQLite optimization pragmas for faster memory-only operations
+        String dbUrl = "jdbc:sqlite:" + outputDb.getAbsolutePath();
+        try (Connection conn = DriverManager.getConnection(dbUrl)) {
+            // 1. Optimize SQLite settings
             try (Statement stmt = conn.createStatement()) {
-                stmt.execute("PRAGMA journal_mode = OFF");
-                stmt.execute("PRAGMA locking_mode = EXCLUSIVE");
-                stmt.execute("PRAGMA temp_store = MEMORY");
+                stmt.execute("PRAGMA page_size = 65536");
+                stmt.execute("PRAGMA journal_mode = OFF");        // No rollback journal file overhead
+                stmt.execute("PRAGMA synchronous = OFF");         // No fsync() blocking during inserts
+                stmt.execute("PRAGMA locking_mode = EXCLUSIVE");  // Lock exclusively for this process
+                stmt.execute("PRAGMA temp_store = MEMORY");       // Sorting & temp data in RAM
+                stmt.execute("PRAGMA cache_size = -2097152");     // 2GB RAM page cache
+                stmt.execute("PRAGMA mmap_size = 4294967296");    // 4GB memory-mapped I/O
             }
 
-            // Initialize Schema
+            // 2. Initialize Schema WITHOUT secondary indexes
             initializeDb(conn);
 
             conn.setAutoCommit(false); // Enable transaction for performance
@@ -81,23 +118,10 @@ public class Loader {
             }
 
             conn.commit();
-
-            // Populate normalized properties table from metadata JSON arrays
             conn.setAutoCommit(true);
-            String insertSql = "INSERT INTO properties (id, module_id, value) "
-                    + "SELECT ?, m.id, j.value FROM modules m, json_each(metadata, ?) j";
-            try (PreparedStatement pstmt = conn.prepareStatement(insertSql)) {
-                for (PropertyType type : PropertyType.values()) {
-                    pstmt.setInt(1, type.getId());
-                    pstmt.setString(2, "$." + type.getJsonName());
-                    pstmt.execute();
-                }
-            }
 
-            // Backup the populated in-memory database to the final output file
-            try (Statement stmt = conn.createStatement()) {
-                stmt.execute("backup to '" + outputDb.getAbsolutePath() + "'");
-            }
+            // 3. Build all secondary indexes in bulk after data is loaded
+            createIndexes(conn);
         }
     }
 
@@ -105,54 +129,206 @@ public class Loader {
         try (Statement stmt = conn.createStatement()) {
             stmt.execute("DROP TABLE IF EXISTS modules");
             stmt.execute("CREATE TABLE modules (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, type TEXT, metadata TEXT)");
-            stmt.execute("CREATE INDEX idx_name ON modules(name)");
-            stmt.execute("CREATE INDEX idx_type ON modules(type)");
 
             stmt.execute("DROP TABLE IF EXISTS configs");
             stmt.execute("CREATE TABLE configs (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, config TEXT)");
 
             stmt.execute("DROP TABLE IF EXISTS properties");
-            stmt.execute("CREATE TABLE properties (id INTEGER NOT NULL, module_id INTEGER NOT NULL, value TEXT NOT NULL)");
-            stmt.execute("CREATE INDEX idx_properties_module_id ON properties(module_id)");
-            stmt.execute("CREATE INDEX idx_properties_value ON properties(value)");
+            stmt.execute("CREATE TABLE properties (id INTEGER NOT NULL, module_id INTEGER NOT NULL, value TEXT NOT NULL, PRIMARY KEY (id, value, module_id)) WITHOUT ROWID");
+        }
+    }
+
+    private void createIndexes(Connection conn) throws SQLException {
+        try (Statement stmt = conn.createStatement()) {
+            stmt.execute("CREATE INDEX idx_name ON modules(name)");
+            stmt.execute("CREATE INDEX idx_type ON modules(type)");
         }
     }
 
     private void processZip(Connection conn, File inputZip) throws IOException, SQLException {
+        List<String> moduleEntries = new ArrayList<>();
+        List<String> configEntries = new ArrayList<>();
+
         try (ZipFile zf = new ZipFile(inputZip)) {
             Enumeration<? extends ZipEntry> entries = zf.entries();
-            boolean hasJsonFiles = false;
-
             while (entries.hasMoreElements()) {
                 ZipEntry entry = entries.nextElement();
-
-                String entryName = entry.getName().toLowerCase();
-                if (!entry.isDirectory() && entryName.endsWith(".json")) {
-                    hasJsonFiles = true;
-
-                    try (InputStream is = zf.getInputStream(entry)) {
-                        if (entryName.startsWith("config-")) {
-                            // Configs
-                            parseAndInsertConfig(conn, new String(is.readAllBytes(),StandardCharsets.UTF_8), entryName.replaceAll(".json", ""));
-                        } else {
-                            // Modules
-                            InputStreamReader isr = new InputStreamReader(is, StandardCharsets.UTF_8);
-                            parseAndInsertModule(conn, isr);
-                        }
+                String name = entry.getName().toLowerCase();
+                if (!entry.isDirectory() && name.endsWith(".json")) {
+                    if (name.startsWith("config-")) {
+                        configEntries.add(entry.getName());
+                    } else {
+                        moduleEntries.add(entry.getName());
                     }
                 }
             }
 
-            if (!hasJsonFiles) {
+            if (moduleEntries.isEmpty() && configEntries.isEmpty()) {
                 throw new IOException("No .json files found in " + inputZip.getName());
+            }
+
+            moduleEntries.sort(
+                Comparator.comparing(
+                    s -> String.format("%2s", s.substring(s.indexOf('-') + 1, s.indexOf('.')))));
+
+            // 1. Process Configs
+            for (String configEntryName : configEntries) {
+                ZipEntry entry = zf.getEntry(configEntryName);
+                try (InputStream is = zf.getInputStream(entry)) {
+                    String content = new String(is.readAllBytes(), StandardCharsets.UTF_8);
+                    parseAndInsertConfig(conn, content, configEntryName.replaceAll(".json", ""));
+                }
+            }
+
+            // 2. Parallel decompression & JSON parsing across CPU cores
+            int numThreads = Math.min(Runtime.getRuntime().availableProcessors(), Math.max(1, moduleEntries.size()));
+            ExecutorService executor = Executors.newFixedThreadPool(numThreads);
+            List<Future<ParsedChunk>> futures = new ArrayList<>();
+
+            for (String entryName : moduleEntries) {
+                ZipEntry entry = zf.getEntry(entryName);
+                byte[] data;
+                try (InputStream is = zf.getInputStream(entry)) {
+                    data = is.readAllBytes();
+                }
+                futures.add(executor.submit(() -> parseChunkFromBytes(data)));
+            }
+
+            // 3. Sequential DB write pipeline from parsed in-memory chunks
+            String moduleSql = "INSERT INTO modules (id, name, type, metadata) VALUES (?, ?, ?, ?)";
+            String propSql = "INSERT INTO properties (id, module_id, value) VALUES (?, ?, ?)";
+
+            int currentModuleId = 1;
+
+            try (PreparedStatement moduleStmt = conn.prepareStatement(moduleSql);
+                PreparedStatement propStmt = conn.prepareStatement(propSql)) {
+
+                int moduleBatchCount = 0;
+                int propBatchCount = 0;
+
+                for (Future<ParsedChunk> future : futures) {
+                    ParsedChunk chunk;
+                    try {
+                        chunk = future.get();
+                    } catch (Exception e) {
+                        executor.shutdownNow();
+                        throw new IOException("Failed to parse JSON chunk", e);
+                    }
+
+                    int chunkBaseModuleId = currentModuleId;
+
+                    // Write modules
+                    for (ParsedModule mod : chunk.modules) {
+                        moduleStmt.setInt(1, currentModuleId++);
+                        moduleStmt.setString(2, mod.name);
+                        moduleStmt.setString(3, mod.type);
+                        moduleStmt.setString(4, mod.rawJson);
+                        moduleStmt.addBatch();
+
+                        if (++moduleBatchCount % BATCH_SIZE == 0) {
+                            moduleStmt.executeBatch();
+                        }
+                    }
+
+                    // Write properties
+                    for (ParsedProperty prop : chunk.properties) {
+                        propStmt.setInt(1, prop.propertyTypeId);
+                        propStmt.setInt(2, chunkBaseModuleId + prop.relativeModuleIndex);
+                        propStmt.setString(3, prop.value);
+                        propStmt.addBatch();
+
+                        if (++propBatchCount % BATCH_SIZE == 0) {
+                            propStmt.executeBatch();
+                        }
+                    }
+                }
+
+                moduleStmt.executeBatch();
+                propStmt.executeBatch();
+            } finally {
+                executor.shutdown();
+            }
+        }
+    }
+
+    private ParsedChunk parseChunkFromBytes(byte[] data) throws IOException {
+        ParsedChunk chunk = new ParsedChunk();
+        try (InputStreamReader isr = new InputStreamReader(new ByteArrayInputStream(data), StandardCharsets.UTF_8);
+            JsonReader reader = new JsonReader(isr)) {
+
+            reader.beginArray();
+            int moduleIndex = 0;
+
+            while (reader.hasNext()) {
+                JsonObject jsonObject = gson.fromJson(reader, JsonObject.class);
+
+                if (!jsonObject.has("name") || jsonObject.get("name").isJsonNull()) {
+                    continue;
+                }
+                String name = jsonObject.get("name").getAsString();
+                if (name.isEmpty()) {
+                    continue;
+                }
+
+                String type = (jsonObject.has("type") && !jsonObject.get("type").isJsonNull())
+                    ? jsonObject.get("type").getAsString() : "";
+                String rawJson = gson.toJson(jsonObject);
+
+                chunk.modules.add(new ParsedModule(name, type, rawJson));
+
+                // Extract install_files directly
+                extractProperties(chunk, jsonObject, PropertyType.INSTALL_FILES.getJsonName(), PropertyType.INSTALL_FILES.getId(), moduleIndex);
+                // Extract built_files directly
+                extractProperties(chunk, jsonObject, PropertyType.BUILT_FILES.getJsonName(), PropertyType.BUILT_FILES.getId(), moduleIndex);
+
+                moduleIndex++;
+            }
+            reader.endArray();
+        }
+        return chunk;
+    }
+
+    private void extractProperties(ParsedChunk chunk, JsonObject obj, String fieldName, int typeId, int relativeIndex) {
+        if (obj.has(fieldName) && !obj.get(fieldName).isJsonNull()) {
+            JsonElement elem = obj.get(fieldName);
+            if (elem.isJsonArray()) {
+                JsonArray arr = elem.getAsJsonArray();
+                for (int i = 0; i < arr.size(); i++) {
+                    chunk.properties.add(new ParsedProperty(typeId, relativeIndex, arr.get(i).getAsString()));
+                }
             }
         }
     }
 
     private void processJson(Connection conn, File inputJson) throws IOException, SQLException {
-        try (FileInputStream fis = new FileInputStream(inputJson);
-             InputStreamReader isr = new InputStreamReader(fis, StandardCharsets.UTF_8)) {
-            parseAndInsertModule(conn, isr);
+        byte[] data;
+        try (FileInputStream fis = new FileInputStream(inputJson)) {
+            data = fis.readAllBytes();
+        }
+        ParsedChunk chunk = parseChunkFromBytes(data);
+
+        String moduleSql = "INSERT INTO modules (id, name, type, metadata) VALUES (?, ?, ?, ?)";
+        String propSql = "INSERT INTO properties (id, module_id, value) VALUES (?, ?, ?)";
+
+        int moduleId = 1;
+        try (PreparedStatement moduleStmt = conn.prepareStatement(moduleSql);
+            PreparedStatement propStmt = conn.prepareStatement(propSql)) {
+
+            for (ParsedModule mod : chunk.modules) {
+                moduleStmt.setInt(1, moduleId++);
+                moduleStmt.setString(2, mod.name);
+                moduleStmt.setString(3, mod.type);
+                moduleStmt.setString(4, mod.rawJson);
+                moduleStmt.addBatch();
+            }
+            for (ParsedProperty prop : chunk.properties) {
+                propStmt.setInt(1, prop.propertyTypeId);
+                propStmt.setInt(2, 1 + prop.relativeModuleIndex);
+                propStmt.setString(3, prop.value);
+                propStmt.addBatch();
+            }
+            moduleStmt.executeBatch();
+            propStmt.executeBatch();
         }
     }
 
@@ -166,48 +342,6 @@ public class Loader {
             pstmt.setString(1, configName);
             pstmt.setString(2, configContent);
             pstmt.execute();
-        }
-    }
-
-    private void parseAndInsertModule(Connection conn, InputStreamReader isr) throws IOException, SQLException {
-        Gson gson = new Gson();
-        String sql = "INSERT INTO modules (name, type, metadata) VALUES (?, ?, ?)";
-
-        try (JsonReader reader = new JsonReader(isr);
-             PreparedStatement pstmt = conn.prepareStatement(sql)) {
-
-            reader.beginArray(); // Start reading the JSON array [
-
-            while (reader.hasNext()) {
-                // Stream reading to minimize memory footprint.
-                JsonObject jsonObject = gson.fromJson(reader, JsonObject.class);
-
-                if (!jsonObject.has("name") || jsonObject.get("name").isJsonNull()) {
-                    System.err.println("Warning: Skipping module without a name: " + gson.toJson(jsonObject));
-                    continue;
-                }
-
-                String name = jsonObject.get("name").getAsString();
-                if (name.isEmpty()) {
-                    System.err.println("Warning: Skipping module with empty name: " + gson.toJson(jsonObject));
-                    continue;
-                }
-
-                String type = "";
-                if (jsonObject.has("type") && !jsonObject.get("type").isJsonNull()) {
-                    type = jsonObject.get("type").getAsString();
-                }
-
-                String rawJson = gson.toJson(jsonObject);
-
-                pstmt.setString(1, name);
-                pstmt.setString(2, type);
-                pstmt.setString(3, rawJson);
-                pstmt.addBatch();
-            }
-
-            reader.endArray(); // End reading the JSON array ]
-            pstmt.executeBatch();
         }
     }
 }
