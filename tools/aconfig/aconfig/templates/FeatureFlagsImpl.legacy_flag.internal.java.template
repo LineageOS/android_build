@@ -6,7 +6,6 @@ import android.provider.DeviceConfig;
 {{ if preserve_impl_interface }}public {{ endif }}final class FeatureFlagsImpl implements FeatureFlags \{
 {{ -for flag in overridable_flag_elements }}
     @Override
-    @android.annotation.ChecksFlag(Flags.FLAG_{flag.flag_name_constant_suffix})
     public {flag.type_info.type_name} {flag.method_name}() \{
 {{ -if flag.is_read_write }}
         try \{

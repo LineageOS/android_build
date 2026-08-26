@@ -9,13 +9,11 @@ public final class Flags {
     public static final String FLAG_RO_NON_GROUPED_FLAG = "com.android.aconfig.test.ro_non_grouped_flag";
 
     @com.android.aconfig.annotations.AssumeTrueForR8
-    @android.annotation.ChecksFlag(FLAG_RO_GROUPED_FLAG)
     public static boolean roGroupedFlag() {
         return FEATURE_FLAGS.roGroupedFlag();
     }
 
     @com.android.aconfig.annotations.AssumeTrueForR8
-    @android.annotation.ChecksFlag(FLAG_RO_NON_GROUPED_FLAG)
     public static boolean roNonGroupedFlag() {
         return FEATURE_FLAGS.roNonGroupedFlag();
     }

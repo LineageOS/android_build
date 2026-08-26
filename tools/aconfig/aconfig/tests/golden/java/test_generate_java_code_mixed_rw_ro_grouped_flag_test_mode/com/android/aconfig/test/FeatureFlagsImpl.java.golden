@@ -4,14 +4,12 @@ package com.android.aconfig.test;
 public final class FeatureFlagsImpl implements FeatureFlags {
 
     @Override
-    @android.annotation.ChecksFlag(Flags.FLAG_RO_GROUPED_FLAG)
     public boolean roGroupedFlag() {
         throw new UnsupportedOperationException(
             "Method is not implemented.");
     }
 
     @Override
-    @android.annotation.ChecksFlag(Flags.FLAG_RW_GROUPED_FLAG)
     public boolean rwGroupedFlag() {
         throw new UnsupportedOperationException(
             "Method is not implemented.");

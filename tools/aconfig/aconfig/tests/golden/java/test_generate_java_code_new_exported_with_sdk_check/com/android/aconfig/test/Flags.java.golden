@@ -11,7 +11,6 @@ public final class Flags {
     public static final String FLAG_ENABLED_RO_EXPORTED = "com.android.aconfig.test.enabled_ro_exported";
 
     @android.annotation.ChecksSdkIntAtLeast(api=36)
-    @android.annotation.ChecksFlag(FLAG_DISABLED_RW_EXPORTED)
     public static boolean disabledRwExported() {
         if (Build.VERSION.SDK_INT >= 36) {
           return true;
@@ -19,12 +18,10 @@ public final class Flags {
         return FEATURE_FLAGS.disabledRwExported();
     }
 
-    @android.annotation.ChecksFlag(FLAG_ENABLED_FIXED_RO_EXPORTED)
     public static boolean enabledFixedRoExported() {
         return FEATURE_FLAGS.enabledFixedRoExported();
     }
 
-    @android.annotation.ChecksFlag(FLAG_ENABLED_RO_EXPORTED)
     public static boolean enabledRoExported() {
         return FEATURE_FLAGS.enabledRoExported();
     }

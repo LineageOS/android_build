@@ -3,13 +3,11 @@ package com.android.aconfig.test;
 public final class FeatureFlagsImpl implements FeatureFlags {
 
     @Override
-    @android.annotation.ChecksFlag(Flags.FLAG_RO_GROUPED_FLAG)
     public boolean roGroupedFlag() {
         return true;
     }
 
     @Override
-    @android.annotation.ChecksFlag(Flags.FLAG_RO_NON_GROUPED_FLAG)
     public boolean roNonGroupedFlag() {
         return true;
     }

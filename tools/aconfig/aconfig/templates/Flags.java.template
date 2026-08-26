@@ -38,7 +38,6 @@ public final class Flags \{
 {{ -if item.finalized_sdk_present }}
     @android.annotation.ChecksSdkIntAtLeast(api={item.finalized_in_sdk})
 {{ -endif}}
-    @android.annotation.ChecksFlag(FLAG_{item.flag_name_constant_suffix})
     public static {item.type_info.type_name} {item.method_name}() \{
         {{ -if library_exported }}
         {{ -if item.finalized_sdk_present }}
