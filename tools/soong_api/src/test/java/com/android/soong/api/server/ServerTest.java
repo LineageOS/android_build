@@ -126,7 +126,7 @@ public class ServerTest {
             stmt.execute(String.format("INSERT INTO configs (name, config) VALUES ('config-2', '%s')", jsonConfig2));
         }
 
-        Dao dao = new SQLiteDao("file:testdb?mode=memory&cache=shared");
+        Dao dao = new SQLiteDao("file:testdb?mode=memory&cache=shared", true);
         Service service = new ServiceImpl(dao);
         GrpcServiceImpl grpcService = new GrpcServiceImpl(service);
 
