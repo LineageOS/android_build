@@ -216,6 +216,12 @@ cc_aconfig_library {
     mode: "force-read-only",
 }
 
+cc_aconfig_library {
+    name: "aconfig_test_cpp_library_prod_lazy_variant",
+    aconfig_declarations: "aconfig.test.flags",
+    lazy_init: true,
+}
+
 cc_test {
     name: "aconfig.test.cpp",
     srcs: [
@@ -286,6 +292,24 @@ cc_test {
     ],
     static_libs: [
         "aconfig_test_cpp_library_force_read_only_variant",
+        "libgmock",
+    ],
+    shared_libs: [
+        "server_configurable_flags",
+    ],
+    defaults: [
+        "aconfig_lib_cc_static_link.defaults",
+    ],
+    test_suites: ["general-tests"],
+}
+
+cc_test {
+    name: "aconfig.test.cpp.prod_lazy_mode",
+    srcs: [
+        "tests/aconfig_test.cpp",
+    ],
+    static_libs: [
+        "aconfig_test_cpp_library_prod_lazy_variant",
         "libgmock",
     ],
     shared_libs: [
@@ -493,6 +517,13 @@ cc_aconfig_library {
     host_supported: true,
 }
 
+cc_aconfig_library {
+    name: "aconfig_test_cpp_grouping_library_prod_lazy_variant",
+    aconfig_declarations: "aconfig.test.cpp.grouping.member.declarations",
+    lazy_init: true,
+    host_supported: true,
+}
+
 cc_test {
     name: "aconfig.cpp_grouping.prod.test",
     srcs: [
@@ -500,6 +531,29 @@ cc_test {
     ],
     static_libs: [
         "aconfig_test_cpp_grouping_library",
+        "libgmock",
+        "libbase",
+    ],
+    shared_libs: [
+        "server_configurable_flags",
+    ],
+    defaults: [
+        "aconfig_lib_cc_static_link.defaults",
+    ],
+    data: [
+        ":aconfig_test_cpp_grouping_storage_files",
+    ],
+    host_supported: true,
+    test_suites: ["general-tests"],
+}
+
+cc_test {
+    name: "aconfig.cpp_grouping.prod_lazy.test",
+    srcs: [
+        "tests/aconfig_cpp_grouping_prod_test.cpp",
+    ],
+    static_libs: [
+        "aconfig_test_cpp_grouping_library_prod_lazy_variant",
         "libgmock",
         "libbase",
     ],
@@ -614,10 +668,10 @@ genrule {
         ":aconfig.test.rust.grouping.member.declarations",
     ],
     cmd: "mkdir -p $(genDir)/maps $(genDir)/boot && " +
-         "CACHES=\"\" && for f in $(in); do CACHES=\"$${CACHES} --cache $${f}\"; done && " +
-         "$(location aconfig) create-storage --container system --file package_map $${CACHES} --out $(genDir)/maps/system.package.map && " +
-         "$(location aconfig) create-storage --container system --file flag_map $${CACHES} --out $(genDir)/maps/system.flag.map && " +
-         "$(location aconfig) create-storage --container system --file flag_val $${CACHES} --out $(genDir)/boot/system.val",
+        "CACHES=\"\" && for f in $(in); do CACHES=\"$${CACHES} --cache $${f}\"; done && " +
+        "$(location aconfig) create-storage --container system --file package_map $${CACHES} --out $(genDir)/maps/system.package.map && " +
+        "$(location aconfig) create-storage --container system --file flag_map $${CACHES} --out $(genDir)/maps/system.flag.map && " +
+        "$(location aconfig) create-storage --container system --file flag_val $${CACHES} --out $(genDir)/boot/system.val",
     out: [
         "maps/system.package.map",
         "maps/system.flag.map",

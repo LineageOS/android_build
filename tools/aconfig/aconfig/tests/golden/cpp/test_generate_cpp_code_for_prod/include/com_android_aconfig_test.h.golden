@@ -50,6 +50,11 @@ public:
     virtual int64_t rw_int_flag() = 0;
 };
 
+/**
+ * Provider getter. Thread-safely initializes the flag provider instance.
+ */
+flag_provider_interface* get_provider();
+
 ACONFIG_NO_DESTROY extern std::unique_ptr<flag_provider_interface> provider_;
 
 /**
@@ -73,13 +78,13 @@ inline bool disabled_ro() {
     return false;
 }
 inline bool disabled_rw() {
-    return provider_->disabled_rw();
+    return get_provider()->disabled_rw();
 }
 inline bool disabled_rw_exported() {
-    return provider_->disabled_rw_exported();
+    return get_provider()->disabled_rw_exported();
 }
 inline bool disabled_rw_in_other_namespace() {
-    return provider_->disabled_rw_in_other_namespace();
+    return get_provider()->disabled_rw_in_other_namespace();
 }
 constexpr inline bool enabled_fixed_ro() {
     return COM_ANDROID_ACONFIG_TEST_ENABLED_FIXED_RO;
@@ -94,13 +99,13 @@ inline bool enabled_ro_exported() {
     return true;
 }
 inline bool enabled_rw() {
-    return provider_->enabled_rw();
+    return get_provider()->enabled_rw();
 }
 inline int64_t ro_int_flag() {
     return -11;
 }
 inline int64_t rw_int_flag() {
-    return provider_->rw_int_flag();
+    return get_provider()->rw_int_flag();
 }
 
 }

@@ -90,7 +90,7 @@ public class DaoTest {
             stmt.execute("INSERT INTO properties (id, module_id, value) SELECT " + PropertyType.BUILT_FILES.getId() + ", m.id, j.value FROM modules m, json_each(metadata, '$.built_files') j");
         }
 
-        dao = new SQLiteDao("file:testdb?mode=memory&cache=shared");
+        dao = new SQLiteDao("file:testdb?mode=memory&cache=shared", true);
     }
 
     @After

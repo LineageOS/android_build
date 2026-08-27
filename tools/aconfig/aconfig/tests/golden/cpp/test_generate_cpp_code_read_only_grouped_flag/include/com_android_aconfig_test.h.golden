@@ -21,7 +21,12 @@ public:
     virtual bool ro_non_grouped_flag() = 0;
 };
 
- extern std::unique_ptr<flag_provider_interface> provider_;
+/**
+ * Provider getter. Thread-safely initializes the flag provider instance.
+ */
+flag_provider_interface* get_provider();
+
+extern std::unique_ptr<flag_provider_interface> provider_;
 
 /**
  * Creates a flag provider instance for internal testing purposes.

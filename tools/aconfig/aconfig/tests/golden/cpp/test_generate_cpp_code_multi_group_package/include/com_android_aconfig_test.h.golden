@@ -32,6 +32,11 @@ public:
     virtual bool member_flag_2() = 0;
 };
 
+/**
+ * Provider getter. Thread-safely initializes the flag provider instance.
+ */
+flag_provider_interface* get_provider();
+
 ACONFIG_NO_DESTROY extern std::unique_ptr<flag_provider_interface> provider_;
 
 /**
@@ -52,10 +57,10 @@ std::unique_ptr<flag_provider_interface> get_flag_provider_for_internal_testing(
 
 
 inline bool member_flag_1() {
-    return provider_->member_flag_1();
+    return get_provider()->member_flag_1();
 }
 inline bool member_flag_2() {
-    return provider_->member_flag_2();
+    return get_provider()->member_flag_2();
 }
 
 }

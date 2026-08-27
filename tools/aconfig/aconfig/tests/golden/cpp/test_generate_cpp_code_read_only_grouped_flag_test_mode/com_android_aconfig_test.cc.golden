@@ -65,12 +65,12 @@ namespace com::android::aconfig::test {
         return std::make_unique<flag_provider>(storage_dir);
     }
 
-    static flag_provider_interface* get_provider_instance() {
+    flag_provider_interface* get_provider() {
         static flag_provider* instance_ = new flag_provider();
         return instance_;
     }
 
-    std::unique_ptr<flag_provider_interface> provider_(get_provider_instance());
+    std::unique_ptr<flag_provider_interface> provider_(get_provider());
 }
 bool com_android_aconfig_test_ro_grouped_flag() {
     return com::android::aconfig::test::ro_grouped_flag();

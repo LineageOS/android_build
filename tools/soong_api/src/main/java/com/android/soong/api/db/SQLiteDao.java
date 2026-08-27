@@ -42,7 +42,15 @@ public class SQLiteDao implements Dao {
      * @param dbPath The file path of the SQLite database.
      */
     public SQLiteDao(String dbPath) {
-        this.dbUrl = "jdbc:sqlite:" + dbPath;
+        this(dbPath, false);
+    }
+
+    public SQLiteDao(String dbPath, boolean forTest) {
+        if (forTest) {
+            this.dbUrl = "jdbc:sqlite:" + dbPath;
+        } else {
+            this.dbUrl = "jdbc:sqlite:file:" + dbPath + "?mode=ro";
+        }
     }
 
     /**
