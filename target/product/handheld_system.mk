@@ -71,7 +71,6 @@ PRODUCT_PACKAGES += \
     PrivateSpace \
     ProxyHandler \
     screenrecord \
-    SecureElement \
     SharedStorageBackup \
     SimAppDialog \
     TeleService \
@@ -79,6 +78,12 @@ PRODUCT_PACKAGES += \
     UserDictionaryProvider \
     VpnDialogs \
     vr \
+
+ifneq ($(RELEASE_NATIVE_OMAPI),true)
+ifneq ($(RELEASE_NATIVE_OMAPI_CUTTLEFISH),true)
+PRODUCT_PACKAGES += SecureElement
+endif
+endif
 
 ifeq ($(RELEASE_ACONFIG_INCLUDE_CONTACTS_PICKER_APP),true)
   PRODUCT_PACKAGES += ContactsPicker
