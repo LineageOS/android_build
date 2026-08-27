@@ -31,6 +31,12 @@ $(call json_start)
 $(call json_end)
 
 _CONFIG_1_JSON := $(SOONG_OUT_DIR)/soong_api/$(TARGET_PRODUCT)/config-1.json
-_configs_1_json := \
-  $(shell mkdir -p $(dir $(_CONFIG_1_JSON))) \
-  $(file >$(_CONFIG_1_JSON),$(json_contents))
+
+$(shell mkdir -p $(dir $(_CONFIG_1_JSON)))
+$(file >$(_CONFIG_1_JSON).tmp,$(json_contents))
+
+$(shell if ! cmp -s $(_CONFIG_1_JSON).tmp $(_CONFIG_1_JSON); then \
+    mv $(_CONFIG_1_JSON).tmp $(_CONFIG_1_JSON); \
+  else \
+    rm $(_CONFIG_1_JSON).tmp; \
+  fi)
