@@ -164,18 +164,11 @@ fn main() -> Result<()> {
             .context("failed to create java lib")?;
             write_output_files_relative_to_dir(&out_dir, &generated_files)?;
         }
-        cli_parser::ParsedCommand::CreateCppLib {
-            cache_path,
-            out_dir,
-            mode,
-            package,
-            lazy_init,
-        } => {
+        cli_parser::ParsedCommand::CreateCppLib { cache_path, out_dir, mode, package } => {
             let generated_files = commands::create_cpp_lib(
                 open_single_file(&cache_path)?, // cache,
                 mode,
                 &package,
-                lazy_init,
             )
             .context("failed to create cpp lib")?;
             write_output_files_relative_to_dir(&out_dir, &generated_files)?;

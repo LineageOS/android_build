@@ -32,11 +32,6 @@ public:
     virtual bool rw_grouped_flag() = 0;
 };
 
-/**
- * Provider getter. Thread-safely initializes the flag provider instance.
- */
-flag_provider_interface* get_provider();
-
 ACONFIG_NO_DESTROY extern std::unique_ptr<flag_provider_interface> provider_;
 
 /**
@@ -60,7 +55,7 @@ inline bool ro_grouped_flag() {
     return true;
 }
 inline bool rw_grouped_flag() {
-    return get_provider()->rw_grouped_flag();
+    return provider_->rw_grouped_flag();
 }
 
 }

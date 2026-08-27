@@ -150,7 +150,6 @@ pub enum ParsedCommand {
         out_dir: PathBuf,
         mode: CodegenMode,
         package: String,
-        lazy_init: bool,
     },
     CreateRustLib {
         cache_path: String,
@@ -246,13 +245,6 @@ fn build_cli() -> Command {
                         .long("mode")
                         .value_parser(EnumValueParser::<CodegenMode>::new())
                         .default_value("production"),
-                )
-                .arg(
-                    Arg::new("lazy-init")
-                        .long("lazy-init")
-                        .num_args(0)
-                        .action(ArgAction::SetTrue)
-                        .help("Use lazy initialization for C++ flag provider"),
                 )
                 .arg(Arg::new("package").long("package").required(true)),
         )
@@ -438,7 +430,6 @@ pub fn parse_args(
             out_dir: PathBuf::from(get_required_arg::<String>(sub_matches, "out")?),
             mode: *get_required_arg::<CodegenMode>(sub_matches, "mode")?,
             package: get_required_arg::<String>(sub_matches, "package")?.clone(),
-            lazy_init: *get_required_arg::<bool>(sub_matches, "lazy-init")?,
         }),
         Some(("create-rust-lib", sub_matches)) => Ok(ParsedCommand::CreateRustLib {
             cache_path: get_required_arg::<String>(sub_matches, "cache")?.clone(),
@@ -629,37 +620,11 @@ mod tests {
         let parsed = parse_args(input_args)?;
 
         assert!(matches!(parsed, ParsedCommand::CreateCppLib { .. }));
-        if let ParsedCommand::CreateCppLib { cache_path, out_dir, mode, package, lazy_init } =
-            parsed
-        {
+        if let ParsedCommand::CreateCppLib { cache_path, out_dir, mode, package } = parsed {
             assert_eq!(cache_path, "cache.pb");
             assert_eq!(out_dir, PathBuf::from("/cpp/output"));
             assert_eq!(mode, CodegenMode::Test);
             assert_eq!(package, "com.foo");
-            assert!(!lazy_init);
-        }
-        Ok(())
-    }
-
-    #[test]
-    fn test_parse_create_cpp_lib_with_lazy_init() -> Result<()> {
-        let command_string = "aconfig create-cpp-lib \
-             --cache cache.pb \
-             --out /cpp/output \
-             --lazy-init \
-             --package com.foo";
-        let input_args = create_os_command(command_string);
-        let parsed = parse_args(input_args)?;
-
-        assert!(matches!(parsed, ParsedCommand::CreateCppLib { .. }));
-        if let ParsedCommand::CreateCppLib { cache_path, out_dir, mode, package, lazy_init } =
-            parsed
-        {
-            assert_eq!(cache_path, "cache.pb");
-            assert_eq!(out_dir, PathBuf::from("/cpp/output"));
-            assert_eq!(mode, CodegenMode::Production);
-            assert_eq!(package, "com.foo");
-            assert!(lazy_init);
         }
         Ok(())
     }
