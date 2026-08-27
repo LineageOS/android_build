@@ -169,7 +169,7 @@ public class Loader {
 
             moduleEntries.sort(
                 Comparator.comparing(
-                    s -> String.format("%2s", s.substring(s.indexOf('-') + 1, s.indexOf('.')))));
+                    s -> String.format("%3s", s.substring(s.indexOf('-') + 1, s.indexOf('.')))));
 
             // 1. Process Configs
             for (String configEntryName : configEntries) {
