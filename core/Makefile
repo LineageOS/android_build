@@ -5133,6 +5133,41 @@ $(foreach partition,$(filter-out $(BOARD_AVB_CUSTOMIMAGES_PARTITION_LIST), $(BOA
 endif
 
 # -----------------------------------------------------------------
+# Specialized OTA Recovery Build (Hybrid Integration)
+ifeq ($(BOARD_OTA_RECOVERY_ENABLED),true)
+  BOARD_OTA_RECOVERY_IMAGE_LIST := $(PRODUCT_OUT)/ota_recovery.img
+  BOARD_OTA_RECOVERY_VBMETA_IMAGE_LIST := $(PRODUCT_OUT)/ota_recovery_vbmeta.img
+  BOARD_OTA_RECOVERY_VENDOR_BOOT_IMAGE_LIST := $(PRODUCT_OUT)/ota_recovery_vendor_boot.img
+
+  # Register as Custom Partitions so Make copies them to IMAGES/ and target_files.zip
+  BOARD_CUSTOMIMAGES_PARTITION_LIST += ota_recovery ota_recovery_vbmeta ota_recovery_vendor_boot
+
+  INSTALLED_OTA_RECOVERY_IMAGES := \
+    $(PRODUCT_OUT)/ota_recovery.img \
+    $(PRODUCT_OUT)/ota_recovery_vendor_boot.img \
+    $(PRODUCT_OUT)/ota_recovery_ramdisk.img \
+    $(PRODUCT_OUT)/ota_recovery_dlkm.img \
+    $(PRODUCT_OUT)/ota_recovery_boot.img \
+    $(PRODUCT_OUT)/ota_recovery_init_boot.img \
+    $(PRODUCT_OUT)/ota_recovery_vbmeta.img \
+    $(PRODUCT_OUT)/ota_recovery.bootconfig
+
+  # License Declarations (Standard AOSP compliance)
+  $(foreach img,$(INSTALLED_OTA_RECOVERY_IMAGES),$(eval $(call declare-1p-container,$(img),)))
+
+  # Track the images and metadata as installed files.
+  INSTALLED_FILES_OUTSIDE_IMAGES += $(INSTALLED_OTA_RECOVERY_IMAGES)
+
+  # Ensure target-files package depends on OTA recovery images so they are built before packaging
+  INSTALLED_CUSTOMIMAGES_TARGET += $(INSTALLED_OTA_RECOVERY_IMAGES)
+
+  # Trigger Soong modules and physical images.
+  .PHONY: ota_recovery_image
+  ota_recovery_image: $(INSTALLED_OTA_RECOVERY_IMAGES)
+
+endif
+
+# -----------------------------------------------------------------
 # vbmeta image
 ifeq ($(BOARD_AVB_ENABLE),true)
 
@@ -8447,58 +8482,6 @@ include $(BUILD_SYSTEM)/product-graph.mk
 # Extract additional data files used in Layoutlib
 include $(BUILD_SYSTEM)/layoutlib_data.mk
 
-# -----------------------------------------------------------------
-# Specialized OTA Recovery Build (Hybrid Integration)
-ifeq ($(BOARD_OTA_RECOVERY_ENABLED),true)
-  # Primary target is now orchestrated by Soong (ota_recovery_container module)
-  # We just ensure Make tracks the files for the global build and 'dist'.
-
-  INSTALLED_FILES_FILE_OTA_RECOVERY_RAMDISK := $(PRODUCT_OUT)/installed-files-ota_recovery_ramdisk.txt
-  INSTALLED_FILES_JSON_OTA_RECOVERY_RAMDISK := $(INSTALLED_FILES_FILE_OTA_RECOVERY_RAMDISK:.txt=.json)
-  INSTALLED_FILES_FILE_OTA_RECOVERY_DLKM := $(PRODUCT_OUT)/installed-files-ota_recovery_dlkm.txt
-  INSTALLED_FILES_JSON_OTA_RECOVERY_DLKM := $(INSTALLED_FILES_FILE_OTA_RECOVERY_DLKM:.txt=.json)
-
-  INSTALLED_OTA_RECOVERY_IMAGES := \
-    $(PRODUCT_OUT)/ota_recovery_container.img \
-    $(PRODUCT_OUT)/ota_recovery_vendor_boot.img \
-    $(PRODUCT_OUT)/ota_recovery_ramdisk.img \
-    $(PRODUCT_OUT)/ota_recovery_dlkm.img \
-    $(PRODUCT_OUT)/ota_recovery_boot.img \
-    $(PRODUCT_OUT)/ota_recovery_init_boot.img \
-    $(PRODUCT_OUT)/ota_recovery_vbmeta.img \
-    $(PRODUCT_OUT)/ota_recovery.bootconfig
-
-  # License Declarations (Standard AOSP compliance)
-  $(foreach img,$(INSTALLED_OTA_RECOVERY_IMAGES),$(eval $(call declare-1p-container,$(img),)))
-
-  # Physical Folder Orchestration (Exploded Ramdisk Staging)
-  # These variables are now handled natively by Soong and exported to Make as readonly.
-  # We just ensure Make tracks the sentinel files for the global build.
-
-  # Track the images and metadata as installed files.
-  INSTALLED_FILES_OUTSIDE_IMAGES += $(INSTALLED_OTA_RECOVERY_IMAGES)
-
-  # Export ota_recovery images to the custom partition signing list so sign_target_files_apks
-  # knows how to resign them during release signing.
-  BOARD_AVB_CUSTOM_IMAGES_PARTITION_LIST += ota_recovery_vbmeta ota_recovery_boot ota_recovery_vendor_boot
-  BOARD_AVB_OTA_RECOVERY_VBMETA_KEY_PATH ?= $(BOARD_AVB_OTA_RECOVERY_KEY_PATH)
-  BOARD_AVB_OTA_RECOVERY_VBMETA_ALGORITHM ?= SHA256_RSA8192
-  BOARD_AVB_OTA_RECOVERY_BOOT_KEY_PATH ?= $(BOARD_AVB_KEY_PATH)
-  BOARD_AVB_OTA_RECOVERY_BOOT_ALGORITHM ?= SHA256_RSA4096
-  BOARD_AVB_OTA_RECOVERY_VENDOR_BOOT_KEY_PATH ?= $(BOARD_AVB_KEY_PATH)
-  BOARD_AVB_OTA_RECOVERY_VENDOR_BOOT_ALGORITHM ?= SHA256_RSA4096
-
-  ifeq ($(SOONG_CONFIG_ota_recovery_build_init_boot),true)
-    BOARD_AVB_CUSTOM_IMAGES_PARTITION_LIST += ota_recovery_init_boot
-    BOARD_AVB_OTA_RECOVERY_INIT_BOOT_KEY_PATH ?= $(BOARD_AVB_KEY_PATH)
-    BOARD_AVB_OTA_RECOVERY_INIT_BOOT_ALGORITHM ?= SHA256_RSA4096
-  endif
-
-  # Trigger Soong modules and physical images.
-  .PHONY: ota_recovery_image
-  ota_recovery_image: $(INSTALLED_OTA_RECOVERY_IMAGES)
-
-endif
 # -----------------------------------------------------------------
 # Desktop pack common variables.
 PACK_IMAGE_SCRIPT := $(HOST_OUT_EXECUTABLES)/pack_image
