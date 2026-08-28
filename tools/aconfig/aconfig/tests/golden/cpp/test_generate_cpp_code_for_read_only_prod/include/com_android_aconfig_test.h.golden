@@ -32,12 +32,7 @@ public:
     virtual bool enabled_ro() = 0;
 };
 
-/**
- * Provider getter. Thread-safely initializes the flag provider instance.
- */
-flag_provider_interface* get_provider();
-
-extern std::unique_ptr<flag_provider_interface> provider_;
+ extern std::unique_ptr<flag_provider_interface> provider_;
 
 /**
  * Creates a flag provider instance for internal testing purposes.

@@ -60,14 +60,7 @@ public:
     {{ -endif }}
 };
 
-/**
- * Provider getter. Thread-safely initializes the flag provider instance.
- */
-flag_provider_interface* get_provider();
-
-{{ if not is_lazy_init -}}
-{{ if not is_test_mode }}{{ if readwrite }}ACONFIG_NO_DESTROY {{ endif }}{{ endif }}extern std::unique_ptr<flag_provider_interface> provider_;
-{{ -endif }}
+{{ if not is_test_mode }}{{ if readwrite }}ACONFIG_NO_DESTROY{{ endif }}{{ endif }} extern std::unique_ptr<flag_provider_interface> provider_;
 
 /**
  * Creates a flag provider instance for internal testing purposes.
@@ -89,10 +82,10 @@ std::unique_ptr<flag_provider_interface> get_flag_provider_for_internal_testing(
 {{ if not is_test_mode }}{{ if item.is_fixed_read_only }}constexpr {{ endif }}{{ endif -}}
 inline {item.type_info.cpp_type} {item.flag_name}() \{
     {{ -if is_test_mode }}
-    return get_provider()->{item.flag_name}();
+    return provider_->{item.flag_name}();
     {{ -else }}
     {{ -if item.readwrite }}
-    return get_provider()->{item.flag_name}();
+    return provider_->{item.flag_name}();
     {{ -else }}
     {{ -if item.is_fixed_read_only }}
     return {package_macro}_{item.flag_macro};
@@ -105,14 +98,14 @@ inline {item.type_info.cpp_type} {item.flag_name}() \{
 
 {{ -if is_test_mode }}
 inline void {item.flag_name}({item.type_info.cpp_type} val) \{
-    get_provider()->{item.flag_name}(val);
+    provider_->{item.flag_name}(val);
 }
 {{ -endif }}
 {{ -endfor }}
 
 {{ -if is_test_mode }}
 inline void reset_flags() \{
-    return get_provider()->reset_flags();
+    return provider_->reset_flags();
 }
 {{ -endif }}
 

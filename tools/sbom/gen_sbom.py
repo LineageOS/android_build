@@ -38,6 +38,7 @@ Usage examples:
 """
 
 import argparse
+import atexit
 import compliance_metadata
 import datetime
 import google.protobuf.text_format as text_format
@@ -740,6 +741,7 @@ def main():
   global db
   if args.snapi:
     db = compliance_metadata.SoongApiMetadata(args.metadata, args.server_path)
+    atexit.register(db.close)
   else:
     db = compliance_metadata.MetadataDb(args.metadata)
   if args.debug:

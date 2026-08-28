@@ -252,6 +252,10 @@ class SoongApiMetadata:
   def dump_debug_db(self, *args, **kwargs):
     pass
 
+  def close(self):
+    if self.client:
+      self.client.close()
+
   def get_installed_files(self, soong_out_dir):
     installed_files = self.client.GetInstalledFiles()
     result = []

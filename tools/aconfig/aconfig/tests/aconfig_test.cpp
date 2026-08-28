@@ -21,31 +21,31 @@ using namespace com::android::aconfig::test;
 
 TEST(AconfigTest, TestDisabledReadOnlyFlag) {
   ASSERT_FALSE(com_android_aconfig_test_disabled_ro());
-  ASSERT_FALSE(get_provider()->disabled_ro());
+  ASSERT_FALSE(provider_->disabled_ro());
   ASSERT_FALSE(disabled_ro());
 }
 
 TEST(AconfigTest, TestEnabledReadOnlyFlag) {
   ASSERT_TRUE(com_android_aconfig_test_enabled_ro());
-  ASSERT_TRUE(get_provider()->enabled_ro());
+  ASSERT_TRUE(provider_->enabled_ro());
   ASSERT_TRUE(enabled_ro());
 }
 
 TEST(AconfigTest, TestDisabledReadWriteFlag) {
   ASSERT_FALSE(com_android_aconfig_test_disabled_rw());
-  ASSERT_FALSE(get_provider()->disabled_rw());
+  ASSERT_FALSE(provider_->disabled_rw());
   ASSERT_FALSE(disabled_rw());
 }
 
 TEST(AconfigTest, TestEnabledReadWriteFlag) {
   ASSERT_TRUE(com_android_aconfig_test_enabled_rw());
-  ASSERT_TRUE(get_provider()->enabled_rw());
+  ASSERT_TRUE(provider_->enabled_rw());
   ASSERT_TRUE(enabled_rw());
 }
 
 TEST(AconfigTest, TestEnabledFixedReadOnlyFlag) {
   ASSERT_TRUE(com_android_aconfig_test_enabled_fixed_ro());
-  ASSERT_TRUE(get_provider()->enabled_fixed_ro());
+  ASSERT_TRUE(provider_->enabled_fixed_ro());
   ASSERT_TRUE(enabled_fixed_ro());
 }
 

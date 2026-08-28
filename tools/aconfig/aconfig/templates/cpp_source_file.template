@@ -267,15 +267,12 @@ namespace {cpp_namespace} \{
         return std::make_unique<flag_provider>(storage_dir);
     }
 
-    flag_provider_interface* get_provider() \{
+    static flag_provider_interface* get_provider_instance() \{
         static flag_provider* instance_ = new flag_provider();
         return instance_;
     }
 
-{{ if not is_lazy_init }}
-    // In eager mode, the provider is constructed at library load time via a static initializer (.init_array).
-    {{ if readwrite }}ACONFIG_NO_DESTROY {{ endif }}std::unique_ptr<flag_provider_interface> provider_(get_provider());
-{{ -endif }}
+    std::unique_ptr<flag_provider_interface> provider_(get_provider_instance());
 }
 
 {{ -for item in class_elements }}
