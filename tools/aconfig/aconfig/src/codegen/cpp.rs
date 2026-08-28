@@ -34,7 +34,6 @@ pub fn generate_cpp_code(
     codegen_mode: CodegenMode,
     flag_ids: HashMap<String, u16>,
     package_fingerprint: Option<u64>,
-    lazy_init: bool,
 ) -> Result<Vec<OutputFile>> {
     let mut readwrite_bool_count = 0;
     let mut readwrite_int_count = 0;
@@ -87,7 +86,6 @@ pub fn generate_cpp_code(
         has_readwrite_bool,
         has_readwrite_int,
         is_test_mode: codegen_mode == CodegenMode::Test,
-        is_lazy_init: lazy_init,
         class_elements,
         container,
         use_package_fingerprint,
@@ -169,7 +167,6 @@ pub struct Context<'a> {
     pub has_readwrite_bool: bool,
     pub has_readwrite_int: bool,
     pub is_test_mode: bool,
-    pub is_lazy_init: bool,
     pub class_elements: Vec<ClassElement>,
     pub container: String,
     pub use_package_fingerprint: bool,
@@ -488,7 +485,6 @@ mod tests {
         parsed_flags: ProtoParsedFlags,
         mode: CodegenMode,
         with_fingerprint: bool,
-        lazy_init: bool,
     ) {
         let modified_parsed_flags =
             crate::commands::modify_parsed_flags_based_on_mode(parsed_flags, mode).unwrap();
@@ -501,7 +497,6 @@ mod tests {
             mode,
             flag_ids,
             package_fingerprint,
-            lazy_init,
         )
         .unwrap();
 
@@ -516,7 +511,6 @@ mod tests {
             parsed_flags,
             CodegenMode::Production,
             false,
-            false,
         );
     }
 
@@ -527,31 +521,6 @@ mod tests {
             "test_generate_cpp_code_for_prod_with_fingerprint",
             parsed_flags,
             CodegenMode::Production,
-            true,
-            false,
-        );
-    }
-
-    #[test]
-    fn test_generate_cpp_code_for_production_lazy() {
-        let parsed_flags = crate::test::parse_test_flags();
-        test_generate_cpp_code(
-            "test_generate_cpp_code_for_production_lazy",
-            parsed_flags,
-            CodegenMode::Production,
-            false,
-            true,
-        );
-    }
-
-    #[test]
-    fn test_generate_cpp_code_for_production_lazy_with_fingerprint() {
-        let parsed_flags = crate::test::parse_test_flags();
-        test_generate_cpp_code(
-            "test_generate_cpp_code_for_production_lazy_with_fingerprint",
-            parsed_flags,
-            CodegenMode::Production,
-            true,
             true,
         );
     }
@@ -564,7 +533,6 @@ mod tests {
             parsed_flags,
             CodegenMode::Test,
             false,
-            false,
         );
     }
 
@@ -576,7 +544,6 @@ mod tests {
             parsed_flags,
             CodegenMode::ForceReadOnly,
             false,
-            false,
         );
     }
 
@@ -587,7 +554,6 @@ mod tests {
             "test_generate_cpp_code_for_read_only_prod",
             parsed_flags,
             CodegenMode::Production,
-            false,
             false,
         );
     }
@@ -704,7 +670,6 @@ parsed_flag {
             CodegenMode::Production,
             flag_ids,
             None,
-            false,
         )
         .unwrap();
 
@@ -803,7 +768,6 @@ parsed_flag {
             CodegenMode::Production,
             flag_ids,
             None,
-            false,
         )
         .unwrap();
 
@@ -929,7 +893,6 @@ parsed_flag {
             CodegenMode::Production,
             flag_ids,
             None,
-            false,
         )
         .unwrap();
 
@@ -1055,7 +1018,6 @@ parsed_flag {
             CodegenMode::Production,
             flag_ids,
             None,
-            false,
         )
         .unwrap();
 
@@ -1154,7 +1116,6 @@ parsed_flag {
             CodegenMode::Test,
             flag_ids,
             None,
-            false,
         )
         .unwrap();
 
@@ -1280,7 +1241,6 @@ parsed_flag {
             CodegenMode::Test,
             flag_ids,
             None,
-            false,
         )
         .unwrap();
 
@@ -1409,7 +1369,6 @@ parsed_flag {
             CodegenMode::Test,
             flag_ids,
             None,
-            false,
         )
         .unwrap();
 
@@ -1445,7 +1404,6 @@ parsed_flag {
             CodegenMode::Production,
             flag_ids,
             None,
-            false,
         )
         .unwrap();
         let header_file = generated_files

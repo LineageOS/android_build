@@ -42,12 +42,7 @@ public:
     virtual void reset_flags() {}
 };
 
-/**
- * Provider getter. Thread-safely initializes the flag provider instance.
- */
-flag_provider_interface* get_provider();
-
-extern std::unique_ptr<flag_provider_interface> provider_;
+ extern std::unique_ptr<flag_provider_interface> provider_;
 
 /**
  * Creates a flag provider instance for internal testing purposes.
@@ -67,73 +62,73 @@ std::unique_ptr<flag_provider_interface> get_flag_provider_for_internal_testing(
 
 
 inline bool disabled_ro() {
-    return get_provider()->disabled_ro();
+    return provider_->disabled_ro();
 }
 inline void disabled_ro(bool val) {
-    get_provider()->disabled_ro(val);
+    provider_->disabled_ro(val);
 }
 inline bool disabled_rw() {
-    return get_provider()->disabled_rw();
+    return provider_->disabled_rw();
 }
 inline void disabled_rw(bool val) {
-    get_provider()->disabled_rw(val);
+    provider_->disabled_rw(val);
 }
 inline bool disabled_rw_exported() {
-    return get_provider()->disabled_rw_exported();
+    return provider_->disabled_rw_exported();
 }
 inline void disabled_rw_exported(bool val) {
-    get_provider()->disabled_rw_exported(val);
+    provider_->disabled_rw_exported(val);
 }
 inline bool disabled_rw_in_other_namespace() {
-    return get_provider()->disabled_rw_in_other_namespace();
+    return provider_->disabled_rw_in_other_namespace();
 }
 inline void disabled_rw_in_other_namespace(bool val) {
-    get_provider()->disabled_rw_in_other_namespace(val);
+    provider_->disabled_rw_in_other_namespace(val);
 }
 inline bool enabled_fixed_ro() {
-    return get_provider()->enabled_fixed_ro();
+    return provider_->enabled_fixed_ro();
 }
 inline void enabled_fixed_ro(bool val) {
-    get_provider()->enabled_fixed_ro(val);
+    provider_->enabled_fixed_ro(val);
 }
 inline bool enabled_fixed_ro_exported() {
-    return get_provider()->enabled_fixed_ro_exported();
+    return provider_->enabled_fixed_ro_exported();
 }
 inline void enabled_fixed_ro_exported(bool val) {
-    get_provider()->enabled_fixed_ro_exported(val);
+    provider_->enabled_fixed_ro_exported(val);
 }
 inline bool enabled_ro() {
-    return get_provider()->enabled_ro();
+    return provider_->enabled_ro();
 }
 inline void enabled_ro(bool val) {
-    get_provider()->enabled_ro(val);
+    provider_->enabled_ro(val);
 }
 inline bool enabled_ro_exported() {
-    return get_provider()->enabled_ro_exported();
+    return provider_->enabled_ro_exported();
 }
 inline void enabled_ro_exported(bool val) {
-    get_provider()->enabled_ro_exported(val);
+    provider_->enabled_ro_exported(val);
 }
 inline bool enabled_rw() {
-    return get_provider()->enabled_rw();
+    return provider_->enabled_rw();
 }
 inline void enabled_rw(bool val) {
-    get_provider()->enabled_rw(val);
+    provider_->enabled_rw(val);
 }
 inline int64_t ro_int_flag() {
-    return get_provider()->ro_int_flag();
+    return provider_->ro_int_flag();
 }
 inline void ro_int_flag(int64_t val) {
-    get_provider()->ro_int_flag(val);
+    provider_->ro_int_flag(val);
 }
 inline int64_t rw_int_flag() {
-    return get_provider()->rw_int_flag();
+    return provider_->rw_int_flag();
 }
 inline void rw_int_flag(int64_t val) {
-    get_provider()->rw_int_flag(val);
+    provider_->rw_int_flag(val);
 }
 inline void reset_flags() {
-    return get_provider()->reset_flags();
+    return provider_->reset_flags();
 }
 
 }
