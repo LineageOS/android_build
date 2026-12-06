@@ -68,6 +68,7 @@ PRODUCT_APEX_BOOT_JARS := \
     com.android.bt:framework-bluetooth \
     com.android.configinfrastructure:framework-configinfrastructure \
     com.android.conscrypt:conscrypt \
+    com.android.conscrypt:framework-conscrypt-nsc \
     com.android.crashrecovery:framework-crashrecovery \
     com.android.devicelock:framework-devicelock \
     com.android.healthfitness:framework-healthfitness \
@@ -84,6 +85,7 @@ PRODUCT_APEX_BOOT_JARS := \
     com.android.permission:framework-permission-s \
     com.android.scheduling:framework-scheduling \
     com.android.sdkext:framework-sdkextensions \
+    com.android.telephonycore:framework-telephony \
     com.android.tethering:framework-connectivity \
     com.android.tethering:framework-connectivity-t \
     com.android.tethering:framework-connectivity-b \
@@ -100,17 +102,6 @@ ifeq ($(RELEASE_ONDEVICE_INTELLIGENCE_MODULE),true)
 else
     PRODUCT_BOOT_JARS += \
         framework-ondeviceintelligence-platform \
-
-endif
-
-# When we release NSC in Conscrypt.
-ifeq ($(RELEASE_CONSCRYPT_NSC),true)
-    PRODUCT_APEX_BOOT_JARS += \
-        com.android.conscrypt:framework-conscrypt-nsc \
-
-else
-    PRODUCT_BOOT_JARS += \
-        framework-network-security-config \
 
 endif
 
@@ -148,16 +139,6 @@ ifeq ($(RELEASE_TELECOM_MAINLINE_MODULE),true)
 else
     PRODUCT_BOOT_JARS += \
         framework-telecom \
-
-endif
-
-ifeq ($(RELEASE_TELEPHONY_MODULE),true)
-    PRODUCT_APEX_BOOT_JARS += \
-        com.android.telephonycore:framework-telephony \
-
-else
-    PRODUCT_BOOT_JARS += \
-        framework-platformtelephony \
 
 endif
 

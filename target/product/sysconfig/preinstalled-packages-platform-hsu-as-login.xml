@@ -18,7 +18,12 @@
 -->
 <config>
     <!-- Packages that are only present on hsu-as-login devices. -->
-    <!-- TODO(b/432783868): Add login screen app. -->
+
+    <!-- System apps -->
+    <!-- Login app (AospLogin) -->
+    <install-in-user-type package="com.android.login">
+      <install-in user-type="SYSTEM" />
+    </install-in-user-type>
 
     <!-- Packages that are usually not installed on SYSTEM, but we override them here to do so -->
     <!-- TODO(b/432783868): Add apps, like the keyboard, required by the login screen app. -->

@@ -17,14 +17,24 @@
 """
 Generate NOTICE.xml.gz of a partition.
 Usage example:
+1. Using legacy metadata DB (compliance-metadata.db):
   gen_notice_xml.py --output_file out/soong/.intermediate/.../NOTICE.xml.gz \
-              --metadata out/soong/compliance-metadata/aosp_cf_x86_64_phone/compliance-metadata.db \
+              --metadata out/soong/compliance-metadata/${TARGET_PRODUCT}/compliance-metadata.db \
               --partition system \
-              --product_out out/target/vsoc_x86_64 \
+              --product_out out/target/${TARGET_PRODUCT} \
+              --soong_out out/soong
+
+2. Using SNAPI database (soong_api.db):
+  gen_notice_xml.py --output_file out/soong/.intermediate/.../NOTICE.xml.gz \
+              --metadata out/soong/soong_api/${TARGET_PRODUCT}/soong_api.db \
+              --snapi \
+              --partition system \
+              --product_out out/target/product/${TARGET_PRODUCT} \
               --soong_out out/soong
 """
 
 import argparse
+import atexit
 import compliance_metadata
 import google.protobuf.text_format as text_format
 import gzip
@@ -51,8 +61,10 @@ def get_args():
   parser.add_argument('--output_file', required=True, help='The path of the generated NOTICE.xml.gz file.')
   parser.add_argument('--partition', required=True, help='The name of partition for which the NOTICE.xml.gz is generated.')
   parser.add_argument('--metadata', required=True, help='The path of compliance metadata DB file.')
+  parser.add_argument('--snapi', action='store_true', default=False, help='Use Soong API database for SBOM generation.')
   parser.add_argument('--product_out', required=True, help='The path of PRODUCT_OUT, e.g. out/target/product/vsoc_x86_64.')
   parser.add_argument('--soong_out', required=True, help='The path of Soong output directory, e.g. out/soong')
+  parser.add_argument('--server_path', help='The path of soong_api_server binary')
 
   return parser.parse_args()
 
@@ -134,7 +146,11 @@ def main():
   log('Args:', vars(args))
 
   global db
-  db = compliance_metadata.MetadataDb(args.metadata)
+  if args.snapi:
+    db = compliance_metadata.SoongApiMetadata(args.metadata, args.server_path)
+    atexit.register(db.close)
+  else:
+    db = compliance_metadata.MetadataDb(args.metadata)
   if args.debug:
     db.dump_debug_db(os.path.dirname(args.output_file) + '/compliance-metadata-debug.db')
 
@@ -144,20 +160,21 @@ def main():
     notice_xml_file.write(FILE_HEADER)
 
     all_license_files = {}
-    files_on_partition = db.get_installed_file_in_dir(args.product_out + '/' + args.partition)
+    files_on_partition = db.get_installed_file_in_dir(args.product_out + '/' + args.partition, args.soong_out)
     if args.partition == 'system':
       # NOTICE file for system partition should include files on system_other
-      files_on_system_other = db.get_installed_file_in_dir(args.product_out + '/system_other')
+      files_on_system_other = db.get_installed_file_in_dir(args.product_out + '/system_other', args.soong_out)
       files_on_partition.extend(files_on_system_other)
     for metadata in files_on_partition:
-      soong_module = db.get_soong_module_of_installed_file(metadata['installed_file'])
-      if soong_module:
-        metadata.update(soong_module)
-      else:
-        # For make modules soong_module_type should be empty
-        metadata['soong_module_type'] = ''
-        metadata['static_dep_files'] = ''
-        metadata['whole_static_dep_files'] = ''
+      if not args.snapi:
+        soong_module = db.get_soong_module_of_installed_file(metadata['installed_file'])
+        if soong_module:
+          metadata.update(soong_module)
+        else:
+          # For make modules soong_module_type should be empty
+          metadata['soong_module_type'] = ''
+          metadata['static_dep_files'] = ''
+          metadata['whole_static_dep_files'] = ''
 
       installed_file_metadata_list = [metadata]
       if args.partition in ('vendor', 'product', 'system_ext'):

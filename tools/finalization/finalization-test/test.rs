@@ -19,7 +19,7 @@ mod sdk_version;
 
 #[cfg(test)]
 mod tests {
-    use crate::build_flags::{ReleaseConfigs, FLAGS_WE_CARE_ABOUT};
+    use crate::build_flags::{FLAGS_WE_CARE_ABOUT, ReleaseConfigs};
     use crate::sdk_version::SdkVersion;
     use regex::Regex;
     use std::sync::LazyLock;
@@ -46,6 +46,20 @@ mod tests {
         }
     }
 
+    fn latest_finalized_platform_release_config() -> Option<String> {
+        let re_platform_release = Regex::new(r"^.p[1-4]a$").unwrap();
+        let mut finalized: Vec<_> = RELEASE_CONFIGS
+            .flags
+            .keys()
+            .filter(|&release_config| {
+                RELEASE_CONFIGS.flags[release_config]["RELEASE_PLATFORM_VERSION_CODENAME"] == "REL"
+                    && re_platform_release.is_match(release_config)
+            })
+            .collect();
+        finalized.sort();
+        finalized.pop().cloned()
+    }
+
     #[test]
     fn test_build_flags_in_trunk_and_trunk_staging_are_equal() {
         // invariant: the values of the flags (that this test cares about) in RELEASE_CONFIGS.flags are equal
@@ -68,26 +82,20 @@ mod tests {
     }
 
     #[test]
-    fn test_version_parity_if_next_is_not_rel() {
-        // invariant: the version code of trunk and next are identical, unless next is REL: then
-        // the version in trunk can be one less than the version in next (during the intermediate
-        // state where next is REL but we haven't created prebuilts/sdk/<new-version> yet), or the
-        // version in trunk is identical to the one in next
-        let next = &RELEASE_CONFIGS.aliases["next"];
-        if RELEASE_CONFIGS.flags[next]["RELEASE_PLATFORM_VERSION_CODENAME"] != "REL" {
-            // expect the versions to be identical
-            assert_eq!(
-                RELEASE_CONFIGS.flags[next]["RELEASE_PLATFORM_SDK_VERSION_FULL"],
-                RELEASE_CONFIGS.flags["trunk"]["RELEASE_PLATFORM_SDK_VERSION_FULL"]
-            );
-        } else {
-            // make sure the version in trunk is less or equal to that of next
-            //
-            // ideally this should check that trunk is at most one version behind next, but we
-            // can't tell what that means, so let's settle for the weaker guarantee of "less or
-            // equal"
-            assert!(sdk_version("trunk") <= sdk_version(next));
-        }
+    fn test_sdk_int_full_in_trunk_equals_the_latest_finalized_sdk_int_full() {
+        // invariant: SDK_INT_FULL in trunk is equal to SDK_INT_FULL in the most recently finalized
+        // plaform release config (or a future release config that inherits from that release
+        // config)
+        let latest_finalized_release_config = latest_finalized_platform_release_config()
+            .unwrap_or_else(|| panic!("no finalized platform release found"));
+        let latest_finalized_sdk_int_full = &RELEASE_CONFIGS.flags
+            [&latest_finalized_release_config]["RELEASE_PLATFORM_SDK_VERSION_FULL"];
+        let trunk_sdk_int_full =
+            &RELEASE_CONFIGS.flags["trunk"]["RELEASE_PLATFORM_SDK_VERSION_FULL"];
+        assert_eq!(
+            trunk_sdk_int_full, latest_finalized_sdk_int_full,
+            "expected SDK_INT_FULL in trunk ({trunk_sdk_int_full}) and SDK_INT_FULL in the latest finalized platform release config ({latest_finalized_release_config}, {latest_finalized_sdk_int_full}) to be equal",
+        );
     }
 
     #[test]
@@ -149,12 +157,14 @@ mod tests {
         // invariant: if set, RELEASE_PROSPECTIVE_SDK_VERSION_FULL is greater or equal to the
         // current SDK version (we never re-finalize older SDK versions)
         for release_config in RELEASE_CONFIGS.flags.keys() {
-            let prospective_version = &RELEASE_CONFIGS.flags[release_config]
-                ["RELEASE_PLATFORM_PROSPECTIVE_SDK_VERSION_FULL"];
+            let prospective_version = &RELEASE_CONFIGS.flags[release_config]["RELEASE_PLATFORM_PROSPECTIVE_SDK_VERSION_FULL"];
             if !prospective_version.is_empty() {
                 let prospective_version = prospective_version.parse::<SdkVersion>().unwrap();
                 let sdk_version = sdk_version(release_config);
-                assert!(prospective_version >= sdk_version, "in release config {release_config}, expected RELEASE_PROSPECTIVE_SDK_VERSION_FULL ({prospective_version}) to not be set, or to be greater or equal to the SDK version ({sdk_version})");
+                assert!(
+                    prospective_version >= sdk_version,
+                    "in release config {release_config}, expected RELEASE_PROSPECTIVE_SDK_VERSION_FULL ({prospective_version}) to not be set, or to be greater or equal to the SDK version ({sdk_version})"
+                );
             }
         }
     }
@@ -178,7 +188,9 @@ mod tests {
                 &RELEASE_CONFIGS.flags[release_config]["RELEASE_PLATFORM_PREVIEW_SDK_INT"];
 
             if codename == "CANARY" {
-                let error_msg = format!("in release config {release_config}, expected RELEASE_PLATFORM_PREVIEW_SDK_INT to be ${{YYYY}}${{MM}}${{DD}} but was {preview_sdk_int}");
+                let error_msg = format!(
+                    "in release config {release_config}, expected RELEASE_PLATFORM_PREVIEW_SDK_INT to be ${{YYYY}}${{MM}}${{DD}} but was {preview_sdk_int}"
+                );
                 let Some(caps) = re_preview_sdk_int_canary.captures(preview_sdk_int) else {
                     panic!("{error_msg}");
                 };
@@ -191,9 +203,14 @@ mod tests {
                 assert!((1..=31).contains(&day), "{error_msg}: unreasonable day");
             } else if codename == "REL" {
                 let preview_sdk_int = preview_sdk_int.parse::<u32>().unwrap();
-                assert_eq!(preview_sdk_int, 0, "in release config {release_config}, expected RELEASE_PLATFORM_PREVIEW_SDK_INT to be 0 but was {preview_sdk_int}");
+                assert_eq!(
+                    preview_sdk_int, 0,
+                    "in release config {release_config}, expected RELEASE_PLATFORM_PREVIEW_SDK_INT to be 0 but was {preview_sdk_int}"
+                );
             } else if re_release_config_beta.is_match(release_config) {
-                let error_msg = format!("in release config {release_config}, expected RELEASE_PLATFORM_PREVIEW_SDK_INT to be ${{MM}}${{m}}${{b}} but was {preview_sdk_int}");
+                let error_msg = format!(
+                    "in release config {release_config}, expected RELEASE_PLATFORM_PREVIEW_SDK_INT to be ${{MM}}${{m}}${{b}} but was {preview_sdk_int}"
+                );
                 let Some(caps) = re_preview_sdk_int_beta.captures(preview_sdk_int) else {
                     panic!("{error_msg}");
                 };
@@ -202,10 +219,17 @@ mod tests {
                     minor: caps[2].parse::<u32>().unwrap(),
                 };
                 let current = sdk_version(release_config);
-                assert!((beta.major > current.major && beta.minor == 0) || (beta.major == current.major && beta.minor > current.minor), "in release config {release_config}, expected the release encoded in RELEASE_PLATFORM_PREVIEW_SDK_INT ({beta}) to encode a later release than RELEASE_PLATFORM_SDK_VERSION_FULL ({beta})");
+                assert!(
+                    (beta.major > current.major && beta.minor == 0)
+                        || (beta.major == current.major && beta.minor > current.minor),
+                    "in release config {release_config}, expected the release encoded in RELEASE_PLATFORM_PREVIEW_SDK_INT ({beta}) to encode a later release than RELEASE_PLATFORM_SDK_VERSION_FULL ({beta})"
+                );
             } else {
                 let preview_sdk_int = preview_sdk_int.parse::<u32>().unwrap();
-                assert_ne!(preview_sdk_int, 0, "in release config {release_config}, expected RELEASE_PLATFORM_PREVIEW_SDK_INT to be non-zero but was 0");
+                assert_ne!(
+                    preview_sdk_int, 0,
+                    "in release config {release_config}, expected RELEASE_PLATFORM_PREVIEW_SDK_INT to be non-zero but was 0"
+                );
             }
         }
     }

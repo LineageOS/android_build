@@ -18,9 +18,10 @@ use crate::commands::{assign_flag_ids, should_include_flag};
 use crate::storage::FlagPackage;
 use aconfig_protos::ProtoFlagPermission;
 use aconfig_storage_file::{
-    get_table_size, FlagTable, FlagTableHeader, FlagTableNode, StorageFileType, StoredFlagType,
+    FlagTable, FlagTableHeader, FlagTableNode, StorageFileType, StoredFlagType,
+    check_int_flag_support, get_table_size,
 };
-use anyhow::{anyhow, Result};
+use anyhow::{Result, anyhow};
 
 fn new_header(container: &str, num_flags: u32, version: u32) -> FlagTableHeader {
     FlagTableHeader {
@@ -62,30 +63,52 @@ impl FlagTableNodeWrapper {
     }
 
     fn create_nodes(package: &FlagPackage, num_buckets: u32) -> Result<Vec<Self>> {
-        // Exclude system/vendor/product flags that are RO+disabled.
-        let mut filtered_package = package.clone();
-        filtered_package.boolean_flags.retain(|pf| should_include_flag(pf));
+        let mut nodes = Vec::new();
 
-        let flag_ids =
-            assign_flag_ids(package.package_name, filtered_package.boolean_flags.iter().copied())?;
-        filtered_package
-            .boolean_flags
-            .iter()
-            .map(|&pf| {
-                let fid = flag_ids
-                    .get(pf.name())
-                    .ok_or(anyhow!(format!("missing flag id for {}", pf.name())))?;
-                let flag_type = if pf.is_fixed_read_only() {
-                    StoredFlagType::FixedReadOnlyBoolean
-                } else {
-                    match pf.permission() {
-                        ProtoFlagPermission::READ_WRITE => StoredFlagType::ReadWriteBoolean,
-                        ProtoFlagPermission::READ_ONLY => StoredFlagType::ReadOnlyBoolean,
-                    }
-                };
-                Ok(Self::new(package.package_id, pf.name(), flag_type, *fid, num_buckets))
-            })
-            .collect::<Result<Vec<_>>>()
+        // Exclude system/vendor/product boolean flags that are RO+disabled.
+        let mut filtered_boolean_flags = package.boolean_flags.clone();
+        filtered_boolean_flags.retain(|pf| should_include_flag(pf));
+
+        let boolean_flag_ids =
+            assign_flag_ids(package.package_name, filtered_boolean_flags.iter().copied())?;
+
+        for &pf in filtered_boolean_flags.iter() {
+            let fid = boolean_flag_ids
+                .get(pf.name())
+                .ok_or(anyhow!(format!("missing flag id for {}", pf.name())))?;
+            let flag_type = if pf.is_fixed_read_only() {
+                StoredFlagType::FixedReadOnlyBoolean
+            } else {
+                match pf.permission() {
+                    ProtoFlagPermission::READ_WRITE => StoredFlagType::ReadWriteBoolean,
+                    ProtoFlagPermission::READ_ONLY => StoredFlagType::ReadOnlyBoolean,
+                }
+            };
+            nodes.push(Self::new(package.package_id, pf.name(), flag_type, *fid, num_buckets));
+        }
+
+        let mut filtered_int_flags = package.int_flags.clone();
+        filtered_int_flags.retain(|pf| should_include_flag(pf));
+
+        let int_flag_ids =
+            assign_flag_ids(package.package_name, filtered_int_flags.iter().copied())?;
+
+        for &pf in filtered_int_flags.iter() {
+            let fid = int_flag_ids
+                .get(pf.name())
+                .ok_or(anyhow!(format!("missing flag id for {}", pf.name())))?;
+            let flag_type = if pf.is_fixed_read_only() {
+                StoredFlagType::FixedReadOnlyInt64
+            } else {
+                match pf.permission() {
+                    ProtoFlagPermission::READ_WRITE => StoredFlagType::ReadWriteInt64,
+                    ProtoFlagPermission::READ_ONLY => StoredFlagType::ReadOnlyInt64,
+                }
+            };
+            nodes.push(Self::new(package.package_id, pf.name(), flag_type, *fid, num_buckets));
+        }
+
+        Ok(nodes)
     }
 }
 
@@ -95,7 +118,16 @@ pub fn create_flag_table(
     version: u32,
 ) -> Result<FlagTable> {
     // create table
-    let num_flags = packages.iter().map(|pkg| pkg.boolean_flags.len() as u32).sum();
+    let num_boolean_flags: u32 = packages.iter().map(|pkg| pkg.boolean_flags.len() as u32).sum();
+    let num_int_flags: u32 = packages.iter().map(|pkg| pkg.int_flags.len() as u32).sum();
+
+    // If int flags are not supported, they should be filtered out from
+    // `packages` before this function is called.
+    if num_int_flags > 0 {
+        check_int_flag_support(version)?;
+    }
+
+    let num_flags = num_boolean_flags + num_int_flags;
     let num_buckets = get_table_size(num_flags)?;
 
     let mut header = new_header(container, num_flags, version);
@@ -113,7 +145,7 @@ pub fn create_flag_table(
         + node_wrappers.iter().map(|x| x.node.into_bytes().len()).sum::<usize>() as u32;
 
     // sort nodes by bucket index for efficiency
-    node_wrappers.sort_by(|a, b| a.bucket_index.cmp(&b.bucket_index));
+    node_wrappers.sort_by_key(|a| a.bucket_index);
 
     // fill all node offset
     let mut offset = header.node_offset;
@@ -145,24 +177,26 @@ pub fn create_flag_table(
 
 #[cfg(test)]
 mod tests {
-    use aconfig_storage_file::DEFAULT_FILE_VERSION;
+    use aconfig_storage_file::MAX_SUPPORTED_FILE_VERSION;
 
     use super::*;
     use crate::storage::{group_flags_by_package, tests::parse_all_test_flags};
 
-    fn create_test_flag_table_from_source() -> Result<FlagTable> {
+    fn create_test_flag_table_from_source(version: u32) -> Result<FlagTable> {
         let caches = parse_all_test_flags();
-        let packages = group_flags_by_package(caches.iter(), DEFAULT_FILE_VERSION);
-        create_flag_table("mockup", &packages, DEFAULT_FILE_VERSION)
+        let packages = group_flags_by_package(caches.iter(), version);
+        create_flag_table("mockup", &packages, version)
     }
 
     #[test]
     // this test point locks down the table creation and each field
     fn test_table_contents() {
-        let flag_table = create_test_flag_table_from_source();
-        assert!(flag_table.is_ok());
-        let expected_flag_table =
-            aconfig_storage_file::test_utils::create_test_flag_table(DEFAULT_FILE_VERSION);
-        assert_eq!(flag_table.unwrap(), expected_flag_table);
+        for version in 1..=MAX_SUPPORTED_FILE_VERSION {
+            let flag_table = create_test_flag_table_from_source(version);
+            assert!(flag_table.is_ok());
+            let expected_flag_table =
+                aconfig_storage_file::test_utils::create_test_flag_table(version);
+            assert_eq!(flag_table.unwrap(), expected_flag_table);
+        }
     }
 }

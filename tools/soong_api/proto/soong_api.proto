@@ -16,51 +16,176 @@ syntax = "proto3";
 
 package android.soong.api;
 
+import "module.proto";
+
 option java_multiple_files = true;
 option java_package = "com.android.soong.api.proto";
 option java_outer_classname = "SoongApiProto";
 
-// SoongApiService provides access to the build-time metadata collected by the Soong build system.
-// It allows querying information about modules, their types, and where they are installed.
-service SoongApiService {
-  // Returns a stream of all modules defined in the build system.
-  rpc GetAllModules(GetAllModulesRequest) returns (stream Module);
+// Provides access to build metadata collected from the Android platform build
+// system. It allows querying information about modules, for example their
+// types, where they are installed on devices, etc.
+service SnapiService {
+  // Returns all modules that are available in a build.
+  rpc GetAllModules(GetAllModulesRequest) returns (GetAllModulesResponse);
 
-  // Returns a stream of modules matching a specific name.
-  // A name might return multiple modules if they are defined in different source paths.
-  rpc GetModule(GetModuleRequest) returns (stream Module);
+  // Returns modules matching the specified names.
+  rpc GetModules(GetModulesRequest) returns (GetModulesResponse);
 
-  // Returns a stream of modules that contribute to a specific installation path.
-  // Useful for finding which module installed a particular file in the system image.
-  rpc GetModuleByInstallPath(GetModuleByInstallPathRequest) returns (stream Module);
+  // Returns modules that contribute to the specified installation paths.
+  rpc GetModulesByInstallPaths(GetModulesByInstallPathsRequest)
+      returns (GetModulesByInstallPathsResponse);
+
+  // Returns modules that match the specified built files.
+  rpc GetModulesByBuiltFiles(GetModulesByBuiltFilesRequest)
+      returns (GetModulesByBuiltFilesResponse);
+
+  // Returns modules that match the specified module types.
+  rpc GetModulesByTypes(GetModulesByTypesRequest)
+      returns (GetModulesByTypesResponse);
+
+  // Returns modules that match the specified IDs.
+  rpc GetModulesByIds(GetModulesByIdsRequest)
+      returns (GetModulesByIdsResponse);
+
+  // Returns some configs of a build
+  rpc GetConfig(GetConfigRequest) returns (GetConfigResponse);
+
+  // Returns information of all installed files in a build
+  rpc GetInstalledFiles(GetInstalledFilesRequest) returns (GetInstalledFilesResponse);
+
+  // Returns aconfig dependencies for the specified modules.
+  rpc GetAconfigDependencies(GetAconfigDependenciesRequest) returns (GetAconfigDependenciesResponse);
+
+  // Returns modules that consume the specified aconfig declarations or packages.
+  rpc GetAconfigConsumers(GetAconfigConsumersRequest) returns (GetAconfigConsumersResponse);
 }
 
-// Request for GetAllModules. Currently empty but allows for future filtering options.
-message GetAllModulesRequest {}
-
-// Request for GetModule by its name.
-message GetModuleRequest {
-  // The name of the module (e.g., "libc", "Settings").
-  string name = 1;
+// Request for GetAllModules.
+message GetAllModulesRequest {
+  string build_id = 1;
+  string target = 2;
 }
 
-// Request for GetModuleByInstallPath by its final location on the device.
-message GetModuleByInstallPathRequest {
-  // The absolute installation path (e.g., "/system/lib64/libc.so").
-  string install_path = 1;
+message GetAllModulesResponse {
+  repeated Module modules = 1;
 }
 
-// Module represents the basic metadata of a Soong module.
-message Module {
-  // The unique name of the module.
-  string name = 1;
-
-  // The type of the module (e.g., "cc_library", "java_library").
-  string type = 2;
-
-  // The relative path to the module's directory from the Android source root.
-  string path = 3;
-
-  // A list of files that this module installs to the system/data/vendor partitions.
-  repeated string install_files = 4;
+// Request for GetModules.
+message GetModulesRequest {
+  string build_id = 1;
+  string target = 2;
+  // E.g. "libandroid_log_sys", "libc"
+  repeated string names = 3;
 }
+
+message GetModulesResponse {
+  repeated Module modules = 1;
+}
+
+// Request for GetModulesByInstallPaths.
+message GetModulesByInstallPathsRequest {
+  string build_id = 1;
+  string target = 2;
+  // E.g.
+  // "out/target/product/vsoc_x86_64/system/lib64/libandroid_log_sys.dylib.so"
+  repeated string install_paths = 3;
+}
+
+message GetModulesByInstallPathsResponse {
+  repeated Module modules = 1;
+}
+
+// Request for GetModulesByBuiltFiles.
+message GetModulesByBuiltFilesRequest {
+  string build_id = 1;
+  string target = 2;
+  // E.g.
+  // "out/soong/.intermediates/bionic/libc/libc/android_x86_64_silvermont_shared/libc.so"
+  repeated string built_files = 3;
+}
+
+message GetModulesByBuiltFilesResponse {
+  repeated Module modules = 1;
+}
+
+// Request for GetModulesByTypes.
+message GetModulesByTypesRequest {
+  string build_id = 1;
+  string target = 2;
+  // The types of the modules to filter by (e.g., "cc_library_shared",
+  // "rust_library").
+  repeated string module_types = 3;
+}
+
+message GetModulesByTypesResponse {
+  repeated Module modules = 1;
+}
+
+// Request for GetModulesByIds.
+message GetModulesByIdsRequest {
+  string build_id = 1;
+  string target = 2;
+  repeated string ids = 3;
+}
+
+// Response for GetModulesByIds.
+message GetModulesByIdsResponse {
+  repeated Module modules = 1;
+}
+
+// Request for GetConfig
+message GetConfigRequest {
+  string build_id = 1;
+  string target = 2;
+}
+
+// Response for GetConfig
+message GetConfigResponse {
+  Config config = 1;
+}
+
+// Request for GetInstalledFiles
+message GetInstalledFilesRequest {
+  string build_id = 1;
+  string target = 2;
+  // Return a module's ID instead of Module message when origin.type == MODULE
+  bool module_id_only = 3;
+}
+
+// Response for GetInstalledFiles
+message GetInstalledFilesResponse {
+  // All installed files in a build
+  repeated InstalledFile installed_files = 1;
+}
+
+// Request for GetAconfigDependencies
+message GetAconfigDependenciesRequest {
+  string build_id = 1;
+  string target = 2;
+  // Starting target modules specified by their Fully Qualified Names (FQN: "path:name" or "name")
+  repeated string module_fqns = 3;
+}
+
+// Response for GetAconfigDependencies
+message GetAconfigDependenciesResponse {
+  // A list of resolved dependencies for each matched module variant
+  repeated ModuleAconfigDependencies dependencies = 1;
+}
+
+// Request for GetAconfigConsumers
+message GetAconfigConsumersRequest {
+  string build_id = 1;
+  string target = 2;
+  // Target aconfig package names (e.g. "com.android.settings.flags").
+  // Aconfig package names are globally unique across the Android platform.
+  repeated string aconfig_packages = 3;
+}
+
+// Response for GetAconfigConsumers
+message GetAconfigConsumersResponse {
+  // A list of consumers for each aconfig package.
+  repeated AconfigConsumers aconfig_consumers = 1;
+}
+
+

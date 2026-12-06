@@ -1,0 +1,28 @@
+package: "com.android.aconfig.test.group"
+container: "system"
+flag {
+    name: "the_group_flag"
+    namespace: "core_experiments"
+    description: "This is the group flag"
+    bug: "123"
+    is_fixed_read_only: true
+    metadata {
+        purpose: PURPOSE_FLAG_GROUP
+    }
+}
+flag {
+    name: "inactive_group_flag"
+    namespace: "core_experiments"
+    description: "This is an inactive group flag"
+    bug: "123"
+    is_fixed_read_only: true
+    metadata {
+        purpose: PURPOSE_FLAG_GROUP
+    }
+}
+flag {
+    name: "regular_flag_in_group_package"
+    namespace: "core_experiments"
+    description: "Should NOT be imported"
+    bug: "123"
+}

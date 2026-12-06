@@ -30,6 +30,25 @@ message ToolEvent {
   // Name of the host workstation.
   string host_name = 7;
 
+  enum Caller {
+    UNKNOWN = 0;
+    HUMAN = 1;
+    AGENT = 2;
+  }
+  // The caller of the tool invocation.
+  Caller caller = 8;
+  // Jetski trajectory
+  string session_id = 9;
+
+  enum WorkspaceType {
+    WORKSPACE_TYPE_UNSPECIFIED = 0;
+    LOCAL_GIT = 1;
+    COG = 2;
+    ABFS = 3;
+  }
+
+  WorkspaceType workspace_type = 10;
+
   oneof event {
     InvocationStarted invocation_started = 4;
     InvocationStopped invocation_stopped = 5;

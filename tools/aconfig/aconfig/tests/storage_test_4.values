@@ -10,3 +10,10 @@ flag_value {
     state: ENABLED
     permission: READ_ONLY
 }
+flag_value {
+    package: "com.android.aconfig.storage.test_4"
+    name: "fixed_ro_int"
+    state: DISABLED
+    permission: READ_ONLY
+    value_int: 0
+}

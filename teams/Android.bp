@@ -1036,6 +1036,13 @@ team {
 }
 
 team {
+    name: "trendy_team_aaos_e2e_tests",
+
+    // go/trendy/manage/engineers/5540316246802432
+    trendy_team_id: "5540316246802432",
+}
+
+team {
     name: "trendy_team_clockwork",
 
     // go/trendy/manage/engineers/4908781678755840
@@ -3451,7 +3458,7 @@ team {
 }
 
 team {
-    name: "trendy_team_wear_wear_ios_connectivity",
+    name: "trendy_team_wear_watch_location",
 
     // go/trendy/manage/engineers/4702455644192768
     trendy_team_id: "4702455644192768",
@@ -4503,6 +4510,13 @@ team {
 
     // go/trendy/manage/engineers/4785329388486656
     trendy_team_id: "4785329388486656",
+}
+
+team {
+    name: "trendy_team_atos",
+
+    // go/trendy/manage/engineers/6488704733773824
+    trendy_team_id: "6488704733773824",
 }
 
 // DON'T ADD NEW RULES HERE. For more details refer to

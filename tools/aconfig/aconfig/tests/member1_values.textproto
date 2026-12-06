@@ -1,0 +1,8 @@
+flag_value {
+    package: "com.android.aconfig.test.member1"
+    name: "member_flag_one"
+    grouped_by {
+        package: "com.android.aconfig.test.group"
+        name: "the_group_flag"
+    }
+}

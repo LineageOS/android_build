@@ -309,6 +309,13 @@ def Comment(prefix, suffix=""):
     return lambda: prefix + " " + str(uuid.uuid4()) + suffix
 
 
+def AddBpModule(filename, module_type="cc_library_static"):
+    def snippet():
+        uid = uuid.uuid4().hex[:8]
+        return f'\n{module_type} {{\n    name: "benchmark_dummy_{uid}",\n    srcs: ["bionic/libc_init_common.cpp"],\n}}\n'
+    return Modify(filename, snippet)
+
+
 class BenchmarkReport():
     "Information about a run of the benchmark"
 
@@ -497,6 +504,8 @@ class Runner():
             basenames.extend([
                 "build.trace.gz",
                 "soong.log",
+                "siso_metrics.json",
+                "rbe_metrics.txt"
             ])
         if dumpvars:
             basenames = ['dumpvars-'+b for b in basenames]
@@ -750,14 +759,14 @@ benchmarks:
                       title="Full build",
                       change=Clean(),
                       modules=["droid"],
-                      preroll=0,
+                      preroll=2,
                       postroll=3,
                       ),
             Benchmark(id="full_using_logs",
                       title="Full build using prior logs",
                       change=Clean(r"^(\.)?(ninja_(log|deps)|siso.*)$"),
                       modules=["droid"],
-                      preroll=1,
+                      preroll=2,
                       postroll=3,
                       ),
             Benchmark(id="nochange",
@@ -788,6 +797,34 @@ benchmarks:
                       preroll=1,
                       postroll=3,
                       ),
+            Benchmark(id="nochange_nothing",
+                      title="No change (m nothing)",
+                      change=NoChange(),
+                      modules=["nothing"],
+                      preroll=2,
+                      postroll=3,
+                      ),
+            Benchmark(id="modify_bp_nothing",
+                      title="Modify Android.bp (m nothing)",
+                      change=Modify("bionic/libc/Android.bp", Comment("//")),
+                      modules=["nothing"],
+                      preroll=1,
+                      postroll=3,
+                      ),
+            Benchmark(id="add_bp_target_nothing",
+                      title="Add new module target to Android.bp (m nothing)",
+                      change=AddBpModule("bionic/libc/Android.bp"),
+                      modules=["nothing"],
+                      preroll=1,
+                      postroll=3,
+                      ),
+            Benchmark(id="glob_add_cpp_nothing",
+                      title="Add glob-matching C++ file (m nothing)",
+                      change=Create("bionic/libc/bionic/benchmark_glob_dummy.cpp"),
+                      modules=["nothing"],
+                      preroll=1,
+                      postroll=3,
+                      ),
             Benchmark(id="modify_stdio",
                       title="Modify stdio.cpp",
                       change=Modify("bionic/libc/stdio/stdio.cpp", Comment("//")),
@@ -813,7 +850,7 @@ benchmarks:
             Benchmark(id="services_public_field",
                       title="Add public field to ActivityManagerService.java",
                       change=AddJavaField("frameworks/base/services/core/java/com/android/server/am/ActivityManagerService.java",
-                                          "/** @hide */ public"),
+                                          "@Hide public"),
                       modules=["services"],
                       preroll=1,
                       postroll=2,
@@ -837,7 +874,7 @@ benchmarks:
             Benchmark(id="framework_public_field",
                       title="Add public field to Settings.java",
                       change=AddJavaField("frameworks/base/core/java/android/provider/Settings.java",
-                                          "/** @hide */ public"),
+                                          "@Hide public"),
                       modules=["framework-minus-apex"],
                       preroll=1,
                       postroll=2,
@@ -925,6 +962,14 @@ benchmarks:
                                     lambda: f'android.util.Log.v("SystemClockImpl", "BENCHMARK = {random.randint(0, 1000000)}");\n',
                                     before="return android.os.SystemClock.uptimeMillis();"),
                       modules=["SystemUI-application"],
+                      preroll=1,
+                      postroll=2,
+                      ),
+            Benchmark(id="modify_bubbles_code",
+                      title="Modify Bubbles code",
+                      change=AddJavaField("frameworks/base/libs/WindowManager/Shell/bubbles/src/com/android/wm/shell/bubbles/Bubble.java",
+                                    "public"),
+                      modules=["SystemUI"],
                       preroll=1,
                       postroll=2,
                       ),

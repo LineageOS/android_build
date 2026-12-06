@@ -19,16 +19,17 @@ pub mod flag_table;
 pub mod flag_value;
 pub mod package_table;
 
-use anyhow::Result;
+use anyhow::{Ok, Result};
 use std::collections::{HashMap, HashSet};
+use std::vec;
 
 use crate::commands::{compute_flags_fingerprint, should_include_flag};
 use crate::storage::{
     flag_info::create_flag_info, flag_table::create_flag_table, flag_value::create_flag_value,
     package_table::create_package_table,
 };
-use aconfig_protos::{ProtoParsedFlag, ProtoParsedFlags};
-use aconfig_storage_file::StorageFileType;
+use aconfig_protos::{ProtoFlagType, ProtoParsedFlag, ProtoParsedFlags};
+use aconfig_storage_file::{INT_FLAG_MIN_VERSION, StorageFileType};
 
 #[derive(Clone)]
 pub struct FlagPackage<'a> {
@@ -41,6 +42,10 @@ pub struct FlagPackage<'a> {
     // The index of the first boolean flag in this aconfig package among all boolean
     // flags in this container.
     pub boolean_start_index: u32,
+    pub int_flags: Vec<&'a ProtoParsedFlag>,
+    // The index of the first integer flag in this aconfig package among all integer
+    // flags in this container.
+    pub int_start_index: u32,
 }
 
 impl<'a> FlagPackage<'a> {
@@ -53,12 +58,19 @@ impl<'a> FlagPackage<'a> {
             flag_names: HashSet::new(),
             boolean_flags: vec![],
             boolean_start_index: 0,
+            int_flags: vec![],
+            int_start_index: 0,
         }
     }
 
     fn insert(&mut self, pf: &'a ProtoParsedFlag) {
         if self.flag_names.insert(pf.name()) {
-            self.boolean_flags.push(pf);
+            match pf.type_() {
+                ProtoFlagType::FLAG_TYPE_INTEGER => self.int_flags.push(pf),
+                ProtoFlagType::FLAG_TYPE_BOOLEAN | ProtoFlagType::FLAG_TYPE_UNSPECIFIED => {
+                    self.boolean_flags.push(pf)
+                }
+            }
         }
     }
 }
@@ -77,6 +89,13 @@ where
                 continue;
             }
 
+            // Skip integer flags if the version does not support them.
+            if parsed_flag.type_() == ProtoFlagType::FLAG_TYPE_INTEGER
+                && version < INT_FLAG_MIN_VERSION
+            {
+                continue;
+            }
+
             let index = *(package_index.entry(parsed_flag.package()).or_insert(packages.len()));
             if index == packages.len() {
                 packages.push(FlagPackage::new(parsed_flag.package(), index as u32));
@@ -85,11 +104,17 @@ where
         }
     }
 
-    // Calculate boolean flag start index for each package
+    // Calculate flag start index for each package.
     let mut boolean_start_index = 0;
+    let mut int_start_index = 0;
     for p in packages.iter_mut() {
         p.boolean_start_index = boolean_start_index;
         boolean_start_index += p.boolean_flags.len() as u32;
+
+        if version >= INT_FLAG_MIN_VERSION {
+            p.int_start_index = int_start_index;
+            int_start_index += p.int_flags.len() as u32;
+        }
 
         if version >= 2 {
             let mut flag_names_vec =
@@ -166,6 +191,13 @@ mod tests {
                 "storage_test_4.value",
                 include_bytes!("../../tests/storage_test_4.values").as_slice(),
             ),
+            (
+                "com.android.aconfig.storage.test_int",
+                "storage_test_int.aconfig",
+                include_bytes!("../../tests/storage_test_int.aconfig").as_slice(),
+                "storage_test_int.value",
+                include_bytes!("../../tests/storage_test_int.values").as_slice(),
+            ),
         ];
         aconfig_files
             .into_iter()
@@ -187,7 +219,9 @@ mod tests {
                         reader: Box::new(value_content),
                     }],
                     None,
+                    vec![],
                     extended_permissions_options,
+                    /*allow_int= */ true,
                 )
                 .unwrap();
                 aconfig_protos::parsed_flags::try_from_binary_proto(&bytes).unwrap()
@@ -377,5 +411,67 @@ mod tests {
         assert_eq!(packages[2].boolean_start_index, 6);
         assert_eq!(packages[2].fingerprint, 16233229917711622375u64);
         assert!(!packages[2].redact_exported_reads);
+    }
+
+    // Storage file v4.
+    #[test]
+    fn test_flag_package_v4() {
+        let caches = parse_all_test_flags();
+        let packages = group_flags_by_package(caches.iter(), 4);
+
+        for pkg in packages.iter() {
+            let pkg_name = pkg.package_name;
+            assert_eq!(pkg.flag_names.len(), pkg.boolean_flags.len() + pkg.int_flags.len());
+            for pf in pkg.boolean_flags.iter() {
+                assert!(pkg.flag_names.contains(pf.name()));
+                assert_eq!(pf.package(), pkg_name);
+            }
+            for pf in pkg.int_flags.iter() {
+                assert!(pkg.flag_names.contains(pf.name()));
+                assert_eq!(pf.package(), pkg_name);
+            }
+        }
+
+        assert_eq!(packages.len(), 4);
+
+        assert_eq!(packages[0].package_name, "com.android.aconfig.storage.test_1");
+        assert_eq!(packages[0].package_id, 0);
+        assert_eq!(packages[0].flag_names.len(), 3);
+        assert!(packages[0].flag_names.contains("enabled_rw"));
+        assert!(packages[0].flag_names.contains("disabled_rw"));
+        assert!(packages[0].flag_names.contains("enabled_ro"));
+        assert_eq!(packages[0].boolean_start_index, 0);
+        assert_eq!(packages[0].int_start_index, 0);
+        assert_eq!(packages[0].fingerprint, 15248948510590158086u64);
+
+        assert_eq!(packages[1].package_name, "com.android.aconfig.storage.test_2");
+        assert_eq!(packages[1].package_id, 1);
+        assert_eq!(packages[1].flag_names.len(), 4);
+        assert!(packages[1].flag_names.contains("enabled_ro"));
+        assert!(packages[1].flag_names.contains("disabled_rw"));
+        assert!(packages[1].flag_names.contains("enabled_fixed_ro"));
+        assert!(packages[1].flag_names.contains("rw_int"));
+        assert_eq!(packages[1].boolean_start_index, 3);
+        assert_eq!(packages[1].int_start_index, 0);
+        assert_eq!(packages[1].fingerprint, 16866824318612615213u64);
+
+        assert_eq!(packages[2].package_name, "com.android.aconfig.storage.test_4");
+        assert_eq!(packages[2].package_id, 2);
+        assert_eq!(packages[2].flag_names.len(), 3);
+        assert!(packages[2].flag_names.contains("enabled_rw"));
+        assert!(packages[2].flag_names.contains("enabled_fixed_ro"));
+        assert!(packages[2].flag_names.contains("fixed_ro_int"));
+        assert_eq!(packages[2].boolean_start_index, 6);
+        assert_eq!(packages[2].int_start_index, 1);
+        assert_eq!(packages[2].fingerprint, 2866845680295358604u64);
+
+        assert_eq!(packages[3].package_name, "com.android.aconfig.storage.test_int");
+        assert_eq!(packages[3].package_id, 3);
+        assert_eq!(packages[3].flag_names.len(), 2);
+        assert!(packages[3].flag_names.contains("ro_int"));
+        assert!(packages[3].flag_names.contains("rw_int"));
+        assert_eq!(packages[3].boolean_start_index, 8);
+        assert_eq!(packages[3].int_start_index, 2);
+        assert_eq!(packages[3].fingerprint, 1285075473159618136u64);
     }
 }

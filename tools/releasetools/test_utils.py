@@ -30,6 +30,8 @@ import unittest
 import zipfile
 
 import common
+import copy
+CLEAN_OPTIONS = None
 
 # Some test runner doesn't like outputs from stderr.
 logging.basicConfig(stream=sys.stdout)
@@ -97,7 +99,8 @@ def append_avb_footer(file_path: str, partition_name: str = ""):
   avb = avbtool.AvbTool()
   try:
     args = ["avbtool", "add_hashtree_footer", "--image", file_path,
-            "--partition_name", partition_name, "--do_not_generate_fec"]
+            "--partition_name", partition_name, "--do_not_generate_fec",
+            "--hash_algorithm", "sha256"]
     avb.run(args)
   except SystemExit:
     raise ValueError(f"Failed to append hashtree footer {args}")
@@ -112,7 +115,7 @@ def erase_avb_footer(file_path: str):
     raise ValueError(f"Failed to erase hashtree footer {args}")
 
 
-def construct_sparse_image(chunks, partition_name: str = ""):
+def construct_sparse_image(chunks, partition_name: str = "", add_avb_footer=True):
   """Returns a sparse image file constructed from the given chunks.
 
   From system/core/libsparse/sparse_format.h.
@@ -173,7 +176,8 @@ def construct_sparse_image(chunks, partition_name: str = ""):
       if data_size != 0:
         fp.write(os.urandom(data_size))
 
-  append_avb_footer(sparse_image, partition_name)
+  if add_avb_footer:
+    append_avb_footer(sparse_image, partition_name)
   return sparse_image
 
 
@@ -220,6 +224,17 @@ class MockScriptWriter(object):
 
 class ReleaseToolsTestCase(unittest.TestCase):
   """A common base class for all the releasetools unittests."""
+
+  def run(self, result=None):
+    if CLEAN_OPTIONS:
+      common.OPTIONS.__dict__.clear()
+      common.OPTIONS.__dict__.update(CLEAN_OPTIONS)
+    try:
+      super().run(result)
+    finally:
+      if CLEAN_OPTIONS:
+        common.OPTIONS.__dict__.clear()
+        common.OPTIONS.__dict__.update(CLEAN_OPTIONS)
 
   def tearDown(self):
     common.Cleanup()
@@ -279,6 +294,8 @@ if __name__ == '__main__':
         test_modules.append(fn[:-3])
 
   test_suite = unittest.TestLoader().loadTestsFromNames(test_modules)
+
+  CLEAN_OPTIONS = copy.deepcopy(common.OPTIONS.__dict__)
 
   # atest needs a verbosity level of >= 2 to correctly parse the result.
   unittest.TextTestRunner(verbosity=2).run(test_suite)

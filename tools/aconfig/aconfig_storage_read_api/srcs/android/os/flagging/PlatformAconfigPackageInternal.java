@@ -19,6 +19,7 @@ package android.os.flagging;
 import static android.aconfig.storage.TableUtils.StorageFilesBundle;
 
 import android.aconfig.storage.AconfigStorageException;
+import android.aconfig.storage.FlagTable;
 import android.aconfig.storage.FlagValueList;
 import android.aconfig.storage.PackageTable;
 import android.compat.annotation.UnsupportedAppUsage;
@@ -36,8 +37,8 @@ import android.compat.annotation.UnsupportedAppUsage;
  * cache information related to one package. To read flags from a different package, a new instance
  * of this class should be {@link #load loaded}.
  *
- * @hide
  */
+@android.ravenwood.annotation.RavenwoodKeepWholeClass
 public class PlatformAconfigPackageInternal {
 
     private final FlagValueList mFlagValueList;
@@ -59,7 +60,6 @@ public class PlatformAconfigPackageInternal {
      * @param packageFingerprint The expected fingerprint of the package.
      * @return An instance of {@link PlatformAconfigPackageInternal} representing the loaded
      *     package.
-     * @hide
      */
     @UnsupportedAppUsage
     public static PlatformAconfigPackageInternal load(String packageName, long packageFingerprint) {
@@ -92,10 +92,23 @@ public class PlatformAconfigPackageInternal {
      *
      * @param index The index of the flag within the package.
      * @return The boolean value of the flag.
-     * @hide
      */
     @UnsupportedAppUsage
     public boolean getBooleanFlagValue(int index) {
         return mFlagValueList.getBoolean(index + mPackageBooleanStartOffset);
+    }
+
+    public static void addStorageFilesForTesting(
+            String packageName,
+            Object pTable,
+            Object fTable,
+            Object fValueList) {
+        StorageFilesBundle files = new StorageFilesBundle(
+                (PackageTable) pTable, (FlagTable) fTable, (FlagValueList) fValueList);
+        PlatformAconfigPackage.sStorageFilesCache.put(packageName, files);
+    }
+
+    public static void removeStorageFilesForTesting(String packageName) {
+        PlatformAconfigPackage.sStorageFilesCache.remove(packageName);
     }
 }

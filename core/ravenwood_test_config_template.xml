@@ -39,8 +39,14 @@
     <option name="java-flags" value="--add-exports=jdk.compiler/com.sun.tools.javac.tree=ALL-UNNAMED"/>
     <option name="java-flags" value="--add-exports=jdk.compiler/com.sun.tools.javac.util=ALL-UNNAMED"/>
 
-    <!-- Needed for supporting ParcelFileDescriptor internals -->
+    <!-- Needed for supporting libcore JDK patches -->
     <option name="java-flags" value="--add-exports=java.base/jdk.internal.access=ALL-UNNAMED"/>
+    <option name="java-flags" value="--add-opens=java.base/java.net=ALL-UNNAMED"/>
+    <option name="java-flags" value="--add-opens=java.base/sun.nio.ch=ALL-UNNAMED"/>
+
+    <!-- Needed for libcore ICU support -->
+    <option name="java-flags" value="--add-exports=java.base/sun.util.locale=ALL-UNNAMED"/>
+    <option name="java-flags" value="--add-opens=java.base/java.nio.charset=ALL-UNNAMED"/>
 
     {EXTRA_CONFIGS}
 

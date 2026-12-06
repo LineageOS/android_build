@@ -1,0 +1,18 @@
+package: "com.android.aconfig.test"
+container: "system"
+
+flag {
+    name: "ro_int_flag"
+    namespace: "aconfig_test"
+    description: "This is an READ_ONLY int flag"
+    bug: "123"
+    type: FLAG_TYPE_INTEGER
+}
+
+flag {
+    name: "rw_int_flag"
+    namespace: "aconfig_test"
+    description: "This is an READ_WRITE int flag"
+    bug: "123"
+    type: FLAG_TYPE_INTEGER
+}

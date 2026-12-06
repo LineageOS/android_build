@@ -19,7 +19,10 @@ mod api_versions;
 use crate::api_versions::{load, Api, MajorMinorVersion};
 use clap::Parser;
 use itertools::Itertools;
-use std::{fs, path::PathBuf};
+use std::{
+    fs,
+    path::{Path, PathBuf},
+};
 
 use anyhow::{bail, ensure, Context, Result};
 use std::collections::{HashMap, HashSet};
@@ -28,7 +31,7 @@ use std::collections::{HashMap, HashSet};
 struct Args {
     /// Path to api-versions.xml
     #[arg(short, long)]
-    api_versions_path: PathBuf,
+    sdk_dir: PathBuf,
 
     #[arg(short, long)]
     deprecated_at_birth_allowlist_path: Option<PathBuf>,
@@ -40,37 +43,66 @@ struct Args {
 fn main() -> Result<()> {
     let args = Args::parse();
 
-    ensure!(
-        args.api_versions_path.exists(),
-        "api_versions_path does not exist: {:?}",
-        args.api_versions_path
-    );
+    ensure!(args.sdk_dir.exists(), "--sdk-dir does not exist: {:?}", args.sdk_dir);
 
     if let Some(path) = &args.deprecated_at_birth_allowlist_path {
         ensure!(path.exists(), "deprecated_at_birth_allowlist_path does not exist: {:?}", path);
     }
 
-    let api = load(&args.api_versions_path).with_context(|| {
-        format!("Failed to load api versions from {:?}", args.api_versions_path)
-    })?;
-
-    let allowlist: HashSet<String> = match &args.deprecated_at_birth_allowlist_path {
-        Some(path) => fs::read_to_string(path)
-            .with_context(|| format!("Failed to read allowlist file at {:?}", path))?
-            .lines()
-            .map(|line| line.to_string())
-            .collect(),
-        None => HashSet::new(),
-    };
-
     let mut problems = Vec::<String>::new();
-    problems.append(&mut no_deprecated_at_birth(&api, &allowlist));
-    problems.append(&mut no_adservices_ext_crossover(&api));
-    problems.append(&mut no_deprecated_after_last_known(&api, args.max_sdk_version_full));
+
+    for api_versions_xml in find_files(&args.sdk_dir, "api-versions.xml")? {
+        let api = load(&api_versions_xml)
+            .with_context(|| format!("Failed to load api versions from {:?}", api_versions_xml))?;
+
+        let allowlist: HashSet<String> = match &args.deprecated_at_birth_allowlist_path {
+            Some(path) => fs::read_to_string(path)
+                .with_context(|| format!("Failed to read allowlist file at {:?}", path))?
+                .lines()
+                .map(|line| line.to_string())
+                .collect(),
+            None => HashSet::new(),
+        };
+
+        macro_rules! check {
+            ($func_call:expr) => {
+                problems.extend(
+                    $func_call
+                        .into_iter()
+                        .map(|s| format!("{}: {}", api_versions_xml.display(), s)),
+                );
+            };
+        }
+
+        check!(no_deprecated_at_birth(&api, &allowlist));
+        check!(no_adservices_ext_crossover(&api));
+        check!(no_deprecated_after_last_known(&api, args.max_sdk_version_full));
+    }
 
     assert!(problems.is_empty(), "{}", problems.iter().join("\n"));
 
     Ok(())
+}
+
+fn find_files(dir: &Path, target_name: &str) -> Result<Vec<PathBuf>> {
+    let mut matches = Vec::new();
+
+    let entries = fs::read_dir(dir)?;
+    for entry in entries.flatten() {
+        let path = entry.path();
+
+        if path.is_dir() {
+            // Recursively search subdirectories
+            matches.extend(find_files(&path, target_name)?);
+        } else if let Some(file_name) = path.file_name() {
+            // Check if the filename matches our target
+            if file_name == target_name {
+                matches.push(path);
+            }
+        }
+    }
+
+    Ok(matches)
 }
 
 fn no_deprecated_at_birth(api: &Api, allowlist: &HashSet<String>) -> Vec<String> {

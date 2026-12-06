@@ -26,6 +26,7 @@ rust_library {
     ],
     rustlibs: [
         "libaconfig_flags_rust",
+        "libaconfig_new_storage_flags_rust",
     ],
     host_supported: true,
     apex_available: [

@@ -52,6 +52,25 @@ class BuildFailureError(Error):
     self.return_code = return_code
 
 
+def is_bwyn_disabled(build_context: BuildContext) -> bool:
+  if 'disable_bwyn' in build_context.enabled_build_features:
+    return True
+  change_info_path = os.environ.get('CHANGE_INFO')
+  if change_info_path and os.path.isfile(change_info_path):
+    try:
+      with open(change_info_path) as f:
+        ci = json.load(f)
+      for change in ci.get('changes', []):
+        for rev in change.get('revisions', []):
+          commit_msg = rev.get('commit', {}).get('commitMessage', '')
+          for line in commit_msg.splitlines():
+            if line.strip() == 'DISABLE_BWYN=true':
+              return True
+    except Exception:
+      pass
+  return False
+
+
 class BuildPlanner:
   """Class in charge of determining how to optimize build targets.
 
@@ -72,6 +91,10 @@ class BuildPlanner:
     self.target_to_test_infos = defaultdict(list)
 
   def create_build_plan(self):
+
+    if is_bwyn_disabled(self.build_context):
+      logging.info('disable_bwyn is enabled, disabling BWYN V1 packaging and optimizations.')
+      return BuildPlan(set(self.args.extra_targets), set())
 
     if 'optimized_build' not in self.build_context.enabled_build_features:
       return BuildPlan(set(self.args.extra_targets), set())
@@ -134,6 +157,12 @@ class BuildPlanner:
       # If nothing is discovered without error, that means nothing is needed.
       if not test_discovery_zip_regexes:
         get_metrics_agent().report_optimized_target(target)
+        continue
+
+      if target == 'coverage-artifacts':
+        # Build on-demand for presubmit coverage only when tests are discovered
+        build_targets.add(target)
+        get_metrics_agent().report_unoptimized_target(target, 'Presubmit coverage artifacts required.')
         continue
 
       regex = r'\b(%s.*)\b' % re.escape(target)
@@ -339,6 +368,7 @@ def main(argv):
   dist_dir = os.environ.get('DIST_DIR')
   if dist_dir:
     log_file = pathlib.Path(dist_dir) / LOG_PATH
+    log_file.parent.mkdir(parents=True, exist_ok=True)
     logging.basicConfig(
         level=logging.DEBUG,
         format='%(asctime)s %(levelname)s %(message)s',

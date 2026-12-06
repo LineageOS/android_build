@@ -35,7 +35,7 @@ pub static MAINLINE_MODULES_INFO: &str = r#"
 
 #[cfg(test)]
 pub fn write_test_zip_archive<W: Write + Seek>(buf: W) {
-    use zip::{write::FileOptions, ZipWriter};
+    use zip::{ZipWriter, write::FileOptions};
 
     let mut zip = ZipWriter::new(buf);
     let options = FileOptions::default()

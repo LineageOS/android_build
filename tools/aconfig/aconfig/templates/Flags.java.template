@@ -1,12 +1,7 @@
 package {package_name};
-{{ if not library_exported- }}
-{{ if support_uau_annotation- }}
-// TODO(b/303773055): Remove the annotation after access issue is resolved.
-import android.compat.annotation.UnsupportedAppUsage;
-{{ -endif }}
-{{ else }}
+{{ if library_exported- }}
 import android.os.Build;
-{{ -endif }} {#- end not library_exported#}
+{{ -endif }} {#- end library_exported#}
 {{ -if single_exported_file }}
 {{ -if library_exported }}
 /**
@@ -15,40 +10,50 @@ import android.os.Build;
 @Deprecated {#- PREFER ExportedFlags #}
 {{ -endif }}
 {{ -else }}
-/** @hide */
+@android.annotation.Hide
 {{ -endif }}
 public final class Flags \{
 {{ for item in flag_elements}}
-    /** @hide */
+    @android.annotation.Hide
     public static final String FLAG_{item.flag_name_constant_suffix} = "{item.device_config_flag}";
 {{ -endfor }}
 {{ for item in flag_elements}}
 {{ -if not item.is_read_write }}
+{{ -if item.type_info.is_boolean }}
+{{ -if item.is_grouped }}
+{{ -if item.group_default_value }}
+    @com.android.aconfig.annotations.AssumeTrueForR8
+{{ -else }}
+    @com.android.aconfig.annotations.AssumeFalseForR8
+{{ -endif }}
+{{ -else }}
 {{ -if item.default_value }}
     @com.android.aconfig.annotations.AssumeTrueForR8
 {{ -else }}
     @com.android.aconfig.annotations.AssumeFalseForR8
 {{ -endif }}
 {{ -endif }}
-{{ -if not library_exported }}
-    @com.android.aconfig.annotations.AconfigFlagAccessor
-{{ -if support_uau_annotation }}
-    @UnsupportedAppUsage
 {{ -endif }}
 {{ -endif }}
-    public static boolean {item.method_name}() \{
+{{ -if item.finalized_sdk_present }}
+    @android.annotation.ChecksSdkIntAtLeast(api={item.finalized_in_sdk})
+{{ -endif}}
+    public static {item.type_info.type_name} {item.method_name}() \{
         {{ -if library_exported }}
         {{ -if item.finalized_sdk_present }}
+        {{ -if item.type_info.is_boolean }}
         if ({item.finalized_sdk_check|unescaped}) \{
           return true;
         }
+        {{ -endif }} {#- end is_boolean #}
+        {#- TODO(b/481848731): Handle finalization for non-boolean exported flags #}
         {{ -endif}}  {#- end finalized_sdk_present#}
         {{ -endif}}  {#- end library_exported#}
         {{ -if item.is_read_write }}
         return FEATURE_FLAGS.{item.method_name}();
         {{ -else }}
-        {{ -if optimize_read_only_getter }}
-        return {item.default_value};
+        {{ -if not is_test_mode }}
+        return {{ if item.is_grouped -}}{item.group_default_value}{{ -else -}}{item.default_value}{{ -endif }};
         {{ -else }}
         return FEATURE_FLAGS.{item.method_name}();
         {{ -endif }}

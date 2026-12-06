@@ -52,3 +52,7 @@ PRODUCT_SOONG_ONLY := $(RELEASE_SOONG_ONLY_SDK)
 # don't have kernel information for the build target but it will be treated as
 # build failure in soong.
 PRODUCT_ENABLE_UFFD_GC := false
+
+# Set PRODUCT_SDK_USE_EXPORTABLE_APIS to true to compile the SDK using exportable APIs.
+# This value is exposed to Soong as the android_sdk/use_exportable_apis config variable.
+PRODUCT_SDK_USE_EXPORTABLE_APIS := true

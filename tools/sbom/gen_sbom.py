@@ -16,25 +16,40 @@
 
 """
 Generate the SBOM of the current target product in SPDX format.
-Usage example:
-  gen_sbom.py --output_file out/soong/sbom/aosp_cf_x86_64_phone/sbom.spdx \
-              --metadata out/soong/metadata/aosp_cf_x86_64_phone/metadata.db \
-              --product_out out/target/vsoc_x86_64
-              --soong_out out/soong
-              --build_version $(cat out/target/product/vsoc_x86_64/build_fingerprint.txt) \
-              --product_mfr=Google
+Usage examples:
+  1. Using legacy metadata DB (compliance-metadata.db):
+  gen_sbom.py --output_file out/soong/sbom/aosp_cf_x86_64_phone/sbom.spdx.json \
+              --metadata out/soong/metadata/aosp_cf_x86_64_phone/compliance-metadata.db \
+              --product_out out/target/product/vsoc_x86_64 \
+              --soong_out out/soong \
+              --build_version "$(cat out/target/product/vsoc_x86_64/build_fingerprint.txt)" \
+              --product_mfr="Google LLC" \
+              --json
+
+  2. Using SNAPI database (soong_api.db):
+  gen_sbom.py --output_file out/soong/sbom/aosp_cf_x86_64_phone/sbom.spdx.json \
+              --metadata out/soong/soong_api/cf_x86_64_phone/soong_api.db \
+              --snapi \
+              --product_out out/target/product/vsoc_x86_64 \
+              --soong_out out/soong \
+              --build_version "$(cat out/target/product/vsoc_x86_64/build_fingerprint.txt)" \
+              --product_mfr="Google LLC" \
+              --json
 """
 
 import argparse
+import atexit
 import compliance_metadata
 import datetime
 import google.protobuf.text_format as text_format
 import hashlib
+import logging
 import os
 import pathlib
 import queue
 import metadata_file_pb2
 import sbom_data
+import sbom_utils
 import sbom_writers
 import sys
 
@@ -45,6 +60,12 @@ PKG_PREBUILT = 'PREBUILT'
 
 # Security tag
 NVD_CPE23 = 'NVD-CPE2.3:'
+
+# The SPDX and Google SBOM compliance specs require that the creator tools are
+# formatted in a specific way. This is version 2, because the legacy
+# generate-sbom.py tool in this same directory is considered v1.
+AB_GEN_SBOM_TOOL = "{tool_name}-{version}".format(
+  tool_name="Android Build Systems gen_sbom", version=2)
 
 # Report
 ISSUE_NO_METADATA = 'No metadata generated in Make for installed files:'
@@ -136,20 +157,23 @@ def get_args():
   parser.add_argument('-d', '--debug', action='store_true', default=False, help='Debug mode')
   parser.add_argument('--output_file', required=True, help='The generated SBOM file in SPDX format.')
   parser.add_argument('--metadata', required=True, help='The metadata DB file path.')
+  parser.add_argument('--snapi', action='store_true', default=False, help='Use Soong API database for SBOM generation.')
   parser.add_argument('--product_out', required=True, help='The path of PRODUCT_OUT, e.g. out/target/product/vsoc_x86_64.')
   parser.add_argument('--soong_out', required=True, help='The path of Soong output directory, e.g. out/soong')
   parser.add_argument('--build_version', required=True, help='The build version.')
   parser.add_argument('--product_mfr', required=True, help='The product manufacturer.')
   parser.add_argument('--json', action='store_true', default=False, help='Generated SBOM file in SPDX JSON format')
   parser.add_argument('--unbundled_module', help='Module name, e.g. com.google.android.adbd, for which SBOM is generated')
+  parser.add_argument('--server_path', help='The path of soong_api_server binary')
 
   return parser.parse_args()
 
-
-def log(*info):
-  if args.verbose:
-    for i in info:
-      print(i)
+def setup_logging(level):
+  logging.basicConfig(
+      level=level,
+      format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
+      datefmt="%Y-%m-%d %H:%M:%S"
+  )
 
 
 def new_package_id(package_name, type):
@@ -576,7 +600,11 @@ def add_static_deps_of_file(file_id, file_metadata, doc):
 
 
 def add_licenses_of_file(file_id, file_metadata, doc):
-  lics = db.get_module_licenses(file_metadata.get('name', ''), file_metadata['module_path'])
+  module_name = file_metadata.get('name', '')
+  if not module_name and not file_metadata['module_path']:
+    return
+
+  lics = db.get_module_licenses(module_name, file_metadata['module_path'])
   if lics:
     file = next(f for f in doc.files if file_id == f.id)
     for license_name, license_files in lics.items():
@@ -627,6 +655,51 @@ def get_all_transitive_static_dep_files_of_installed_files(installed_files_metad
 
   return sorted(all_static_dep_files.keys())
 
+def batch_get_all_transitive_static_dep_files_of_installed_files(installed_files_metadata, db, report):
+  # Find all transitive static dep files of all installed files
+  logger.info('Getting all transitive static dep files in batches')
+  q = queue.Queue()
+  for installed_file_metadata in installed_files_metadata:
+    if installed_file_metadata.get('static_dep_files', None):
+      for f in installed_file_metadata['static_dep_files'].split(' '):
+        q.put(f)
+    if installed_file_metadata.get('whole_static_dep_files', None):
+      for f in installed_file_metadata['whole_static_dep_files'].split(' '):
+        q.put(f)
+
+  all_static_dep_files = {}
+  while not q.empty():
+    dep_files = []
+    while not q.empty():
+      dep_file = q.get()
+      if dep_file in all_static_dep_files:
+        # It has been processed
+        continue
+
+      all_static_dep_files[dep_file] = True
+      dep_files.append(dep_file)
+
+    if not dep_files:
+      break
+
+    for soong_module in db.get_soong_modules_of_built_files(dep_files):
+      #soong_module = db.get_soong_module_of_built_file(dep_file)
+      # if not soong_module:
+      #   # This should not happen, add to report[ISSUE_NO_MODULE_FOUND_FOR_STATIC_DEP]
+      #   report[ISSUE_NO_MODULE_FOUND_FOR_STATIC_DEP].append(f)
+      #   continue
+
+      if soong_module.get('static_dep_files', None):
+        for f in soong_module['static_dep_files'].split(' '):
+          if f not in all_static_dep_files:
+            q.put(f)
+      if soong_module.get('whole_static_dep_files', None):
+        for f in soong_module['whole_static_dep_files'].split(' '):
+          if f not in all_static_dep_files:
+            q.put(f)
+  logger.info("Finished getting all transitive static dep files")
+  return sorted(all_static_dep_files.keys())
+
 def get_license_of_product_copy_file(file_path):
   # Provides license info for known AOSP files used in PRODUCT_COPY_FILES.
   paths = {
@@ -647,13 +720,30 @@ def get_license_of_product_copy_file(file_path):
 
   return ''
 
+def map_product_mfr(mfr):
+  """Maps the product manufacturer to a compliant SBOM organization name if needed."""
+  if mfr == 'Google':
+    return 'Google LLC'
+  return mfr
+
+
 def main():
   global args
   args = get_args()
-  log('Args:', vars(args))
+  args.product_mfr = map_product_mfr(args.product_mfr)
+
+  setup_logging(logging.DEBUG if args.verbose else logging.WARNING)
+  global logger
+  logger = logging.getLogger(__name__)
+
+  logger.info('Args:' + str(vars(args)))
 
   global db
-  db = compliance_metadata.MetadataDb(args.metadata)
+  if args.snapi:
+    db = compliance_metadata.SoongApiMetadata(args.metadata, args.server_path)
+    atexit.register(db.close)
+  else:
+    db = compliance_metadata.MetadataDb(args.metadata)
   if args.debug:
     db.dump_debug_db(os.path.dirname(args.output_file) + '/compliance-metadata-debug.db')
 
@@ -672,10 +762,12 @@ def main():
                                       files_analyzed=True)
   doc_name = args.build_version
   if args.unbundled_module:
-    doc_name = f'{args.build_version}/{args.unbundled_module}'
+    doc_name = f'prebuilt/{args.build_version}/{args.unbundled_module}'
+
   doc = sbom_data.Document(name=doc_name,
-                           namespace=f'https://www.google.com/sbom/spdx/android/{doc_name}',
-                           creators=['Organization: ' + args.product_mfr],
+                           namespace=sbom_utils.generate_document_namespace(doc_name),
+                           creators=[f'Organization: {args.product_mfr}',
+                                     f'Tool: {AB_GEN_SBOM_TOOL}'],
                            describes=product_package_id)
 
   if not args.unbundled_module:
@@ -700,27 +792,31 @@ def main():
       INFO_METADATA_FOUND_FOR_PACKAGE: [],
   }
 
+  logger.info('Get all installed files metadata')
   if args.unbundled_module:
     installed_files_metadata = db.get_installed_files_of_module(args.unbundled_module)
   else:
     # Get installed files and corresponding make modules' metadata if an installed file is from a make module.
-    installed_files_metadata = db.get_installed_files()
+    installed_files_metadata = db.get_installed_files(args.soong_out)
 
   # Find which Soong module an installed file is from and merge metadata from Make and Soong
-  for installed_file_metadata in installed_files_metadata:
-    soong_module = db.get_soong_module_of_installed_file(installed_file_metadata['installed_file'])
-    if not soong_module and args.unbundled_module:
-      soong_module = db.get_soong_module_of_built_file(installed_file_metadata['build_output_path'])
-    if soong_module:
-      # Merge soong metadata to make metadata
-      installed_file_metadata.update(soong_module)
-    else:
-      # For make modules soong_module_type should be empty
-      installed_file_metadata['soong_module_type'] = ''
-      installed_file_metadata['static_dep_files'] = ''
-      installed_file_metadata['whole_static_dep_files'] = ''
+  if not args.snapi:
+    logger.info('Update all installed files metadata with additional data from Soong modules')
+    for installed_file_metadata in installed_files_metadata:
+      soong_module = db.get_soong_module_of_installed_file(installed_file_metadata['installed_file'])
+      if not soong_module and args.unbundled_module:
+        soong_module = db.get_soong_module_of_built_file(installed_file_metadata['build_output_path'])
+      if soong_module:
+        # Merge soong metadata to make metadata
+        installed_file_metadata.update(soong_module)
+      else:
+        # For make modules soong_module_type should be empty
+        installed_file_metadata['soong_module_type'] = ''
+        installed_file_metadata['static_dep_files'] = ''
+        installed_file_metadata['whole_static_dep_files'] = ''
 
   # Scan the metadata and create the corresponding package and file records in SPDX
+  logger.info('Scan installed files metadata and generate files and packages in SPDX')
   include_static_deps = True
   for index, installed_file_metadata in enumerate(installed_files_metadata):
     installed_file = installed_file_metadata['installed_file']
@@ -803,7 +899,19 @@ def main():
 
   # Add all static library files to SBOM
   if include_static_deps:
-    for dep_file in get_all_transitive_static_dep_files_of_installed_files(installed_files_metadata, db, report):
+    logger.info('Iterate all transitive static deps and generate sbom data')
+    if args.snapi:
+      all_static_dep_files = batch_get_all_transitive_static_dep_files_of_installed_files(installed_files_metadata, db, report)
+    else:
+      all_static_dep_files = get_all_transitive_static_dep_files_of_installed_files(installed_files_metadata, db, report)
+
+    if args.snapi:
+      built_file_to_module_map = {}
+      for soong_module in db.get_soong_modules_of_built_files(all_static_dep_files):
+        for built_file in soong_module['built_files'].split(' '):
+          built_file_to_module_map[built_file] = soong_module
+
+    for dep_file in all_static_dep_files:
       filepath = dep_file.removeprefix(args.soong_out + '/.intermediates/')
       file_id = new_file_id(filepath)
       # SHA1 of empty string. Sometimes .a files might not be built.
@@ -817,7 +925,11 @@ def main():
           'installed_file': dep_file,
           'is_prebuilt_make_module': False
       }
-      soong_module = db.get_soong_module_of_built_file(dep_file)
+
+      if args.snapi:
+        soong_module = built_file_to_module_map.get(dep_file, None)
+      else:
+        soong_module = db.get_soong_module_of_built_file(dep_file)
       if not soong_module:
         continue
       file_metadata.update(soong_module)
@@ -836,6 +948,7 @@ def main():
       add_licenses_of_file(file_id, file_metadata, doc)
 
   # Save SBOM records to output file
+  logger.info('Save sbom data to files')
   doc.generate_packages_verification_code()
   doc.created = datetime.datetime.now(tz=datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
   prefix = args.output_file
@@ -851,7 +964,10 @@ def main():
     with open(prefix + '.spdx.json', 'w', encoding="utf-8") as file:
       sbom_writers.JSONWriter.write(doc, file)
 
+  logger.info("Generate report")
   save_report(prefix + '-gen-report.txt', report)
+
+  logger.info('Complete SBOM generation')
 
 
 if __name__ == '__main__':

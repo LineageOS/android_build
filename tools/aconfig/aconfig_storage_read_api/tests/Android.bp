@@ -16,6 +16,10 @@ rust_test {
     data: [
         ":test_storage_files",
     ],
+    cfgs: select(release_flag("RELEASE_ACONFIG_PARSE_V4"), {
+        true: ["enable_parse_v4"],
+        default: [],
+    }),
     test_suites: ["general-tests"],
 }
 
@@ -33,6 +37,10 @@ cc_test {
     data: [
         ":test_storage_files",
     ],
+    cflags: select(release_flag("RELEASE_ACONFIG_PARSE_V4"), {
+        true: ["-DRELEASE_ACONFIG_PARSE_V4"],
+        default: [],
+    }),
     test_suites: [
         "device-tests",
         "general-tests",

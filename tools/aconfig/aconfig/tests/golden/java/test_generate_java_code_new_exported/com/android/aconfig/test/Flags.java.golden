@@ -1,14 +1,13 @@
 package com.android.aconfig.test;
-
 import android.os.Build;
-/** @hide */
+@android.annotation.Hide
 public final class Flags {
 
-    /** @hide */
+    @android.annotation.Hide
     public static final String FLAG_DISABLED_RW_EXPORTED = "com.android.aconfig.test.disabled_rw_exported";
-    /** @hide */
+    @android.annotation.Hide
     public static final String FLAG_ENABLED_FIXED_RO_EXPORTED = "com.android.aconfig.test.enabled_fixed_ro_exported";
-    /** @hide */
+    @android.annotation.Hide
     public static final String FLAG_ENABLED_RO_EXPORTED = "com.android.aconfig.test.enabled_ro_exported";
 
     public static boolean disabledRwExported() {

@@ -14,16 +14,17 @@
 * limitations under the License.
 */
 
-use anyhow::{ensure, Result};
+use anyhow::{Result, ensure};
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 use tinytemplate::TinyTemplate;
 
-use crate::codegen::{self, get_flag_offset_in_storage_file, CodegenMode};
+use crate::codegen::{self, CodegenMode, get_flag_offset_in_storage_file};
 use crate::commands::OutputFile;
 use aconfig_protos::{
-    ProtoFlagPermission, ProtoFlagState, ProtoFlagStorageBackend, ProtoParsedFlag,
+    ProtoFlagPermission, ProtoFlagPurpose, ProtoFlagState, ProtoFlagStorageBackend, ProtoFlagType,
+    ProtoParsedFlag,
 };
 use convert_finalized_flags::{ApiLevel, FinalizedFlag, FinalizedFlagMap};
 use std::collections::HashMap;
@@ -36,27 +37,28 @@ pub struct JavaCodegenConfig {
     pub package_fingerprint: u64,
     pub single_exported_file: bool,
     pub finalized_flags: FinalizedFlagMap,
-    // Whether to add the "@UnsupportedAppUsage" (UAU) annotation in the generated code.
-    pub support_uau_annotation: bool,
-    // Whether to optimize read-only flag reads by short-circuiting test override support.
-    pub optimize_read_only_getter: bool,
     // Whether to allow streamlining and/or omission of the internal impl interface for
     // supported read-only scenarios.
     pub allow_impl_interface_removal: bool,
-    pub generate_checks_sdk_annotation: bool,
 }
 
-pub fn generate_java_code<I>(
+pub fn generate_java_code(
     package: &str,
-    parsed_flags_iter: I,
+    parsed_flags: &[ProtoParsedFlag],
     config: JavaCodegenConfig,
-) -> Result<Vec<OutputFile>>
-where
-    I: Iterator<Item = ProtoParsedFlag>,
-{
+) -> Result<Vec<OutputFile>> {
     let mut use_device_config = false;
     let mut use_aconfigd = false;
-    let flag_elements: Vec<FlagElement> = parsed_flags_iter
+
+    let member_flags: Vec<&ProtoParsedFlag> = parsed_flags
+        .iter()
+        .filter(|pf| {
+            pf.package() == package && pf.metadata.purpose() != ProtoFlagPurpose::PURPOSE_FLAG_GROUP
+        })
+        .collect();
+
+    let flag_elements: Vec<FlagElement> = member_flags
+        .iter()
         .map(|pf| {
             use_device_config |= pf.metadata.storage() == ProtoFlagStorageBackend::DEVICE_CONFIG;
             use_aconfigd |= pf.metadata.storage() == ProtoFlagStorageBackend::ACONFIGD;
@@ -66,7 +68,14 @@ where
                 package
             );
 
-            create_flag_element(package, &pf, config.flag_ids.clone(), &config.finalized_flags)
+            create_flag_element(
+                package,
+                pf,
+                config.flag_ids.clone(),
+                &config.finalized_flags,
+                config.codegen_mode,
+                parsed_flags,
+            )
         })
         .collect::<Result<Vec<FlagElement>>>()?;
     let namespace_flags = gen_flags_by_namespace(&flag_elements);
@@ -76,10 +85,14 @@ where
     let library_exported = config.codegen_mode == CodegenMode::Exported;
     let runtime_lookup_required =
         flag_elements.iter().any(|elem| elem.is_read_write) || library_exported;
-    let container = (flag_elements.first().expect("zero template flags").container).to_string();
+    let container = parsed_flags
+        .iter()
+        .find(|pf| pf.package() == package)
+        .map(|pf| pf.container().to_string())
+        .unwrap_or_else(|| "system".to_string());
     let is_platform_container =
         matches!(container.as_str(), "system" | "system_ext" | "product" | "vendor");
-    let preserve_impl_interface = !config.allow_impl_interface_removal;
+    let preserve_impl_interface = !config.allow_impl_interface_removal || is_test_mode;
     // Flags that are overridable and should be preserved in the FeatureFlags API.
     // In practice, we only omit flags when:
     //      1) the flag is read-only,
@@ -87,15 +100,16 @@ where
     //      3) the impl interface is not explicitly preserved for the current target.
     let overridable_flag_elements: Vec<FlagElement> = flag_elements
         .iter()
-        .filter(|fe| {
-            fe.is_read_write || !config.optimize_read_only_getter || preserve_impl_interface
-        })
+        .filter(|fe| fe.is_read_write || preserve_impl_interface)
         .cloned()
         .collect();
     let is_read_only_optimized = overridable_flag_elements.is_empty()
-        && !is_test_mode
         && !preserve_impl_interface
         && !runtime_lookup_required;
+
+    let group_packages = create_group_packages(&flag_elements);
+    let has_group_packages = !group_packages.is_empty();
+
     let context = Context {
         flag_elements,
         overridable_flag_elements,
@@ -111,11 +125,11 @@ where
         single_exported_file: config.single_exported_file,
         preserve_impl_interface,
         use_device_config,
-        support_uau_annotation: config.support_uau_annotation,
-        optimize_read_only_getter: config.optimize_read_only_getter,
-        generate_checks_sdk_annotation: config.generate_checks_sdk_annotation,
         is_read_only_optimized,
+        group_packages,
+        has_group_packages,
     };
+
     let mut template = TinyTemplate::new();
     if !is_read_only_optimized {
         if library_exported && config.single_exported_file {
@@ -142,7 +156,12 @@ where
     template.add_template("Flags.java", include_str!("../../templates/Flags.java.template"))?;
 
     let path: PathBuf = package.split('.').collect();
-    let mut files = vec!["Flags.java"];
+    let mut files = vec![];
+    // Do not generate Flags.java if the library is exported. Google3 imports only expect
+    // ExportedFlags.java in this mode, and including Flags.java causes compilation errors.
+    if !(library_exported && config.single_exported_file) {
+        files.push("Flags.java");
+    }
     if !is_read_only_optimized {
         files.extend(vec!["FeatureFlags.java", "FeatureFlagsImpl.java"]);
         if library_exported && config.single_exported_file {
@@ -200,11 +219,68 @@ struct Context {
     pub single_exported_file: bool,
     pub preserve_impl_interface: bool,
     pub use_device_config: bool,
-    pub support_uau_annotation: bool,
-    pub optimize_read_only_getter: bool,
-    pub generate_checks_sdk_annotation: bool,
     pub is_read_only_optimized: bool,
+    pub group_packages: Vec<GroupPackageElement>,
+    pub has_group_packages: bool,
 }
+
+#[derive(Serialize, Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct GroupPackageElement {
+    pub package: String,
+    pub package_ident: String,
+    pub fingerprint: String,
+}
+
+fn create_group_packages(flag_elements: &[FlagElement]) -> Vec<GroupPackageElement> {
+    let mut group_packages_map = BTreeMap::new();
+    for fe in flag_elements {
+        if fe.is_grouped {
+            group_packages_map.insert(
+                fe.group_package.clone(),
+                GroupPackageElement {
+                    package: fe.group_package.clone(),
+                    package_ident: fe.group_package_ident.clone(),
+                    fingerprint: fe.group_package_fingerprint.clone(),
+                },
+            );
+        }
+    }
+    group_packages_map.into_values().collect()
+}
+
+// Encapsulates type-specific information required for java code generation.
+// This allows the template to uniformly handle different flag types (e.g., boolean vs. integer)
+// by providing the specific Java types, API functions, and struct field names needed for each type.
+// Note that the string values in this struct are not arbitrary. They are injected into the java
+// templates and must correspond to identifiers (java type names, function names, etc.) that are
+// expected by the template logic.
+// {@code get_value_method} is defined in android.os.flagging.AconfigPackage.
+// {@code device_config_get_method} is defined in android.provider.DeviceConfig.
+// When modifying the method name, corresponding string literal also needs to be updated.
+#[derive(Serialize, Clone, Debug, PartialEq, Eq)]
+pub struct JavaFlagTypeInfo {
+    pub type_name: &'static str,
+    pub boxed_type_name: &'static str,
+    pub get_value_method: &'static str,
+    pub device_config_get_method: &'static str,
+    pub is_boolean: bool,
+}
+
+pub static BOOL_TYPE_INFO: JavaFlagTypeInfo = JavaFlagTypeInfo {
+    type_name: "boolean",
+    boxed_type_name: "Boolean",
+    get_value_method: "getBooleanFlagValue",
+    device_config_get_method: "getBoolean",
+    is_boolean: true,
+};
+
+pub static INT_TYPE_INFO: JavaFlagTypeInfo = JavaFlagTypeInfo {
+    type_name: "long",
+    boxed_type_name: "Long",
+    get_value_method: "getInt64FlagValue",
+    device_config_get_method: "getLong",
+    is_boolean: false,
+};
 
 #[derive(Serialize, Debug)]
 struct NamespaceFlags {
@@ -215,7 +291,7 @@ struct NamespaceFlags {
 #[derive(Serialize, Clone, Debug)]
 struct FlagElement {
     pub container: String,
-    pub default_value: bool,
+    pub default_value: serde_json::Value,
     pub device_config_namespace: String,
     pub device_config_flag: String,
     pub flag_name: String,
@@ -226,7 +302,17 @@ struct FlagElement {
     pub properties: String,
     pub finalized_sdk_present: bool,
     pub finalized_sdk_check: String,
-    pub finalized_sdk_annotation: String,
+    pub finalized_in_sdk: u32,
+    pub type_info: &'static JavaFlagTypeInfo,
+    pub is_grouped: bool,
+    pub group_package: String,
+    pub group_package_ident: String,
+    pub group_name: String,
+    pub group_offset: u16,
+    pub group_package_fingerprint: String,
+    pub group_default_value: serde_json::Value,
+    pub group_flag_device_config_namespace: String,
+    pub group_flag_device_config_flag: String,
 }
 
 fn create_flag_element(
@@ -234,9 +320,49 @@ fn create_flag_element(
     pf: &ProtoParsedFlag,
     flag_ids: HashMap<String, u16>,
     finalized_flags: &FinalizedFlagMap,
+    codegen_mode: CodegenMode,
+    parsed_flags: &[ProtoParsedFlag],
 ) -> Result<FlagElement> {
     let device_config_flag = codegen::create_device_config_ident(package, pf.name())
         .expect("values checked at flag parse time");
+
+    let mut is_grouped = false;
+    let mut group_package = String::new();
+    let mut group_package_ident = String::new();
+    let mut group_name = String::new();
+    let mut group_offset = 0_u16;
+    let mut group_package_fingerprint = "0L".to_string();
+    let mut group_default_value = serde_json::Value::Null;
+    let mut group_flag_device_config_namespace = String::new();
+    let mut group_flag_device_config_flag = String::new();
+
+    if let Some(gi) = pf.group_info.as_ref() {
+        if gi.is_group_activated() {
+            if let Some(group) = gi.group.as_ref() {
+                is_grouped = true;
+                group_package = group.package().to_string();
+                group_package_ident = group_package.replace('.', "_");
+                group_name = group.name().to_string();
+                group_offset =
+                    codegen::get_group_flag_offset(parsed_flags, &group_package, &group_name)?;
+                let fp = codegen::get_group_package_fingerprint(parsed_flags, &group_package);
+                group_package_fingerprint = format!("0x{:X}L", fp);
+
+                if let Some(group_flag) =
+                    codegen::find_flag_in_cache(parsed_flags, &group_package, &group_name)
+                {
+                    group_default_value =
+                        serde_json::Value::Bool(group_flag.state() == ProtoFlagState::ENABLED);
+                    group_flag_device_config_namespace = group_flag.namespace().to_string();
+                    group_flag_device_config_flag =
+                        codegen::create_device_config_ident(&group_package, group_flag.name())
+                            .expect("values checked at flag parse time");
+                } else {
+                    anyhow::bail!("group flag {}.{} not found in cache", group_package, group_name);
+                }
+            }
+        }
+    }
 
     // An empty map is provided if check_api_level is disabled.
     let (finalized_sdk_present, finalized_sdk_value) = if !finalized_flags.is_empty() {
@@ -249,22 +375,75 @@ fn create_flag_element(
         (false, ApiLevel(0))
     };
     let finalized_sdk_check = finalized_sdk_value.conditional();
-    let finalized_sdk_annotation = finalized_sdk_value.annotation();
+    let ApiLevel(finalized_in_sdk) = finalized_sdk_value;
+
+    let (type_info, default_value) = match pf.type_() {
+        ProtoFlagType::FLAG_TYPE_INTEGER => {
+            (&INT_TYPE_INFO, serde_json::Value::String(format!("{}L", pf.value_int())))
+        }
+        ProtoFlagType::FLAG_TYPE_BOOLEAN | ProtoFlagType::FLAG_TYPE_UNSPECIFIED => {
+            (&BOOL_TYPE_INFO, serde_json::Value::Bool(pf.state() == ProtoFlagState::ENABLED))
+        }
+    };
+
+    ensure!(
+        !finalized_sdk_present || type_info.is_boolean,
+        "flag {} has both non-boolean type and finalized SDK, which currently is not supported.",
+        pf.name()
+    );
+
+    // Force all finalized flags to enabled and READ_ONLY for internal
+    // ("production") codegen mode.
+    let (default_value, is_read_write) = if cfg!(finalize_internal_mode)
+        && finalized_sdk_present
+        && type_info.is_boolean
+        && codegen_mode == CodegenMode::Production
+    {
+        // Log a warning if a finalized flag is disabled.
+        // TODO: b/507870455 - Either set up an automated alert for this
+        // failure, or make it a build failure with a workaround for
+        // refinalization.
+        if pf.state() != ProtoFlagState::ENABLED {
+            println!(
+                "VERIFY-FINALIZED: Flag {}.{} disabled but finalized in {:?}!",
+                package,
+                pf.name(),
+                finalized_sdk_value
+            );
+        };
+
+        // Force the value to true and permission to read-only (i.e.,
+        // read_write = false)
+        (serde_json::Value::Bool(true), false)
+    } else {
+        // Otherwise, use the release config settings as normal.
+        (default_value, pf.permission() == ProtoFlagPermission::READ_WRITE)
+    };
 
     Ok(FlagElement {
         container: pf.container().to_string(),
-        default_value: pf.state() == ProtoFlagState::ENABLED,
+        default_value,
         device_config_namespace: pf.namespace().to_string(),
         device_config_flag,
         flag_name: pf.name().to_string(),
         flag_name_constant_suffix: pf.name().to_ascii_uppercase(),
         flag_offset: get_flag_offset_in_storage_file(&flag_ids, pf)?,
-        is_read_write: pf.permission() == ProtoFlagPermission::READ_WRITE,
+        is_read_write,
         method_name: format_java_method_name(pf.name()),
         properties: format_property_name(pf.namespace()),
         finalized_sdk_present,
         finalized_sdk_check,
-        finalized_sdk_annotation,
+        finalized_in_sdk,
+        type_info,
+        is_grouped,
+        group_package,
+        group_package_ident,
+        group_name,
+        group_offset,
+        group_package_fingerprint,
+        group_default_value,
+        group_flag_device_config_namespace,
+        group_flag_device_config_flag,
     })
 }
 
@@ -342,6 +521,7 @@ mod tests {
     use super::*;
     use crate::commands::assign_flag_ids;
     use crate::test::first_significant_code_diff;
+    use aconfig_protos::ProtoFlagMetadata;
     use convert_finalized_flags::ApiLevel;
     use std::collections::{HashMap, HashSet};
     use std::fs;
@@ -377,11 +557,41 @@ mod tests {
         Ok(files)
     }
 
+    fn find_golden_root(sub_path: &str) -> PathBuf {
+        let rel = PathBuf::from(sub_path);
+        if rel.exists() {
+            return rel;
+        }
+        let repo_rel = PathBuf::from("build/make/tools/aconfig/aconfig").join(sub_path);
+        if repo_rel.exists() {
+            return repo_rel;
+        }
+        if let Ok(top) = std::env::var("ANDROID_BUILD_TOP") {
+            let path = PathBuf::from(top).join("build/make/tools/aconfig/aconfig").join(sub_path);
+            if path.exists() {
+                return path;
+            }
+        }
+        if let Ok(mut exe) = std::env::current_exe() {
+            while exe.pop() {
+                let candidate = exe.join("build/make/tools/aconfig/aconfig").join(sub_path);
+                if candidate.exists() {
+                    return candidate;
+                }
+                let candidate_direct = exe.join(sub_path);
+                if candidate_direct.exists() {
+                    return candidate_direct;
+                }
+            }
+        }
+        rel
+    }
+
     fn compare_with_goldens(test_name: &str, generated_files: Vec<OutputFile>) {
-        let golden_root = PathBuf::from("tests/golden/java");
+        let golden_root = find_golden_root("tests/golden/java");
         let golden_dir = golden_root.join(test_name);
         let update_guidance = format!(
-            "Run atest with ACONFIG_UPDATE_JAVA_GOLDENS_PATH=${{ANDROID_BUILD_TOP}}/build/tools/aconfig/aconfig/{} to update goldens.",
+            "Run atest with ACONFIG_UPDATE_JAVA_GOLDENS_PATH=${{ANDROID_BUILD_TOP}}/build/make/tools/aconfig/aconfig/{} to update goldens.",
             golden_root.display()
         );
 
@@ -464,11 +674,7 @@ mod tests {
         }
     }
 
-    fn run_generate_java_code_production_test(
-        test_name: &str,
-        optimize_read_only_getter: bool,
-        allow_impl_interface_removal: bool,
-    ) {
+    fn run_generate_java_code_production_test(test_name: &str, allow_impl_interface_removal: bool) {
         let parsed_flags = crate::test::parse_test_flags();
         let mode = CodegenMode::Production;
         let modified_parsed_flags =
@@ -479,59 +685,28 @@ mod tests {
             codegen_mode: mode,
             flag_ids,
             package_fingerprint: 5801144784618221668,
-            optimize_read_only_getter,
             allow_impl_interface_removal,
             ..Default::default()
         };
-        let generated_files = generate_java_code(
-            crate::test::TEST_PACKAGE,
-            modified_parsed_flags.into_iter(),
-            config,
-        )
-        .unwrap();
+        let generated_files =
+            generate_java_code(crate::test::TEST_PACKAGE, &modified_parsed_flags, config).unwrap();
         compare_with_goldens(test_name, generated_files);
     }
 
     #[test]
     fn test_generate_java_code_production() {
-        let optimize_read_only_getter = false;
         let allow_impl_interface_removal = false;
         run_generate_java_code_production_test(
             "test_generate_java_code_production",
-            optimize_read_only_getter,
             allow_impl_interface_removal,
         );
     }
 
     #[test]
     fn test_generate_java_code_production_allow_impl_removal() {
-        let optimize_read_only_getter = false;
         let allow_impl_interface_removal = true;
         run_generate_java_code_production_test(
             "test_generate_java_code_production_allow_impl_removal",
-            optimize_read_only_getter,
-            allow_impl_interface_removal,
-        );
-    }
-
-    #[test]
-    fn test_generate_java_code_production_optimize_ro() {
-        let optimize_read_only_getter = true;
-        let allow_impl_interface_removal = false;
-        run_generate_java_code_production_test(
-            "test_generate_java_code_production_optimize_ro",
-            optimize_read_only_getter,
-            allow_impl_interface_removal,
-        );
-    }
-
-    #[test]
-    fn test_generate_java_code_production_optimize_ro_allow_impl_removal() {
-        let optimize_read_only_getter = true;
-        let allow_impl_interface_removal = true;
-        run_generate_java_code_production_test(
-            "test_generate_java_code_production_optimize_ro_allow_impl_removal",
-            optimize_read_only_getter,
             allow_impl_interface_removal,
         );
     }
@@ -560,12 +735,8 @@ mod tests {
             package_fingerprint: 5801144784618221668,
             ..Default::default()
         };
-        let generated_files = generate_java_code(
-            crate::test::TEST_PACKAGE,
-            modified_parsed_flags.into_iter(),
-            config,
-        )
-        .unwrap();
+        let generated_files =
+            generate_java_code(crate::test::TEST_PACKAGE, &modified_parsed_flags, config).unwrap();
         compare_with_goldens("test_generate_java_code_mainline_beta_production", generated_files);
     }
 
@@ -583,12 +754,8 @@ mod tests {
             package_fingerprint: 5801144784618221668,
             ..Default::default()
         };
-        let generated_files = generate_java_code(
-            crate::test::TEST_PACKAGE,
-            modified_parsed_flags.into_iter(),
-            config,
-        )
-        .unwrap();
+        let generated_files =
+            generate_java_code(crate::test::TEST_PACKAGE, &modified_parsed_flags, config).unwrap();
 
         compare_with_goldens("test_generate_java_code_new_exported", generated_files);
     }
@@ -616,12 +783,8 @@ mod tests {
             finalized_flags,
             ..Default::default()
         };
-        let generated_files = generate_java_code(
-            crate::test::TEST_PACKAGE,
-            modified_parsed_flags.into_iter(),
-            config,
-        )
-        .unwrap();
+        let generated_files =
+            generate_java_code(crate::test::TEST_PACKAGE, &modified_parsed_flags, config).unwrap();
 
         compare_with_goldens(
             "test_generate_java_code_new_exported_with_sdk_check",
@@ -631,6 +794,8 @@ mod tests {
 
     // Test that the SDK check isn't added unless the library is exported (even
     // if the flag is present in finalized_flags).
+    #[cfg(finalize_internal_mode)] // Since we updated the golden, only run the
+    // test when the flag is enabled.
     #[test]
     fn test_generate_java_code_flags_with_sdk_check() {
         let parsed_flags = crate::test::parse_test_flags();
@@ -654,12 +819,8 @@ mod tests {
             finalized_flags,
             ..Default::default()
         };
-        let generated_files = generate_java_code(
-            crate::test::TEST_PACKAGE,
-            modified_parsed_flags.into_iter(),
-            config,
-        )
-        .unwrap();
+        let generated_files =
+            generate_java_code(crate::test::TEST_PACKAGE, &modified_parsed_flags, config).unwrap();
 
         let test_name = "test_generate_java_code_flags_with_sdk_check";
         let file = generated_files.iter().find(|f| f.path.ends_with("Flags.java")).unwrap();
@@ -680,12 +841,8 @@ mod tests {
             package_fingerprint: 5801144784618221668,
             ..Default::default()
         };
-        let generated_files = generate_java_code(
-            crate::test::TEST_PACKAGE,
-            modified_parsed_flags.into_iter(),
-            config,
-        )
-        .unwrap();
+        let generated_files =
+            generate_java_code(crate::test::TEST_PACKAGE, &modified_parsed_flags, config).unwrap();
 
         compare_with_goldens("test_generate_java_code_test", generated_files);
     }
@@ -704,22 +861,14 @@ mod tests {
             package_fingerprint: 5801144784618221668,
             ..Default::default()
         };
-        let generated_files = generate_java_code(
-            crate::test::TEST_PACKAGE,
-            modified_parsed_flags.into_iter(),
-            config,
-        )
-        .unwrap();
+        let generated_files =
+            generate_java_code(crate::test::TEST_PACKAGE, &modified_parsed_flags, config).unwrap();
         compare_with_goldens("test_generate_java_code_force_read_only", generated_files);
     }
 
     #[test]
     fn test_generate_java_code_exported_flags() {
-        // TODO(b/324592443): Clean this up once generate_checks_sdk_annotation is enabled by default.
-        let mut golden_test_name: String = String::from("test_generate_java_code_exported_flags");
-        if cfg!(feature = "generate_checks_sdk_annotation") {
-            golden_test_name += "-annotated";
-        }
+        let golden_test_name: String = String::from("test_generate_java_code_exported_flags");
         let parsed_flags = crate::test::parse_test_flags();
         let mode = CodegenMode::Exported;
         let modified_parsed_flags =
@@ -734,7 +883,6 @@ mod tests {
                 package_name: "com.android.aconfig.test".to_string(),
             },
         );
-        let generate_checks_sdk_annotation = cfg!(feature = "generate_checks_sdk_annotation");
 
         let config = JavaCodegenConfig {
             codegen_mode: mode,
@@ -742,15 +890,10 @@ mod tests {
             package_fingerprint: 5801144784618221668,
             single_exported_file: true,
             finalized_flags,
-            generate_checks_sdk_annotation,
             ..Default::default()
         };
-        let generated_files = generate_java_code(
-            crate::test::TEST_PACKAGE,
-            modified_parsed_flags.into_iter(),
-            config,
-        )
-        .unwrap();
+        let generated_files =
+            generate_java_code(crate::test::TEST_PACKAGE, &modified_parsed_flags, config).unwrap();
 
         compare_with_goldens(&golden_test_name, generated_files);
     }
@@ -774,12 +917,9 @@ mod tests {
             package_fingerprint: 5801144784618221668,
             ..Default::default()
         };
-        let error = generate_java_code(
-            crate::test::TEST_PACKAGE,
-            parsed_flags.parsed_flag.into_iter(),
-            config,
-        )
-        .unwrap_err();
+        let error =
+            generate_java_code(crate::test::TEST_PACKAGE, &parsed_flags.parsed_flag, config)
+                .unwrap_err();
         assert_eq!(
             error.to_string(),
             "Package com.android.aconfig.test cannot contain both device_config and new storage stored flags",
@@ -798,16 +938,11 @@ mod tests {
             codegen_mode: mode,
             flag_ids,
             package_fingerprint: 5801144784618221668,
-            optimize_read_only_getter: true,
             allow_impl_interface_removal: true,
             ..Default::default()
         };
-        let generated_files = generate_java_code(
-            crate::test::TEST_PACKAGE,
-            modified_parsed_flags.into_iter(),
-            config,
-        )
-        .unwrap();
+        let generated_files =
+            generate_java_code(crate::test::TEST_PACKAGE, &modified_parsed_flags, config).unwrap();
 
         assert_eq!(generated_files.len(), 1);
         assert_eq!(
@@ -816,6 +951,84 @@ mod tests {
         );
 
         compare_with_goldens("test_generate_java_code_force_read_only_optimized", generated_files);
+    }
+
+    #[test]
+    fn test_generate_java_code_int_flags() {
+        let mut parsed_flags = aconfig_protos::ProtoParsedFlags::new();
+        let mut flag = aconfig_protos::ProtoParsedFlag::new();
+        flag.set_package("com.android.aconfig.test".to_string());
+        flag.set_name("rw_int_flag".to_string());
+        flag.set_namespace("aconfig_test".to_string());
+        flag.set_description("This is an int flag".to_string());
+        flag.set_state(aconfig_protos::ProtoFlagState::DISABLED);
+        flag.set_permission(aconfig_protos::ProtoFlagPermission::READ_WRITE);
+        flag.set_type(aconfig_protos::ProtoFlagType::FLAG_TYPE_INTEGER);
+        flag.set_value_int(44);
+        flag.set_container("system".to_string());
+        parsed_flags.parsed_flag.push(flag);
+
+        let flag_ids =
+            assign_flag_ids("com.android.aconfig.test", parsed_flags.parsed_flag.iter()).unwrap();
+        let config = JavaCodegenConfig {
+            codegen_mode: CodegenMode::Production,
+            flag_ids,
+            package_fingerprint: 5801144784618221668,
+            ..Default::default()
+        };
+        let generated_files =
+            generate_java_code("com.android.aconfig.test", &parsed_flags.parsed_flag, config)
+                .unwrap();
+
+        let feature_flags_impl =
+            generated_files.iter().find(|f| f.path.ends_with("FeatureFlagsImpl.java")).unwrap();
+        let content = String::from_utf8_lossy(&feature_flags_impl.contents);
+        assert!(content.contains("private static long rwIntFlag = 44L;"));
+        assert!(content.contains("rwIntFlag = reader.getInt64FlagValue(0);"));
+        assert!(content.contains("public long rwIntFlag() {"));
+    }
+
+    #[test]
+    fn test_finalized_non_boolean_flag_fails() {
+        let mut parsed_flags = aconfig_protos::ProtoParsedFlags::new();
+        let mut flag = aconfig_protos::ProtoParsedFlag::new();
+        flag.set_package("com.android.aconfig.test".to_string());
+        flag.set_name("rw_int_flag".to_string());
+        flag.set_namespace("aconfig_test".to_string());
+        flag.set_description("This is an int flag".to_string());
+        flag.set_state(aconfig_protos::ProtoFlagState::DISABLED);
+        flag.set_permission(aconfig_protos::ProtoFlagPermission::READ_WRITE);
+        flag.set_type(aconfig_protos::ProtoFlagType::FLAG_TYPE_INTEGER);
+        flag.set_value_int(44);
+        flag.set_container("system".to_string());
+        parsed_flags.parsed_flag.push(flag);
+
+        let flag_ids =
+            assign_flag_ids("com.android.aconfig.test", parsed_flags.parsed_flag.iter()).unwrap();
+
+        let mut finalized_flags = FinalizedFlagMap::new();
+        finalized_flags.insert_if_new(
+            ApiLevel::from_sdk_int(36),
+            FinalizedFlag {
+                flag_name: "rw_int_flag".to_string(),
+                package_name: "com.android.aconfig.test".to_string(),
+            },
+        );
+
+        let config = JavaCodegenConfig {
+            codegen_mode: CodegenMode::Production,
+            flag_ids,
+            package_fingerprint: 5801144784618221668,
+            finalized_flags,
+            ..Default::default()
+        };
+        let error =
+            generate_java_code("com.android.aconfig.test", &parsed_flags.parsed_flag, config)
+                .unwrap_err();
+        assert_eq!(
+            error.to_string(),
+            "flag rw_int_flag has both non-boolean type and finalized SDK, which currently is not supported."
+        );
     }
 
     #[test]
@@ -860,5 +1073,1468 @@ mod tests {
         let input = "SomeSnakeName_";
         let formatted_name = format_property_name(input);
         assert_eq!(expected, formatted_name);
+    }
+
+    #[test]
+    fn test_generate_java_code_grouped_flag_production() {
+        let textproto = r#"
+parsed_flag {
+  package: "com.android.aconfig.test.group"
+  name: "a_flag"
+  namespace: "aconfig_test"
+  description: "Other flag in group package"
+  bug: "123"
+  state: ENABLED
+  permission: READ_WRITE
+  container: "system"
+  metadata {
+    purpose: PURPOSE_UNSPECIFIED
+    storage: ACONFIGD
+  }
+  type: FLAG_TYPE_BOOLEAN
+  trace {
+    source: "tests/group.aconfig"
+    state: ENABLED
+    permission: READ_WRITE
+  }
+}
+parsed_flag {
+  package: "com.android.aconfig.test.group"
+  name: "group_flag"
+  namespace: "aconfig_test"
+  description: "Group flag"
+  bug: "123"
+  state: ENABLED
+  permission: READ_WRITE
+  container: "system"
+  metadata {
+    purpose: PURPOSE_FLAG_GROUP
+    storage: ACONFIGD
+  }
+  type: FLAG_TYPE_BOOLEAN
+  trace {
+    source: "tests/group.aconfig"
+    state: ENABLED
+    permission: READ_WRITE
+  }
+}
+parsed_flag {
+  package: "com.android.aconfig.test"
+  name: "member_flag"
+  namespace: "aconfig_test"
+  description: "Member flag"
+  bug: "123"
+  state: DISABLED
+  permission: READ_WRITE
+  container: "system"
+  metadata {
+    purpose: PURPOSE_UNSPECIFIED
+    storage: ACONFIGD
+  }
+  type: FLAG_TYPE_BOOLEAN
+  group_info {
+    is_group_activated: true
+    group {
+      package: "com.android.aconfig.test.group"
+      name: "group_flag"
+    }
+  }
+  trace {
+    source: "tests/test.aconfig"
+    state: DISABLED
+    permission: READ_WRITE
+  }
+}
+parsed_flag {
+  package: "com.android.aconfig.test"
+  name: "non_grouped_flag"
+  namespace: "aconfig_test"
+  description: "Non-grouped flag"
+  bug: "123"
+  state: ENABLED
+  permission: READ_WRITE
+  container: "system"
+  metadata {
+    purpose: PURPOSE_UNSPECIFIED
+    storage: ACONFIGD
+  }
+  type: FLAG_TYPE_BOOLEAN
+  trace {
+    source: "tests/test.aconfig"
+    state: ENABLED
+    permission: READ_WRITE
+  }
+}
+"#;
+        let mut parsed_flags =
+            aconfig_protos::parsed_flags::try_from_text_proto(textproto).unwrap();
+        aconfig_protos::parsed_flags::sort_parsed_flags(&mut parsed_flags);
+
+        let modified_parsed_flags = crate::commands::modify_parsed_flags_based_on_mode(
+            parsed_flags,
+            CodegenMode::Production,
+        )
+        .unwrap();
+
+        let member_flags: Vec<&ProtoParsedFlag> = modified_parsed_flags
+            .iter()
+            .filter(|pf| pf.package() == crate::test::TEST_PACKAGE)
+            .collect();
+        let flag_ids =
+            assign_flag_ids(crate::test::TEST_PACKAGE, member_flags.into_iter()).unwrap();
+
+        let config = JavaCodegenConfig {
+            codegen_mode: CodegenMode::Production,
+            flag_ids,
+            package_fingerprint: 5801144784618221668,
+            ..Default::default()
+        };
+        let generated_files =
+            generate_java_code(crate::test::TEST_PACKAGE, &modified_parsed_flags, config).unwrap();
+        compare_with_goldens("test_generate_java_code_grouped_flag_production", generated_files);
+    }
+
+    #[test]
+    fn test_generate_java_code_grouped_flag_exported() {
+        let textproto = r#"
+parsed_flag {
+  package: "com.android.aconfig.test.group"
+  name: "a_flag"
+  namespace: "aconfig_test"
+  description: "Other flag in group package"
+  bug: "123"
+  state: ENABLED
+  permission: READ_WRITE
+  container: "system"
+  metadata {
+    purpose: PURPOSE_UNSPECIFIED
+    storage: ACONFIGD
+  }
+  type: FLAG_TYPE_BOOLEAN
+  is_exported: true
+  trace {
+    source: "tests/group.aconfig"
+    state: ENABLED
+    permission: READ_WRITE
+  }
+}
+parsed_flag {
+  package: "com.android.aconfig.test.group"
+  name: "group_flag"
+  namespace: "aconfig_test"
+  description: "Group flag"
+  bug: "123"
+  state: ENABLED
+  permission: READ_WRITE
+  container: "system"
+  metadata {
+    purpose: PURPOSE_FLAG_GROUP
+    storage: ACONFIGD
+  }
+  type: FLAG_TYPE_BOOLEAN
+  is_exported: true
+  trace {
+    source: "tests/group.aconfig"
+    state: ENABLED
+    permission: READ_WRITE
+  }
+}
+parsed_flag {
+  package: "com.android.aconfig.test"
+  name: "member_flag"
+  namespace: "aconfig_test"
+  description: "Member flag"
+  bug: "123"
+  state: DISABLED
+  permission: READ_WRITE
+  container: "system"
+  metadata {
+    purpose: PURPOSE_UNSPECIFIED
+    storage: ACONFIGD
+  }
+  type: FLAG_TYPE_BOOLEAN
+  is_exported: true
+  group_info {
+    is_group_activated: true
+    group {
+      package: "com.android.aconfig.test.group"
+      name: "group_flag"
+    }
+  }
+  trace {
+    source: "tests/test.aconfig"
+    state: DISABLED
+    permission: READ_WRITE
+  }
+}
+parsed_flag {
+  package: "com.android.aconfig.test"
+  name: "non_grouped_flag"
+  namespace: "aconfig_test"
+  description: "Non-grouped flag"
+  bug: "123"
+  state: ENABLED
+  permission: READ_WRITE
+  container: "system"
+  metadata {
+    purpose: PURPOSE_UNSPECIFIED
+    storage: ACONFIGD
+  }
+  type: FLAG_TYPE_BOOLEAN
+  is_exported: true
+  trace {
+    source: "tests/test.aconfig"
+    state: ENABLED
+    permission: READ_WRITE
+  }
+}
+"#;
+        let mut parsed_flags =
+            aconfig_protos::parsed_flags::try_from_text_proto(textproto).unwrap();
+        aconfig_protos::parsed_flags::sort_parsed_flags(&mut parsed_flags);
+
+        let modified_parsed_flags =
+            crate::commands::modify_parsed_flags_based_on_mode(parsed_flags, CodegenMode::Exported)
+                .unwrap();
+
+        let member_flags: Vec<&ProtoParsedFlag> = modified_parsed_flags
+            .iter()
+            .filter(|pf| pf.package() == crate::test::TEST_PACKAGE)
+            .collect();
+        let flag_ids =
+            assign_flag_ids(crate::test::TEST_PACKAGE, member_flags.into_iter()).unwrap();
+
+        let config = JavaCodegenConfig {
+            codegen_mode: CodegenMode::Exported,
+            flag_ids,
+            package_fingerprint: 5801144784618221668,
+            ..Default::default()
+        };
+        let generated_files =
+            generate_java_code(crate::test::TEST_PACKAGE, &modified_parsed_flags, config).unwrap();
+        compare_with_goldens("test_generate_java_code_grouped_flag_exported", generated_files);
+    }
+
+    #[test]
+    fn test_generate_java_code_grouped_flag_test_mode() {
+        let textproto = r#"
+parsed_flag {
+  package: "com.android.aconfig.test.group"
+  name: "a_flag"
+  namespace: "aconfig_test"
+  description: "Other flag in group package"
+  bug: "123"
+  state: ENABLED
+  permission: READ_WRITE
+  container: "system"
+  metadata {
+    purpose: PURPOSE_UNSPECIFIED
+    storage: ACONFIGD
+  }
+  type: FLAG_TYPE_BOOLEAN
+  trace {
+    source: "tests/group.aconfig"
+    state: ENABLED
+    permission: READ_WRITE
+  }
+}
+parsed_flag {
+  package: "com.android.aconfig.test.group"
+  name: "group_flag"
+  namespace: "aconfig_test"
+  description: "Group flag"
+  bug: "123"
+  state: ENABLED
+  permission: READ_WRITE
+  container: "system"
+  metadata {
+    purpose: PURPOSE_FLAG_GROUP
+    storage: ACONFIGD
+  }
+  type: FLAG_TYPE_BOOLEAN
+  trace {
+    source: "tests/group.aconfig"
+    state: ENABLED
+    permission: READ_WRITE
+  }
+}
+parsed_flag {
+  package: "com.android.aconfig.test"
+  name: "member_flag"
+  namespace: "aconfig_test"
+  description: "Member flag"
+  bug: "123"
+  state: DISABLED
+  permission: READ_WRITE
+  container: "system"
+  metadata {
+    purpose: PURPOSE_UNSPECIFIED
+    storage: ACONFIGD
+  }
+  type: FLAG_TYPE_BOOLEAN
+  group_info {
+    is_group_activated: true
+    group {
+      package: "com.android.aconfig.test.group"
+      name: "group_flag"
+    }
+  }
+  trace {
+    source: "tests/test.aconfig"
+    state: DISABLED
+    permission: READ_WRITE
+  }
+}
+parsed_flag {
+  package: "com.android.aconfig.test"
+  name: "non_grouped_flag"
+  namespace: "aconfig_test"
+  description: "Non-grouped flag"
+  bug: "123"
+  state: ENABLED
+  permission: READ_WRITE
+  container: "system"
+  metadata {
+    purpose: PURPOSE_UNSPECIFIED
+    storage: ACONFIGD
+  }
+  type: FLAG_TYPE_BOOLEAN
+  trace {
+    source: "tests/test.aconfig"
+    state: ENABLED
+    permission: READ_WRITE
+  }
+}
+"#;
+        let mut parsed_flags =
+            aconfig_protos::parsed_flags::try_from_text_proto(textproto).unwrap();
+        aconfig_protos::parsed_flags::sort_parsed_flags(&mut parsed_flags);
+
+        let modified_parsed_flags =
+            crate::commands::modify_parsed_flags_based_on_mode(parsed_flags, CodegenMode::Test)
+                .unwrap();
+
+        let member_flags: Vec<&ProtoParsedFlag> = modified_parsed_flags
+            .iter()
+            .filter(|pf| pf.package() == crate::test::TEST_PACKAGE)
+            .collect();
+        let flag_ids =
+            assign_flag_ids(crate::test::TEST_PACKAGE, member_flags.into_iter()).unwrap();
+
+        let config = JavaCodegenConfig {
+            codegen_mode: CodegenMode::Test,
+            flag_ids,
+            package_fingerprint: 5801144784618221668,
+            ..Default::default()
+        };
+        let generated_files =
+            generate_java_code(crate::test::TEST_PACKAGE, &modified_parsed_flags, config).unwrap();
+        compare_with_goldens("test_generate_java_code_grouped_flag_test_mode", generated_files);
+    }
+
+    #[test]
+    fn test_generate_java_code_read_only_grouped_flag() {
+        let textproto = r#"
+parsed_flag {
+  package: "com.android.aconfig.test.group"
+  name: "group_flag"
+  namespace: "aconfig_test"
+  description: "Group flag"
+  bug: "123"
+  state: ENABLED
+  permission: READ_ONLY
+  container: "system"
+  metadata {
+    purpose: PURPOSE_FLAG_GROUP
+    storage: NONE
+  }
+  type: FLAG_TYPE_BOOLEAN
+  trace {
+    source: "tests/group.aconfig"
+    state: ENABLED
+    permission: READ_ONLY
+  }
+}
+parsed_flag {
+  package: "com.android.aconfig.test"
+  name: "ro_grouped_flag"
+  namespace: "aconfig_test"
+  description: "Read-only grouped flag"
+  bug: "123"
+  state: DISABLED
+  permission: READ_ONLY
+  container: "system"
+  metadata {
+    purpose: PURPOSE_UNSPECIFIED
+    storage: NONE
+  }
+  type: FLAG_TYPE_BOOLEAN
+  group_info {
+    is_group_activated: true
+    group {
+      package: "com.android.aconfig.test.group"
+      name: "group_flag"
+    }
+  }
+  trace {
+    source: "tests/test.aconfig"
+    state: DISABLED
+    permission: READ_ONLY
+  }
+}
+parsed_flag {
+  package: "com.android.aconfig.test"
+  name: "ro_non_grouped_flag"
+  namespace: "aconfig_test"
+  description: "Read-only non-grouped flag"
+  bug: "123"
+  state: ENABLED
+  permission: READ_ONLY
+  container: "system"
+  metadata {
+    purpose: PURPOSE_UNSPECIFIED
+    storage: NONE
+  }
+  type: FLAG_TYPE_BOOLEAN
+  trace {
+    source: "tests/test.aconfig"
+    state: ENABLED
+    permission: READ_ONLY
+  }
+}
+"#;
+        let mut parsed_flags =
+            aconfig_protos::parsed_flags::try_from_text_proto(textproto).unwrap();
+        aconfig_protos::parsed_flags::sort_parsed_flags(&mut parsed_flags);
+
+        let modified_parsed_flags = crate::commands::modify_parsed_flags_based_on_mode(
+            parsed_flags,
+            CodegenMode::Production,
+        )
+        .unwrap();
+
+        let member_flags: Vec<&ProtoParsedFlag> = modified_parsed_flags
+            .iter()
+            .filter(|pf| pf.package() == crate::test::TEST_PACKAGE)
+            .collect();
+        let flag_ids =
+            assign_flag_ids(crate::test::TEST_PACKAGE, member_flags.into_iter()).unwrap();
+
+        let config = JavaCodegenConfig {
+            codegen_mode: CodegenMode::Production,
+            flag_ids,
+            package_fingerprint: 5801144784618221668,
+            ..Default::default()
+        };
+        let generated_files =
+            generate_java_code(crate::test::TEST_PACKAGE, &modified_parsed_flags, config).unwrap();
+        compare_with_goldens("test_generate_java_code_read_only_grouped_flag", generated_files);
+    }
+
+    #[test]
+    fn test_generate_java_code_read_only_grouped_flag_test_mode() {
+        let textproto = r#"
+parsed_flag {
+  package: "com.android.aconfig.test.group"
+  name: "group_flag"
+  namespace: "aconfig_test"
+  description: "Group flag"
+  bug: "123"
+  state: ENABLED
+  permission: READ_ONLY
+  container: "system"
+  metadata {
+    purpose: PURPOSE_FLAG_GROUP
+    storage: NONE
+  }
+  type: FLAG_TYPE_BOOLEAN
+  trace {
+    source: "tests/group.aconfig"
+    state: ENABLED
+    permission: READ_ONLY
+  }
+}
+parsed_flag {
+  package: "com.android.aconfig.test"
+  name: "ro_grouped_flag"
+  namespace: "aconfig_test"
+  description: "Read-only grouped flag"
+  bug: "123"
+  state: DISABLED
+  permission: READ_ONLY
+  container: "system"
+  metadata {
+    purpose: PURPOSE_UNSPECIFIED
+    storage: NONE
+  }
+  type: FLAG_TYPE_BOOLEAN
+  group_info {
+    is_group_activated: true
+    group {
+      package: "com.android.aconfig.test.group"
+      name: "group_flag"
+    }
+  }
+  trace {
+    source: "tests/test.aconfig"
+    state: DISABLED
+    permission: READ_ONLY
+  }
+}
+parsed_flag {
+  package: "com.android.aconfig.test"
+  name: "ro_non_grouped_flag"
+  namespace: "aconfig_test"
+  description: "Read-only non-grouped flag"
+  bug: "123"
+  state: ENABLED
+  permission: READ_ONLY
+  container: "system"
+  metadata {
+    purpose: PURPOSE_UNSPECIFIED
+    storage: NONE
+  }
+  type: FLAG_TYPE_BOOLEAN
+  trace {
+    source: "tests/test.aconfig"
+    state: ENABLED
+    permission: READ_ONLY
+  }
+}
+"#;
+        let mut parsed_flags =
+            aconfig_protos::parsed_flags::try_from_text_proto(textproto).unwrap();
+        aconfig_protos::parsed_flags::sort_parsed_flags(&mut parsed_flags);
+
+        let modified_parsed_flags =
+            crate::commands::modify_parsed_flags_based_on_mode(parsed_flags, CodegenMode::Test)
+                .unwrap();
+
+        let member_flags: Vec<&ProtoParsedFlag> = modified_parsed_flags
+            .iter()
+            .filter(|pf| pf.package() == crate::test::TEST_PACKAGE)
+            .collect();
+        let flag_ids =
+            assign_flag_ids(crate::test::TEST_PACKAGE, member_flags.into_iter()).unwrap();
+
+        let config = JavaCodegenConfig {
+            codegen_mode: CodegenMode::Test,
+            flag_ids,
+            package_fingerprint: 5801144784618221668,
+            ..Default::default()
+        };
+        let generated_files =
+            generate_java_code(crate::test::TEST_PACKAGE, &modified_parsed_flags, config).unwrap();
+        compare_with_goldens(
+            "test_generate_java_code_read_only_grouped_flag_test_mode",
+            generated_files,
+        );
+    }
+
+    #[test]
+    fn test_generate_java_code_read_only_grouped_flag_exported() {
+        let textproto = r#"
+parsed_flag {
+  package: "com.android.aconfig.test.group"
+  name: "group_flag"
+  namespace: "aconfig_test"
+  description: "Group flag"
+  bug: "123"
+  state: ENABLED
+  permission: READ_ONLY
+  container: "system"
+  metadata {
+    purpose: PURPOSE_FLAG_GROUP
+    storage: NONE
+  }
+  type: FLAG_TYPE_BOOLEAN
+  is_exported: true
+  trace {
+    source: "tests/group.aconfig"
+    state: ENABLED
+    permission: READ_ONLY
+  }
+}
+parsed_flag {
+  package: "com.android.aconfig.test"
+  name: "ro_grouped_flag"
+  namespace: "aconfig_test"
+  description: "Read-only grouped flag"
+  bug: "123"
+  state: DISABLED
+  permission: READ_ONLY
+  container: "system"
+  metadata {
+    purpose: PURPOSE_UNSPECIFIED
+    storage: NONE
+  }
+  type: FLAG_TYPE_BOOLEAN
+  is_exported: true
+  group_info {
+    is_group_activated: true
+    group {
+      package: "com.android.aconfig.test.group"
+      name: "group_flag"
+    }
+  }
+  trace {
+    source: "tests/test.aconfig"
+    state: DISABLED
+    permission: READ_ONLY
+  }
+}
+parsed_flag {
+  package: "com.android.aconfig.test"
+  name: "ro_non_grouped_flag"
+  namespace: "aconfig_test"
+  description: "Read-only non-grouped flag"
+  bug: "123"
+  state: ENABLED
+  permission: READ_ONLY
+  container: "system"
+  metadata {
+    purpose: PURPOSE_UNSPECIFIED
+    storage: NONE
+  }
+  type: FLAG_TYPE_BOOLEAN
+  is_exported: true
+  trace {
+    source: "tests/test.aconfig"
+    state: ENABLED
+    permission: READ_ONLY
+  }
+}
+"#;
+        let mut parsed_flags =
+            aconfig_protos::parsed_flags::try_from_text_proto(textproto).unwrap();
+        aconfig_protos::parsed_flags::sort_parsed_flags(&mut parsed_flags);
+
+        let modified_parsed_flags =
+            crate::commands::modify_parsed_flags_based_on_mode(parsed_flags, CodegenMode::Exported)
+                .unwrap();
+
+        let member_flags: Vec<&ProtoParsedFlag> = modified_parsed_flags
+            .iter()
+            .filter(|pf| pf.package() == crate::test::TEST_PACKAGE)
+            .collect();
+        let flag_ids =
+            assign_flag_ids(crate::test::TEST_PACKAGE, member_flags.into_iter()).unwrap();
+
+        let config = JavaCodegenConfig {
+            codegen_mode: CodegenMode::Exported,
+            flag_ids,
+            package_fingerprint: 5801144784618221668,
+            ..Default::default()
+        };
+        let generated_files =
+            generate_java_code(crate::test::TEST_PACKAGE, &modified_parsed_flags, config).unwrap();
+        compare_with_goldens(
+            "test_generate_java_code_read_only_grouped_flag_exported",
+            generated_files,
+        );
+    }
+
+    #[test]
+    fn test_generate_java_code_mixed_rw_ro_grouped_flag() {
+        let textproto = r#"
+parsed_flag {
+  package: "com.android.aconfig.test.group"
+  name: "group_flag_1"
+  namespace: "aconfig_test"
+  description: "Group flag 1"
+  bug: "123"
+  state: ENABLED
+  permission: READ_WRITE
+  container: "system"
+  metadata {
+    purpose: PURPOSE_FLAG_GROUP
+    storage: ACONFIGD
+  }
+  type: FLAG_TYPE_BOOLEAN
+  trace {
+    source: "tests/group.aconfig"
+    state: ENABLED
+    permission: READ_WRITE
+  }
+}
+parsed_flag {
+  package: "com.android.aconfig.test.group"
+  name: "group_flag_2"
+  namespace: "aconfig_test"
+  description: "Group flag 2"
+  bug: "123"
+  state: ENABLED
+  permission: READ_ONLY
+  container: "system"
+  metadata {
+    purpose: PURPOSE_FLAG_GROUP
+    storage: NONE
+  }
+  type: FLAG_TYPE_BOOLEAN
+  trace {
+    source: "tests/group.aconfig"
+    state: ENABLED
+    permission: READ_ONLY
+  }
+}
+parsed_flag {
+  package: "com.android.aconfig.test"
+  name: "ro_grouped_flag"
+  namespace: "aconfig_test"
+  description: "RO grouped flag"
+  bug: "123"
+  state: DISABLED
+  permission: READ_ONLY
+  container: "system"
+  metadata {
+    purpose: PURPOSE_UNSPECIFIED
+    storage: NONE
+  }
+  type: FLAG_TYPE_BOOLEAN
+  group_info {
+    is_group_activated: true
+    group {
+      package: "com.android.aconfig.test.group"
+      name: "group_flag_2"
+    }
+  }
+  trace {
+    source: "tests/test.aconfig"
+    state: DISABLED
+    permission: READ_ONLY
+  }
+}
+parsed_flag {
+  package: "com.android.aconfig.test"
+  name: "rw_grouped_flag"
+  namespace: "aconfig_test"
+  description: "RW grouped flag"
+  bug: "123"
+  state: DISABLED
+  permission: READ_WRITE
+  container: "system"
+  metadata {
+    purpose: PURPOSE_UNSPECIFIED
+    storage: ACONFIGD
+  }
+  type: FLAG_TYPE_BOOLEAN
+  group_info {
+    is_group_activated: true
+    group {
+      package: "com.android.aconfig.test.group"
+      name: "group_flag_1"
+    }
+  }
+  trace {
+    source: "tests/test.aconfig"
+    state: DISABLED
+    permission: READ_WRITE
+  }
+}
+"#;
+        let mut parsed_flags =
+            aconfig_protos::parsed_flags::try_from_text_proto(textproto).unwrap();
+        aconfig_protos::parsed_flags::sort_parsed_flags(&mut parsed_flags);
+
+        let modified_parsed_flags = crate::commands::modify_parsed_flags_based_on_mode(
+            parsed_flags,
+            CodegenMode::Production,
+        )
+        .unwrap();
+
+        let member_flags: Vec<&ProtoParsedFlag> = modified_parsed_flags
+            .iter()
+            .filter(|pf| pf.package() == crate::test::TEST_PACKAGE)
+            .collect();
+        let flag_ids =
+            assign_flag_ids(crate::test::TEST_PACKAGE, member_flags.into_iter()).unwrap();
+
+        let config = JavaCodegenConfig {
+            codegen_mode: CodegenMode::Production,
+            flag_ids,
+            package_fingerprint: 5801144784618221668,
+            ..Default::default()
+        };
+        let generated_files =
+            generate_java_code(crate::test::TEST_PACKAGE, &modified_parsed_flags, config).unwrap();
+        compare_with_goldens("test_generate_java_code_mixed_rw_ro_grouped_flag", generated_files);
+    }
+
+    #[test]
+    fn test_generate_java_code_mixed_rw_ro_grouped_flag_test_mode() {
+        let textproto = r#"
+parsed_flag {
+  package: "com.android.aconfig.test.group"
+  name: "group_flag_1"
+  namespace: "aconfig_test"
+  description: "Group flag 1"
+  bug: "123"
+  state: ENABLED
+  permission: READ_WRITE
+  container: "system"
+  metadata {
+    purpose: PURPOSE_FLAG_GROUP
+    storage: ACONFIGD
+  }
+  type: FLAG_TYPE_BOOLEAN
+  trace {
+    source: "tests/group.aconfig"
+    state: ENABLED
+    permission: READ_WRITE
+  }
+}
+parsed_flag {
+  package: "com.android.aconfig.test.group"
+  name: "group_flag_2"
+  namespace: "aconfig_test"
+  description: "Group flag 2"
+  bug: "123"
+  state: ENABLED
+  permission: READ_ONLY
+  container: "system"
+  metadata {
+    purpose: PURPOSE_FLAG_GROUP
+    storage: NONE
+  }
+  type: FLAG_TYPE_BOOLEAN
+  trace {
+    source: "tests/group.aconfig"
+    state: ENABLED
+    permission: READ_ONLY
+  }
+}
+parsed_flag {
+  package: "com.android.aconfig.test"
+  name: "ro_grouped_flag"
+  namespace: "aconfig_test"
+  description: "RO grouped flag"
+  bug: "123"
+  state: DISABLED
+  permission: READ_ONLY
+  container: "system"
+  metadata {
+    purpose: PURPOSE_UNSPECIFIED
+    storage: NONE
+  }
+  type: FLAG_TYPE_BOOLEAN
+  group_info {
+    is_group_activated: true
+    group {
+      package: "com.android.aconfig.test.group"
+      name: "group_flag_2"
+    }
+  }
+  trace {
+    source: "tests/test.aconfig"
+    state: DISABLED
+    permission: READ_ONLY
+  }
+}
+parsed_flag {
+  package: "com.android.aconfig.test"
+  name: "rw_grouped_flag"
+  namespace: "aconfig_test"
+  description: "RW grouped flag"
+  bug: "123"
+  state: DISABLED
+  permission: READ_WRITE
+  container: "system"
+  metadata {
+    purpose: PURPOSE_UNSPECIFIED
+    storage: ACONFIGD
+  }
+  type: FLAG_TYPE_BOOLEAN
+  group_info {
+    is_group_activated: true
+    group {
+      package: "com.android.aconfig.test.group"
+      name: "group_flag_1"
+    }
+  }
+  trace {
+    source: "tests/test.aconfig"
+    state: DISABLED
+    permission: READ_WRITE
+  }
+}
+"#;
+        let mut parsed_flags =
+            aconfig_protos::parsed_flags::try_from_text_proto(textproto).unwrap();
+        aconfig_protos::parsed_flags::sort_parsed_flags(&mut parsed_flags);
+
+        let modified_parsed_flags =
+            crate::commands::modify_parsed_flags_based_on_mode(parsed_flags, CodegenMode::Test)
+                .unwrap();
+
+        let member_flags: Vec<&ProtoParsedFlag> = modified_parsed_flags
+            .iter()
+            .filter(|pf| pf.package() == crate::test::TEST_PACKAGE)
+            .collect();
+        let flag_ids =
+            assign_flag_ids(crate::test::TEST_PACKAGE, member_flags.into_iter()).unwrap();
+
+        let config = JavaCodegenConfig {
+            codegen_mode: CodegenMode::Test,
+            flag_ids,
+            package_fingerprint: 5801144784618221668,
+            ..Default::default()
+        };
+        let generated_files =
+            generate_java_code(crate::test::TEST_PACKAGE, &modified_parsed_flags, config).unwrap();
+        compare_with_goldens(
+            "test_generate_java_code_mixed_rw_ro_grouped_flag_test_mode",
+            generated_files,
+        );
+    }
+
+    #[test]
+    fn test_generate_java_code_mixed_rw_ro_grouped_flag_exported() {
+        let textproto = r#"
+parsed_flag {
+  package: "com.android.aconfig.test.group"
+  name: "group_flag_1"
+  namespace: "aconfig_test"
+  description: "Group flag 1"
+  bug: "123"
+  state: ENABLED
+  permission: READ_WRITE
+  container: "system"
+  metadata {
+    purpose: PURPOSE_FLAG_GROUP
+    storage: ACONFIGD
+  }
+  type: FLAG_TYPE_BOOLEAN
+  is_exported: true
+  trace {
+    source: "tests/group.aconfig"
+    state: ENABLED
+    permission: READ_WRITE
+  }
+}
+parsed_flag {
+  package: "com.android.aconfig.test.group"
+  name: "group_flag_2"
+  namespace: "aconfig_test"
+  description: "Group flag 2"
+  bug: "123"
+  state: ENABLED
+  permission: READ_ONLY
+  container: "system"
+  metadata {
+    purpose: PURPOSE_FLAG_GROUP
+    storage: NONE
+  }
+  type: FLAG_TYPE_BOOLEAN
+  is_exported: true
+  trace {
+    source: "tests/group.aconfig"
+    state: ENABLED
+    permission: READ_ONLY
+  }
+}
+parsed_flag {
+  package: "com.android.aconfig.test"
+  name: "ro_grouped_flag"
+  namespace: "aconfig_test"
+  description: "RO grouped flag"
+  bug: "123"
+  state: DISABLED
+  permission: READ_ONLY
+  container: "system"
+  metadata {
+    purpose: PURPOSE_UNSPECIFIED
+    storage: NONE
+  }
+  type: FLAG_TYPE_BOOLEAN
+  is_exported: true
+  group_info {
+    is_group_activated: true
+    group {
+      package: "com.android.aconfig.test.group"
+      name: "group_flag_2"
+    }
+  }
+  trace {
+    source: "tests/test.aconfig"
+    state: DISABLED
+    permission: READ_ONLY
+  }
+}
+parsed_flag {
+  package: "com.android.aconfig.test"
+  name: "rw_grouped_flag"
+  namespace: "aconfig_test"
+  description: "RW grouped flag"
+  bug: "123"
+  state: DISABLED
+  permission: READ_WRITE
+  container: "system"
+  metadata {
+    purpose: PURPOSE_UNSPECIFIED
+    storage: ACONFIGD
+  }
+  type: FLAG_TYPE_BOOLEAN
+  is_exported: true
+  group_info {
+    is_group_activated: true
+    group {
+      package: "com.android.aconfig.test.group"
+      name: "group_flag_1"
+    }
+  }
+  trace {
+    source: "tests/test.aconfig"
+    state: DISABLED
+    permission: READ_WRITE
+  }
+}
+"#;
+        let mut parsed_flags =
+            aconfig_protos::parsed_flags::try_from_text_proto(textproto).unwrap();
+        aconfig_protos::parsed_flags::sort_parsed_flags(&mut parsed_flags);
+
+        let modified_parsed_flags =
+            crate::commands::modify_parsed_flags_based_on_mode(parsed_flags, CodegenMode::Exported)
+                .unwrap();
+
+        let member_flags: Vec<&ProtoParsedFlag> = modified_parsed_flags
+            .iter()
+            .filter(|pf| pf.package() == crate::test::TEST_PACKAGE)
+            .collect();
+        let flag_ids =
+            assign_flag_ids(crate::test::TEST_PACKAGE, member_flags.into_iter()).unwrap();
+
+        let config = JavaCodegenConfig {
+            codegen_mode: CodegenMode::Exported,
+            flag_ids,
+            package_fingerprint: 5801144784618221668,
+            ..Default::default()
+        };
+        let generated_files =
+            generate_java_code(crate::test::TEST_PACKAGE, &modified_parsed_flags, config).unwrap();
+        compare_with_goldens(
+            "test_generate_java_code_mixed_rw_ro_grouped_flag_exported",
+            generated_files,
+        );
+    }
+
+    #[test]
+    fn test_generate_java_code_multi_group_package() {
+        let textproto = r#"
+parsed_flag {
+  package: "com.android.aconfig.test.group_a"
+  name: "group_flag_a"
+  namespace: "aconfig_test"
+  description: "Group flag A"
+  bug: "123"
+  state: ENABLED
+  permission: READ_WRITE
+  container: "system"
+  metadata {
+    purpose: PURPOSE_FLAG_GROUP
+    storage: ACONFIGD
+  }
+  type: FLAG_TYPE_BOOLEAN
+  trace {
+    source: "tests/group_a.aconfig"
+    state: ENABLED
+    permission: READ_WRITE
+  }
+}
+parsed_flag {
+  package: "com.android.aconfig.test.group_b"
+  name: "group_flag_b"
+  namespace: "aconfig_test"
+  description: "Group flag B"
+  bug: "123"
+  state: ENABLED
+  permission: READ_WRITE
+  container: "system"
+  metadata {
+    purpose: PURPOSE_FLAG_GROUP
+    storage: ACONFIGD
+  }
+  type: FLAG_TYPE_BOOLEAN
+  trace {
+    source: "tests/group_b.aconfig"
+    state: ENABLED
+    permission: READ_WRITE
+  }
+}
+parsed_flag {
+  package: "com.android.aconfig.test"
+  name: "member_flag_1"
+  namespace: "aconfig_test"
+  description: "Member flag 1"
+  bug: "123"
+  state: DISABLED
+  permission: READ_WRITE
+  container: "system"
+  metadata {
+    purpose: PURPOSE_UNSPECIFIED
+    storage: ACONFIGD
+  }
+  type: FLAG_TYPE_BOOLEAN
+  group_info {
+    is_group_activated: true
+    group {
+      package: "com.android.aconfig.test.group_a"
+      name: "group_flag_a"
+    }
+  }
+  trace {
+    source: "tests/test.aconfig"
+    state: DISABLED
+    permission: READ_WRITE
+  }
+}
+parsed_flag {
+  package: "com.android.aconfig.test"
+  name: "member_flag_2"
+  namespace: "aconfig_test"
+  description: "Member flag 2"
+  bug: "123"
+  state: DISABLED
+  permission: READ_WRITE
+  container: "system"
+  metadata {
+    purpose: PURPOSE_UNSPECIFIED
+    storage: ACONFIGD
+  }
+  type: FLAG_TYPE_BOOLEAN
+  group_info {
+    is_group_activated: true
+    group {
+      package: "com.android.aconfig.test.group_b"
+      name: "group_flag_b"
+    }
+  }
+  trace {
+    source: "tests/test.aconfig"
+    state: DISABLED
+    permission: READ_WRITE
+  }
+}
+"#;
+        let mut parsed_flags =
+            aconfig_protos::parsed_flags::try_from_text_proto(textproto).unwrap();
+        aconfig_protos::parsed_flags::sort_parsed_flags(&mut parsed_flags);
+
+        let modified_parsed_flags = crate::commands::modify_parsed_flags_based_on_mode(
+            parsed_flags,
+            CodegenMode::Production,
+        )
+        .unwrap();
+
+        let member_flags: Vec<&ProtoParsedFlag> = modified_parsed_flags
+            .iter()
+            .filter(|pf| pf.package() == crate::test::TEST_PACKAGE)
+            .collect();
+        let flag_ids =
+            assign_flag_ids(crate::test::TEST_PACKAGE, member_flags.into_iter()).unwrap();
+
+        let config = JavaCodegenConfig {
+            codegen_mode: CodegenMode::Production,
+            flag_ids,
+            package_fingerprint: 5801144784618221668,
+            ..Default::default()
+        };
+        let generated_files =
+            generate_java_code(crate::test::TEST_PACKAGE, &modified_parsed_flags, config).unwrap();
+        compare_with_goldens("test_generate_java_code_multi_group_package", generated_files);
+    }
+
+    #[test]
+    fn test_generate_java_code_multi_group_package_test_mode() {
+        let textproto = r#"
+parsed_flag {
+  package: "com.android.aconfig.test.group_a"
+  name: "group_flag_a"
+  namespace: "aconfig_test"
+  description: "Group flag A"
+  bug: "123"
+  state: ENABLED
+  permission: READ_WRITE
+  container: "system"
+  metadata {
+    purpose: PURPOSE_FLAG_GROUP
+    storage: ACONFIGD
+  }
+  type: FLAG_TYPE_BOOLEAN
+  trace {
+    source: "tests/group_a.aconfig"
+    state: ENABLED
+    permission: READ_WRITE
+  }
+}
+parsed_flag {
+  package: "com.android.aconfig.test.group_b"
+  name: "group_flag_b"
+  namespace: "aconfig_test"
+  description: "Group flag B"
+  bug: "123"
+  state: ENABLED
+  permission: READ_WRITE
+  container: "system"
+  metadata {
+    purpose: PURPOSE_FLAG_GROUP
+    storage: ACONFIGD
+  }
+  type: FLAG_TYPE_BOOLEAN
+  trace {
+    source: "tests/group_b.aconfig"
+    state: ENABLED
+    permission: READ_WRITE
+  }
+}
+parsed_flag {
+  package: "com.android.aconfig.test"
+  name: "member_flag_1"
+  namespace: "aconfig_test"
+  description: "Member flag 1"
+  bug: "123"
+  state: DISABLED
+  permission: READ_WRITE
+  container: "system"
+  metadata {
+    purpose: PURPOSE_UNSPECIFIED
+    storage: ACONFIGD
+  }
+  type: FLAG_TYPE_BOOLEAN
+  group_info {
+    is_group_activated: true
+    group {
+      package: "com.android.aconfig.test.group_a"
+      name: "group_flag_a"
+    }
+  }
+  trace {
+    source: "tests/test.aconfig"
+    state: DISABLED
+    permission: READ_WRITE
+  }
+}
+parsed_flag {
+  package: "com.android.aconfig.test"
+  name: "member_flag_2"
+  namespace: "aconfig_test"
+  description: "Member flag 2"
+  bug: "123"
+  state: DISABLED
+  permission: READ_WRITE
+  container: "system"
+  metadata {
+    purpose: PURPOSE_UNSPECIFIED
+    storage: ACONFIGD
+  }
+  type: FLAG_TYPE_BOOLEAN
+  group_info {
+    is_group_activated: true
+    group {
+      package: "com.android.aconfig.test.group_b"
+      name: "group_flag_b"
+    }
+  }
+  trace {
+    source: "tests/test.aconfig"
+    state: DISABLED
+    permission: READ_WRITE
+  }
+}
+"#;
+        let mut parsed_flags =
+            aconfig_protos::parsed_flags::try_from_text_proto(textproto).unwrap();
+        aconfig_protos::parsed_flags::sort_parsed_flags(&mut parsed_flags);
+
+        let modified_parsed_flags =
+            crate::commands::modify_parsed_flags_based_on_mode(parsed_flags, CodegenMode::Test)
+                .unwrap();
+
+        let member_flags: Vec<&ProtoParsedFlag> = modified_parsed_flags
+            .iter()
+            .filter(|pf| pf.package() == crate::test::TEST_PACKAGE)
+            .collect();
+        let flag_ids =
+            assign_flag_ids(crate::test::TEST_PACKAGE, member_flags.into_iter()).unwrap();
+
+        let config = JavaCodegenConfig {
+            codegen_mode: CodegenMode::Test,
+            flag_ids,
+            package_fingerprint: 5801144784618221668,
+            ..Default::default()
+        };
+        let generated_files =
+            generate_java_code(crate::test::TEST_PACKAGE, &modified_parsed_flags, config).unwrap();
+        compare_with_goldens(
+            "test_generate_java_code_multi_group_package_test_mode",
+            generated_files,
+        );
+    }
+
+    #[test]
+    fn test_generate_java_code_multi_group_package_exported() {
+        let textproto = r#"
+parsed_flag {
+  package: "com.android.aconfig.test.group_a"
+  name: "group_flag_a"
+  namespace: "aconfig_test"
+  description: "Group flag A"
+  bug: "123"
+  state: ENABLED
+  permission: READ_WRITE
+  container: "system"
+  metadata {
+    purpose: PURPOSE_FLAG_GROUP
+    storage: ACONFIGD
+  }
+  type: FLAG_TYPE_BOOLEAN
+  is_exported: true
+  trace {
+    source: "tests/group_a.aconfig"
+    state: ENABLED
+    permission: READ_WRITE
+  }
+}
+parsed_flag {
+  package: "com.android.aconfig.test.group_b"
+  name: "group_flag_b"
+  namespace: "aconfig_test"
+  description: "Group flag B"
+  bug: "123"
+  state: ENABLED
+  permission: READ_WRITE
+  container: "system"
+  metadata {
+    purpose: PURPOSE_FLAG_GROUP
+    storage: ACONFIGD
+  }
+  type: FLAG_TYPE_BOOLEAN
+  is_exported: true
+  trace {
+    source: "tests/group_b.aconfig"
+    state: ENABLED
+    permission: READ_WRITE
+  }
+}
+parsed_flag {
+  package: "com.android.aconfig.test"
+  name: "member_flag_1"
+  namespace: "aconfig_test"
+  description: "Member flag 1"
+  bug: "123"
+  state: DISABLED
+  permission: READ_WRITE
+  container: "system"
+  metadata {
+    purpose: PURPOSE_UNSPECIFIED
+    storage: ACONFIGD
+  }
+  type: FLAG_TYPE_BOOLEAN
+  is_exported: true
+  group_info {
+    is_group_activated: true
+    group {
+      package: "com.android.aconfig.test.group_a"
+      name: "group_flag_a"
+    }
+  }
+  trace {
+    source: "tests/test.aconfig"
+    state: DISABLED
+    permission: READ_WRITE
+  }
+}
+parsed_flag {
+  package: "com.android.aconfig.test"
+  name: "member_flag_2"
+  namespace: "aconfig_test"
+  description: "Member flag 2"
+  bug: "123"
+  state: DISABLED
+  permission: READ_WRITE
+  container: "system"
+  metadata {
+    purpose: PURPOSE_UNSPECIFIED
+    storage: ACONFIGD
+  }
+  type: FLAG_TYPE_BOOLEAN
+  is_exported: true
+  group_info {
+    is_group_activated: true
+    group {
+      package: "com.android.aconfig.test.group_b"
+      name: "group_flag_b"
+    }
+  }
+  trace {
+    source: "tests/test.aconfig"
+    state: DISABLED
+    permission: READ_WRITE
+  }
+}
+"#;
+        let mut parsed_flags =
+            aconfig_protos::parsed_flags::try_from_text_proto(textproto).unwrap();
+        aconfig_protos::parsed_flags::sort_parsed_flags(&mut parsed_flags);
+
+        let modified_parsed_flags =
+            crate::commands::modify_parsed_flags_based_on_mode(parsed_flags, CodegenMode::Exported)
+                .unwrap();
+
+        let member_flags: Vec<&ProtoParsedFlag> = modified_parsed_flags
+            .iter()
+            .filter(|pf| pf.package() == crate::test::TEST_PACKAGE)
+            .collect();
+        let flag_ids =
+            assign_flag_ids(crate::test::TEST_PACKAGE, member_flags.into_iter()).unwrap();
+
+        let config = JavaCodegenConfig {
+            codegen_mode: CodegenMode::Exported,
+            flag_ids,
+            package_fingerprint: 5801144784618221668,
+            ..Default::default()
+        };
+        let generated_files =
+            generate_java_code(crate::test::TEST_PACKAGE, &modified_parsed_flags, config).unwrap();
+        compare_with_goldens(
+            "test_generate_java_code_multi_group_package_exported",
+            generated_files,
+        );
+    }
+
+    #[test]
+    fn test_generate_java_code_omit_group_flags() {
+        let mut group_flag = ProtoParsedFlag::new();
+        group_flag.set_package("com.example.package".to_string());
+        group_flag.set_name("my_group_flag".to_string());
+        group_flag.set_namespace("namespace".to_string());
+        group_flag.set_container("system".to_string());
+        let mut metadata = ProtoFlagMetadata::new();
+        metadata.set_purpose(ProtoFlagPurpose::PURPOSE_FLAG_GROUP);
+        group_flag.metadata = Some(metadata).into();
+
+        let mut member_flag = ProtoParsedFlag::new();
+        member_flag.set_package("com.example.package".to_string());
+        member_flag.set_name("my_member_flag".to_string());
+        member_flag.set_namespace("namespace".to_string());
+        member_flag.set_container("system".to_string());
+
+        let parsed_flags = vec![group_flag, member_flag];
+        let flag_ids = HashMap::from([
+            ("my_group_flag".to_string(), 0_u16),
+            ("my_member_flag".to_string(), 1_u16),
+        ]);
+        let config = JavaCodegenConfig { flag_ids, ..Default::default() };
+
+        let generated_files =
+            generate_java_code("com.example.package", &parsed_flags, config).unwrap();
+        let feature_flags = generated_files
+            .iter()
+            .find(|f| f.path.to_str().unwrap().contains("FeatureFlags.java"))
+            .unwrap();
+        let contents = std::str::from_utf8(&feature_flags.contents).unwrap();
+
+        assert!(contents.contains("myMemberFlag"));
+        assert!(!contents.contains("myGroupFlag"));
     }
 }

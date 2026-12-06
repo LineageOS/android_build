@@ -59,12 +59,15 @@ _product_list_vars += PRODUCT_PACKAGES_SHIPPING_API_LEVEL_34
 _product_list_vars += PRODUCT_PACKAGES_DEBUG_JAVA_COVERAGE
 _product_list_vars += PRODUCT_PACKAGES_ENG
 _product_list_vars += PRODUCT_PACKAGES_TESTS
+_product_list_vars += PRODUCT_OTA_RECOVERY_PACKAGES
 
 # The device that this product maps to.
 _product_single_value_vars += PRODUCT_DEVICE
 _product_single_value_vars += PRODUCT_MANUFACTURER
 _product_single_value_vars += PRODUCT_BRAND
 _product_single_value_vars += PRODUCT_BRAND_FOR_ATTESTATION
+_product_single_value_vars += PRODUCT_PROVISION_CONSOLE_PORT
+_product_single_value_vars += PRODUCT_PROVISION_CONSOLE_BAUD
 
 # These PRODUCT_SYSTEM_* flags, if defined, are used in place of the
 # corresponding PRODUCT_* flags for the sysprops on /system.
@@ -84,7 +87,8 @@ _product_list_vars += \
     PRODUCT_SYSTEM_EXT_PROPERTIES \
     PRODUCT_VENDOR_PROPERTIES \
     PRODUCT_ODM_PROPERTIES \
-    PRODUCT_PRODUCT_PROPERTIES
+    PRODUCT_PRODUCT_PROPERTIES \
+    PRODUCT_PROVISION_PROPERTIES
 
 # TODO(b/117892318) deprecate these:
 # ... in favor or PRODUCT_SYSTEM_PROPERTIES
@@ -107,6 +111,7 @@ _product_single_value_vars += PRODUCT_CHARACTERISTICS
 # The rules for these copy steps are defined in build/make/core/Makefile.
 # The optional :<owner> is used to indicate the owner of a vendor file.
 _product_list_vars += PRODUCT_COPY_FILES
+_product_list_vars += PRODUCT_STAGE_DEVICE_FILES
 
 # The OTA key(s) specified by the product config, if any.  The names
 # of these keys are stored in the target-files zip so that post-build
@@ -135,6 +140,7 @@ _product_list_vars += PRODUCT_SDK_ADDON_SYS_IMG_SOURCE_PROP
 
 # which Soong namespaces to export to Make
 _product_list_vars += PRODUCT_SOONG_NAMESPACES
+_product_list_vars += PRODUCT_PRIVATE_SEPOLICY_DIRS
 
 _product_list_vars += PRODUCT_DEFAULT_WIFI_CHANNELS
 _product_single_value_vars += PRODUCT_DEFAULT_DEV_CERTIFICATE
@@ -285,6 +291,7 @@ _product_single_value_vars += PRODUCT_COMPRESSED_APEX
 
 # Default fs type for APEX payload image (apex_payload.img)
 _product_single_value_vars += PRODUCT_DEFAULT_APEX_PAYLOAD_TYPE
+_product_single_value_vars += PRODUCT_FORCE_APEX_PAYLOAD_TYPE
 
 # Default compressor for EROFS APEX payload image (apex_payload.img)
 _product_single_value_vars += PRODUCT_DEFAULT_APEX_PAYLOAD_EROFS_COMPRESSOR
@@ -375,12 +382,15 @@ _product_single_value_vars += PRODUCT_BUILD_INIT_BOOT_IMAGE
 _product_single_value_vars += PRODUCT_BUILD_DEBUG_BOOT_IMAGE
 _product_single_value_vars += PRODUCT_BUILD_VENDOR_BOOT_IMAGE
 _product_single_value_vars += PRODUCT_BUILD_VENDOR_KERNEL_BOOT_IMAGE
+_product_single_value_vars += PRODUCT_BUILD_VENDOR_KERNEL
 _product_single_value_vars += PRODUCT_BUILD_DEBUG_VENDOR_BOOT_IMAGE
 _product_single_value_vars += PRODUCT_BUILD_VBMETA_IMAGE
 _product_single_value_vars += PRODUCT_BUILD_SUPER_EMPTY_IMAGE
 _product_single_value_vars += PRODUCT_BUILD_PVMFW_IMAGE
 _product_single_value_vars += PRODUCT_BUILD_DESKTOP_RECOVERY_IMAGE
 _product_single_value_vars += PRODUCT_BUILD_DESKTOP_UPDATE_IMAGE
+_product_single_value_vars += PRODUCT_BUILD_PROVISION_IMAGE
+_product_single_value_vars += PRODUCT_USES_DESKTOP_RECOVERY_SWAP_KERNEL
 
 # List of boot jars delivered via updatable APEXes, following the same format as
 # PRODUCT_BOOT_JARS.
@@ -391,6 +401,7 @@ _product_single_value_vars += PRODUCT_VIRTUAL_AB_OTA
 
 # If set, device uses virtual A/B Compression.
 _product_single_value_vars += PRODUCT_VIRTUAL_AB_COMPRESSION
+_product_single_value_vars += PRODUCT_VIRTUAL_AB_COMPRESSION_METHOD
 
 # If set, device retrofits virtual A/B.
 _product_single_value_vars += PRODUCT_VIRTUAL_AB_OTA_RETROFIT
@@ -476,12 +487,16 @@ _product_list_vars += PRODUCT_RELEASE_CONFIG_MAPS
 _product_list_vars += PRODUCT_VALIDATION_CHECKS
 
 _product_single_value_vars += PRODUCT_BUILD_FROM_SOURCE_STUB
+_product_single_value_vars += PRODUCT_DROIDSTUBS_FROM_SOURCE_STUB
 
 _product_single_value_vars += PRODUCT_BUILD_IGNORE_APEX_CONTRIBUTION_CONTENTS
 
 _product_single_value_vars += PRODUCT_HIDDEN_API_EXPORTABLE_STUBS
 
 _product_single_value_vars += PRODUCT_EXPORT_RUNTIME_APIS
+
+# If set, determines whether the platform stubs compilation uses exportable APIs.
+_product_single_value_vars += PRODUCT_SDK_USE_EXPORTABLE_APIS
 
 # If set, determines which version of the GKI is used as guest kernel for Microdroid VMs.
 # TODO(b/325991735): link to documentation once it is done.
@@ -521,6 +536,11 @@ _product_single_value_vars +=  PRODUCT_SOONG_INCREMENTAL_ANALYSIS
 
 # To provide a symlink target for $(TARGET_ROOT_OUT)/bugreports instead of using the default location defined in system/core/rootdir/create_root_structure.mk
 _product_single_value_vars += PRODUCT_BUGREPORTS_SYMLINK_TARGET
+
+_product_list_vars += PRODUCT_ADDITIONAL_UPDATE_PACKAGE_FILES
+
+# Configures the version of the microdroid kernel used on the device.
+_product_single_value_vars += PRODUCT_AVF_MICRODROID_KERNEL_VERSION
 
 .KATI_READONLY := _product_single_value_vars _product_list_vars
 _product_var_list :=$= $(_product_single_value_vars) $(_product_list_vars)
@@ -623,6 +643,7 @@ endef
 _readonly_late_variables := \
   DEVICE_PACKAGE_OVERLAYS \
   WITH_DEXPREOPT_ART_BOOT_IMG_ONLY \
+  PRODUCT_PRIVATE_SEPOLICY_DIRS \
 
 # Modified internally in the build system
 _readonly_late_variables += \

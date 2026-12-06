@@ -14,6 +14,10 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+export TARGET_PRODUCT=sdk
+export TARGET_RELEASE=$RELEASE_CONFIG
+export TARGET_BUILD_VARIANT=userdebug
+
 # Print a debug message
 function info() {
     local timestamp="$(date +'%Y-%m-%d %H:%M:%S')"
@@ -35,7 +39,7 @@ function error() {
 }
 
 # Calculate the top of the android source tree
-TOP="${ANDROID_BUILD_TOP:-$(dirname "${BASH_SOURCE[0]}")/../../../../..}"
+TOP="${ANDROID_BUILD_TOP:-$(readlink -f $(dirname "${BASH_SOURCE[0]}")/../../../../..)}"
 export ANDROID_BUILD_TOP="$TOP"
 
 # The build server sets DIST_DIR, use a sane default for local builds
@@ -55,12 +59,6 @@ RUNNING_ON_BUILD_SERVER=${BUILD_NUMBER:=}
 
 # The current build ID (set if running on a build server)
 BUILD_NUMBER=${BUILD_NUMBER:=local-build}
-
-# Ensure that TARGET_PRODUCT, TARGET_RELEASE, and TARGET_BUILD_VARIANT are set.
-# Sets them to default values if they are not set (sdk, sdk_finalization, and userdebug respectively).
-export TARGET_PRODUCT=${TARGET_PRODUCT:-sdk}
-export TARGET_RELEASE=${TARGET_RELEASE:-sdk_finalization}
-export TARGET_BUILD_VARIANT=${TARGET_BUILD_VARIANT:-userdebug}
 
 # Paths to all projects that this tool (potentially) modifies
 declare -a PROJECTS
@@ -83,9 +81,9 @@ PROJECTS+=(prebuilts/sdk)
 PROJECTS+=(tools/platform-compat)
 PROJECTS+=(vendor/google/release)
 PROJECTS+=(vendor/google_shared/build/release)
-PROJECTS+=($(cd $TOP && find prebuilts/module_sdk -mindepth 1 -maxdepth 1 -type d))
+PROJECTS+=($(cd $TOP && find -L prebuilts/module_sdk -mindepth 1 -maxdepth 1 -type d))
 
-for project in $(cd $BUNDLED_PATCHES && find * -type f | xargs dirname | sort -u); do
+for project in $(cd $BUNDLED_PATCHES && find -L * -type f | xargs dirname | sort -u); do
     if [[ ! " ${PROJECTS[*]} " =~ " ${project} " ]]; then
         error "$project has bundled patches but is not part of PROJECTS"
         exit 1
@@ -122,6 +120,10 @@ function git() {
 # stdin: commit message
 function git_commit() {
     local project="$1"
+    if [[ -z "$(git -C $project status --short)" ]]; then
+        echo "git_commit: repository $project clean, exit early"
+        return
+    fi
 
     pushd "$TOP/$project"
     if [[ "$(git branch --show-current)" != "$BRANCH" ]]; then
@@ -218,18 +220,18 @@ function apply_patches_from_patchdir() {
         return
     fi
 
-    if [[ $(find "$patch_dir" -type f | wc -l) -eq 0 ]]; then
+    if [[ $(find -L "$patch_dir" -type f | wc -l) -eq 0 ]]; then
         info "nothing to do: no patches found in $patch_dir"
         return
     fi
 
-    for absolute_project_path in $(find "$patch_dir" -type f | xargs dirname | sort -u); do
+    for absolute_project_path in $(find -L "$patch_dir" -type f | xargs dirname | sort -u); do
         relative_project_path="${absolute_project_path#$patch_dir/}"
         # Hack to remove stray patches/ folder. NOOP if there isn't one
         project="${relative_project_path#patches/}"
         apply_patches \
             "$project" \
-            $(find "$absolute_project_path" -name "*.patch" | sort)
+            $(find -L "$absolute_project_path" -name "*.patch" | sort)
     done
 }
 
@@ -253,7 +255,7 @@ function setup_build_server() {
     if [[ -d "${prebuilt_cached}" ]]; then
       pushd ${prebuilt_cached}
       echo "These are the files passed in from previous builds:"
-      find $(pwd) -type f
+      find -L $(pwd) -type f
       popd
     else
       echo "No prebuilt_cached directory found at: ${prebuilt_cached}"
@@ -275,69 +277,170 @@ function setup_build_server() {
     done
 }
 
-# Function to get the project directory based on the release config.
-#
-# $1: the release config
-# @return {int} 0 on success, 1 on error.
-function get_project_for_release() {
-    local release_config="$1"
-    local project=""
+# Global array to hold files modified by temp flag overrides
+declare -a TEMP_OVERRIDE_FILES
 
-    case "$release_config" in
-        "next" | "trunk")
-            project="vendor/google_shared/build/release"
-            ;;
-        "trunk_staging")
-            project="build/release"
-            ;;
-        "sdk_finalization")
-            project="vendor/google/release"
-            ;;
-        *)
-            echo "Error: Unexpected release config '$release_config'" >&2
-            exit 1
-            ;;
-    esac
-    echo "$project"
-    return 0
+function add_temp_override_cleanup() {
+    TEMP_OVERRIDE_FILES+=("$1")
 }
 
-# Set build flags for the given release config.
+function cleanup_temp_overrides() {
+    info "Cleaning up temporary flag overrides..."
+    # Execute in reverse order of addition (LIFO)
+    for (( i=${#TEMP_OVERRIDE_FILES[@]}-1; i>=0; i-- )); do
+        local file="${TEMP_OVERRIDE_FILES[i]}"
+        if [[ -n "$file" ]]; then
+            info "Reverting changes to $file"
+            if git -C "$(dirname "$file")" ls-files --error-unmatch "$(basename "$file")" >/dev/null 2>&1; then
+                git -C "$(dirname "$file")" checkout -- "$(basename "$file")"
+            else
+                rm -f "$file"
+            fi
+        fi
+    done
+    TEMP_OVERRIDE_FILES=()
+}
+
+# Helper to execute build-flag set and return modified files.
 #
 # $1: the release config
 # $2, ...: KEY=VALUE pairs of build flags and the value to assign them
-function set_build_flags() {
+function set_build_flag() {
     local release_config="$1"
     shift
 
-    local project=$(get_project_for_release "$release_config")
+    info "Setting flags $@ for release $release_config" >&2
 
-    build-flag --quiet --release=$release_config set --dir $project $@
-    git_commit $project <<EOF
+    # Run build-flag and capture output
+    local output
+    output=$(build-flag --quiet --release=$release_config set $@ 2>&1)
+
+    # Parse output to find modified files
+    # Strip 'm' ANSI codes (text styling like bold) as observed in tool output.
+    local last_line
+    last_line=$(echo "$output" | grep -v "^$" | tail -n 1 | sed -E 's/\x1B\[[0-9;]*m//g')
+
+    local modified_files=""
+    if [[ "$last_line" == Added/Updated:* ]]; then
+        modified_files="${last_line#Added/Updated: }"
+    else
+        error "Failed to extract modified files from build-flag output"
+        exit 1
+    fi
+
+    echo "$modified_files"
+}
+
+# Set build flags for the given release config and commit changes.
+#
+# $1: the release config
+# $2, ...: KEY=VALUE pairs of build flags and the value to assign them
+function set_build_flag_and_commit() {
+    local release_config="$1"
+    local modified_files=$(set_build_flag "$@")
+
+    # Find projects for files and commit using git command to find root
+    local modified_projects=()
+    for file in $modified_files; do
+        local abs_root=$(git -C "$(dirname "$file")" rev-parse --show-toplevel)
+        local rel_root="${abs_root#$TOP/}"
+        modified_projects+=("$rel_root")
+    done
+
+    local unique_projects=($(echo "${modified_projects[@]}" | tr ' ' '\n' | sort -u))
+
+    for p in "${unique_projects[@]}"; do
+        git_commit "$p" <<EOF
 $release_config: update SDK related build flag(s)
 
 Bug: $BUG
 Test: N/A
 Flag: NONE platform SDK finalization
 EOF
+    done
 }
 
-# Temporarily set RELEASE_PLATFORM_PROSPECTIVE_SDK_VERSION_FULL. Caller is
-# expected to call clear_prospective_sdk_version_full before exiting.
-function set_prospective_sdk_version_full() {
+# Helper to set flag values in textproto files temporarily.
+# Must be manually cleaned up by calling cleanup_temp_overrides.
+#
+# $1, ...: KEY=VALUE pairs of build flags and the value to assign them
+function temp_set_flag_value() {
+    local modified_files=$(set_build_flag "$TARGET_RELEASE" "$@")
+    for file in $modified_files; do
+        add_temp_override_cleanup "$file"
+    done
+}
+
+# Temporarily set RELEASE_PLATFORM_PROSPECTIVE_SDK_VERSION_FULL.
+# Must be manually cleaned up by calling cleanup_temp_overrides.
+#
+# $1: value to assign to the flag
+function temp_set_prospective_sdk_version_full() {
     local value="$1"
-
-    cat > $TOP/vendor/google_shared/build/release/flag_values/cp2a/RELEASE_PLATFORM_PROSPECTIVE_SDK_VERSION_FULL.textproto <<EOF
-name: "RELEASE_PLATFORM_PROSPECTIVE_SDK_VERSION_FULL"
-value: {
-  string_value: "$value"
-}
-EOF
-    trap "rm -f $TOP/vendor/google_shared/build/release/flag_values/cp2a/RELEASE_PLATFORM_PROSPECTIVE_SDK_VERSION_FULL.textproto" EXIT
+    temp_set_flag_value "RELEASE_PLATFORM_PROSPECTIVE_SDK_VERSION_FULL=$value"
 }
 
-# Unset RELEASE_PLATFORM_PROSPECTIVE_SDK_VERSION_FULL
-function clear_prospective_sdk_version_full() {
-    # (build-flag doesn't allow unsetting flag values, so remove it explicitly. FIXME: hard-codes cp2a as next)
-    rm -f $TOP/vendor/google_shared/build/release/flag_values/cp2a/RELEASE_PLATFORM_PROSPECTIVE_SDK_VERSION_FULL.textproto
+function temp_set_sdk_ext_version() {
+    local value="$1"
+    temp_set_flag_value "RELEASE_PLATFORM_SDK_EXTENSION_VERSION=$value"
+}
+
+# Temporarily set RELEASE_PLATFORM_SDK_VERSION_FULL and RELEASE_PLATFORM_SDK_VERSION.
+# Must be manually cleaned up by calling cleanup_temp_overrides.
+#
+# $1: major part of the SDK version
+# $2: minor part of the SDK version
+function temp_set_sdk_version_full() {
+    local major="$1"
+    local minor="$2"
+
+    if [[ -z "$major" || -z "$minor" ]]; then
+        error "temp_set_sdk_version_full requires major and minor"
+        exit 1
+    fi
+
+    temp_set_flag_value "RELEASE_PLATFORM_SDK_VERSION_FULL=$major.$minor" "RELEASE_PLATFORM_SDK_VERSION=$major"
+}
+
+# Generate a report of finalized flags and API changes.
+function generate_report() {
+    report="$DIST_DIR/logs/finalization-report.txt"
+    rm -f "$report"
+    mkdir -p "$DIST_DIR/logs"
+
+    pushd "$TOP/prebuilts/sdk"
+
+    local tmp_dir
+    tmp_dir=$(mktemp -d)
+
+    # Extract files from goog/main:latest
+    local previous_latest
+    previous_latest=$(git show goog/main:latest)
+
+    local previous_finalized_flags="$tmp_dir/finalized-flags.txt"
+    git show "goog/main:$previous_latest/finalized-flags.txt" > "$previous_finalized_flags"
+
+    echo "### flag(s) added ###" >> "$report"
+    diff "$previous_finalized_flags" latest/finalized-flags.txt | grep -e '^> ' | cut -c3- >> "$report"
+    echo >> "$report"
+
+    echo "### flag(s) removed ###" >> "$report"
+    diff "$previous_finalized_flags" latest/finalized-flags.txt | grep -e '^< ' | cut -c3- >> "$report"
+    echo >> "$report"
+
+    for surface in public system system-server module-lib; do
+        echo "### $surface/data/api-versions.xml diff ###" >> "$report"
+
+        local previous_api_versions="$tmp_dir/${surface}_api-versions.xml"
+        git show "goog/main:$previous_latest/$surface/data/api-versions.xml" > "$previous_api_versions"
+
+        # diff returns non-zero if a diff was found, which clashes with set -e,
+        # use "diff ... || true" to discard the non-zero return value
+        diff "$previous_api_versions" "latest/$surface/data/api-versions.xml" >> "$report" || true
+        echo >> "$report"
+    done
+
+    # Clean up temp directory
+    rm -rf "$tmp_dir"
+    popd
 }

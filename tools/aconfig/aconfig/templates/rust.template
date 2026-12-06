@@ -1,94 +1,155 @@
 //! codegenerated rust flag lib
-use aconfig_storage_read_api::\{Mmap, AconfigStorageError, StorageFileType, PackageReadContext, get_mapped_storage_file, get_boolean_flag_value, get_package_read_context};
+use aconfig_storage_read_api::\{Mmap, AconfigStorageError, StorageFileType, PackageReadContext, get_boolean_flag_value, get_int64_flag_value, get_package_read_context};
+use aconfig_storage_read_api::mapped_file::get_mapped_file;
 use std::path::Path;
 use std::io::Write;
-use std::sync::LazyLock;
+use std::sync::\{LazyLock, OnceLock};
 use log::\{log, LevelFilter, Level};
 
 /// flag provider
-pub struct FlagProvider;
-
-{{ if has_readwrite- }}
-static PACKAGE_CONTEXT: LazyLock<Result<Option<PackageReadContext>, AconfigStorageError>> = LazyLock::new(|| unsafe \{
-    get_mapped_storage_file("{container}", StorageFileType::PackageMap)
-    .and_then(|package_map| get_package_read_context(&package_map, "{package}"))
-});
-
-static FLAG_VAL_MAP: LazyLock<Result<Mmap, AconfigStorageError>> = LazyLock::new(|| unsafe \{
-    get_mapped_storage_file("{container}", StorageFileType::FlagVal)
-});
+pub struct FlagProvider \{
+    pub storage_dir: String,
+    flag_val_map: OnceLock<Result<Mmap, AconfigStorageError>>,
+    package_context: OnceLock<Result<Option<PackageReadContext>, AconfigStorageError>>,
+{{ -for gp in group_packages }}
+    {gp.package_ident_static}_package_context: OnceLock<Result<Option<PackageReadContext>, AconfigStorageError>>,
+{{ -endfor }}
 {{ -for flag in template_flags }}
-
 {{ -if flag.readwrite }}
-/// flag value cache for {flag.name}
-static CACHED_{flag.name}: LazyLock<bool> = LazyLock::new(|| \{
+    cache_{flag.name}: OnceLock<{flag.type_info.rust_type}>,
+{{ -endif }}
+{{ -endfor }}
+}
 
-    {{ -if use_package_fingerprint }}
-    let fingerprint_check_failed: bool = PACKAGE_CONTEXT
-        .as_ref()
-        .is_ok_and(|package_context| \{
-              match package_context \{
-                Some(context) => \{
-                        return context.fingerprint != {package_fingerprint}
-                    },
-                    None => \{
-                        log!(Level::Info, "aconfig_rust_codegen: missing fingerprint; performing lookup.");
-                        false
-                    }
-                  }
-                });
-
-    if fingerprint_check_failed \{
-      log!(Level::Error, "Fingerprint mismatch for package {package}; returning flag default ({flag.default_value}) for {flag.name}.");
-      return {flag.default_value};
+impl FlagProvider \{
+    /// create flag provider
+    pub fn new() -> Self \{
+        Self::new_with_storage_dir("/metadata/aconfig")
     }
-    {{ -endif }}
 
-    let flag_value_result = FLAG_VAL_MAP
-        .as_ref()
-        .map_err(|err| format!("failed to get flag val map: \{err}"))
-        .and_then(|flag_val_map| \{
-            PACKAGE_CONTEXT
-                .as_ref()
-                .map_err(|err| format!("failed to get package read context: \{err}"))
-                .and_then(|package_context| \{
-                    match package_context \{
-                        Some(context) => \{
-                            get_boolean_flag_value(&flag_val_map, context.boolean_start_index + {flag.flag_offset})
-                                .map_err(|err| format!("failed to get flag: \{err}"))
-                        },
-                        None => \{
-                            log!(Level::Error, "no context found for package {package}");
-                            Err(format!("failed to flag package {package}"))
-                        }
-                    }
-                })
-            });
-
-    match flag_value_result \{
-        Ok(flag_value) => \{
-            return flag_value;
-        },
-        Err(err) => \{
-            log!(Level::Error, "aconfig_rust_codegen: error: \{err}");
-            return {flag.default_value};
+    /// create flag provider with custom storage directory for internal testing
+    pub fn new_with_storage_dir(storage_dir: &str) -> Self \{
+        Self \{
+            storage_dir: storage_dir.to_string(),
+            flag_val_map: OnceLock::new(),
+            package_context: OnceLock::new(),
+{{ -for gp in group_packages }}
+            {gp.package_ident_static}_package_context: OnceLock::new(),
+{{ -endfor }}
+{{ -for flag in template_flags }}
+{{ -if flag.readwrite }}
+            cache_{flag.name}: OnceLock::new(),
+{{ -endif }}
+{{ -endfor }}
         }
     }
 
-});
-{{ -endif }}
-{{ -endfor }}
-{{ -endif }}
-
-impl FlagProvider \{
-
 {{ for flag in template_flags }}
     /// query flag {flag.name}
-    pub fn {flag.name}(&self) -> bool \{
+    pub fn {flag.name}(&self) -> {flag.type_info.rust_type} \{
         {{ -if flag.readwrite }}
-        *CACHED_{flag.name}
+        *self.cache_{flag.name}.get_or_init(|| \{
+            unsafe \{
+                {{ -if flag.is_grouped }}
+                {{ -if use_package_fingerprint }}
+                let package_context = self.{flag.group_package_ident_static}_package_context.get_or_init(|| \{
+                    let package_map = get_mapped_file(&self.storage_dir, "{container}", StorageFileType::PackageMap)?;
+                    get_package_read_context(&package_map, "{flag.group_package}")
+                });
+                let fingerprint_check_failed: bool = package_context
+                    .as_ref()
+                    .is_ok_and(|context| match context \{
+                        Some(c) => c.fingerprint != {flag.group_package_fingerprint},
+                        None => \{
+                            log!(Level::Info, "aconfig_rust_codegen: missing fingerprint for {flag.group_package}; performing lookup.");
+                            false
+                        }
+                    });
+                if fingerprint_check_failed \{
+                    log!(Level::Error, "Fingerprint mismatch for package {flag.group_package}; returning flag default ({flag.group_default_value}) for {flag.name}.");
+                    return {flag.group_default_value};
+                }
+                {{ -else }}
+                let package_context = self.{flag.group_package_ident_static}_package_context.get_or_init(|| \{
+                    let package_map = get_mapped_file(&self.storage_dir, "{container}", StorageFileType::PackageMap)?;
+                    get_package_read_context(&package_map, "{flag.group_package}")
+                });
+                {{ -endif }}
+
+                let flag_val_map = match self.flag_val_map.get_or_init(|| \{
+                    get_mapped_file(&self.storage_dir, "{container}", StorageFileType::FlagVal)
+                }) \{
+                    Ok(m) => m,
+                    Err(err) => \{
+                        log!(Level::Error, "aconfig_rust_codegen: error: \{err}");
+                        return {flag.group_default_value};
+                    }
+                };
+
+                let context = match package_context \{
+                    Ok(Some(c)) => c,
+                    _ => \{
+                        log!(Level::Error, "no context found for package {flag.group_package}");
+                        return {flag.group_default_value};
+                    }
+                };
+
+                get_boolean_flag_value(flag_val_map, context.boolean_start_index + {flag.group_offset})
+                    .unwrap_or({flag.group_default_value})
+
+                {{ -else }}
+
+                {{ -if use_package_fingerprint }}
+                let package_context = self.package_context.get_or_init(|| \{
+                    let package_map = get_mapped_file(&self.storage_dir, "{container}", StorageFileType::PackageMap)?;
+                    get_package_read_context(&package_map, "{package}")
+                });
+                let fingerprint_check_failed: bool = package_context
+                    .as_ref()
+                    .is_ok_and(|context| match context \{
+                        Some(c) => c.fingerprint != {package_fingerprint},
+                        None => \{
+                            log!(Level::Info, "aconfig_rust_codegen: missing fingerprint; performing lookup.");
+                            false
+                        }
+                    });
+                if fingerprint_check_failed \{
+                    log!(Level::Error, "Fingerprint mismatch for package {package}; returning flag default ({flag.default_value}) for {flag.name}.");
+                    return {flag.default_value};
+                }
+                {{ -else }}
+                let package_context = self.package_context.get_or_init(|| \{
+                    let package_map = get_mapped_file(&self.storage_dir, "{container}", StorageFileType::PackageMap)?;
+                    get_package_read_context(&package_map, "{package}")
+                });
+                {{ -endif }}
+
+                let flag_val_map = match self.flag_val_map.get_or_init(|| \{
+                    get_mapped_file(&self.storage_dir, "{container}", StorageFileType::FlagVal)
+                }) \{
+                    Ok(m) => m,
+                    Err(err) => \{
+                        log!(Level::Error, "aconfig_rust_codegen: error: \{err}");
+                        return {flag.default_value};
+                    }
+                };
+
+                let context = match package_context \{
+                    Ok(Some(c)) => c,
+                    _ => \{
+                        log!(Level::Error, "no context found for package {package}");
+                        return {flag.default_value};
+                    }
+                };
+
+                {flag.type_info.get_value_fn}(flag_val_map, context.{flag.type_info.start_index_field} + {flag.flag_offset})
+                    .unwrap_or({flag.default_value})
+
+                {{ -endif }}
+            }
+        })
         {{ -else }}
-        {flag.default_value}
+        {{ if flag.is_grouped -}}{flag.group_default_value}{{ -else -}}{flag.default_value}{{ -endif }}
         {{ -endif }}
     }
 {{ endfor }}
@@ -96,16 +157,21 @@ impl FlagProvider \{
 }
 
 /// flag provider
-pub static PROVIDER: FlagProvider = FlagProvider;
+pub static PROVIDER: LazyLock<FlagProvider> = LazyLock::new(|| FlagProvider::new());
+
+/// internal testing factory
+pub fn get_flag_provider_for_internal_testing(storage_dir: &str) -> FlagProvider \{
+    FlagProvider::new_with_storage_dir(storage_dir)
+}
 
 {{ for flag in template_flags }}
 /// query flag {flag.name}
 #[inline(always)]
-pub fn {flag.name}() -> bool \{
+pub fn {flag.name}() -> {flag.type_info.rust_type} \{
 {{ -if flag.readwrite }}
     PROVIDER.{flag.name}()
 {{ -else }}
-    {flag.default_value}
+    {{ if flag.is_grouped -}}{flag.group_default_value}{{ -else -}}{flag.default_value}{{ -endif }}
 {{ -endif }}
 }
 {{ endfor }}

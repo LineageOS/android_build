@@ -10,7 +10,7 @@ cargo = []
 [dependencies]
 rand = "0.8.5"
 anyhow = { path = "../../../../../external/rust/android-crates-io/crates/anyhow" }
-memmap2 = "0.8.0"
+memmap2 = { workspace = true }
 cxx = "1.0"
 thiserror = "1.0.56"
 aconfig_storage_file = { path = "../aconfig_storage_file" }

@@ -31,6 +31,7 @@ import hashlib
 import os
 import metadata_file_pb2
 import sbom_data
+import sbom_utils
 import sbom_writers
 
 
@@ -41,6 +42,13 @@ PKG_PREBUILT = 'PREBUILT'
 
 # Security tag
 NVD_CPE23 = 'NVD-CPE2.3:'
+
+
+# The SPDX and Google SBOM compliance specs require that the creator tools are
+# formatted in a specific way.
+AB_GEN_SBOM_TOOL = "{tool_name}-{version}".format(
+  tool_name="Android Build Systems generate-sbom", version=1)
+
 
 # Report
 ISSUE_NO_METADATA = 'No metadata generated in Make for installed files:'
@@ -438,9 +446,14 @@ def report_metadata_file(metadata_file_path, installed_file_metadata, report):
 def generate_sbom_for_unbundled_apk():
   with open(args.metadata, newline='') as sbom_metadata_file:
     reader = csv.DictReader(sbom_metadata_file)
-    doc = sbom_data.Document(name=args.build_version,
-                             namespace=f'https://www.google.com/sbom/spdx/android/{args.build_version}',
-                             creators=['Organization: ' + args.product_mfr])
+    # Strip the directory path and the '.spdx.json' extension to get the clean APK name.
+    # For unbundled APKs, the output file is always in JSON format.
+    apk_name = os.path.basename(args.output_file).removesuffix('.spdx.json')
+    doc_name = f'prebuilt/{args.build_version}/{apk_name}'
+    doc = sbom_data.Document(name=doc_name,
+                             namespace=sbom_utils.generate_document_namespace(doc_name),
+                             creators=[f'Organization: {args.product_mfr}',
+                                       f'Tool: {AB_GEN_SBOM_TOOL}'])
     for installed_file_metadata in reader:
       installed_file = installed_file_metadata['installed_file']
       if args.output_file != installed_file_metadata['build_output_path'] + '.spdx.json':
@@ -473,9 +486,17 @@ def generate_sbom_for_unbundled_apk():
     sbom_writers.TagValueWriter.write(doc, file, fragment=True)
 
 
+def map_product_mfr(mfr):
+  """Maps the product manufacturer to a compliant SBOM organization name if needed."""
+  if mfr == 'Google':
+    return 'Google LLC'
+  return mfr
+
+
 def main():
   global args
   args = get_args()
+  args.product_mfr = map_product_mfr(args.product_mfr)
   log('Args:', vars(args))
 
   if args.unbundled_apk:
@@ -498,11 +519,14 @@ def main():
                                       supplier='Organization: ' + args.product_mfr,
                                       files_analyzed=True)
   doc_name = args.build_version
-  if args.module_name:
+  if args.unbundled_apex and args.module_name:
+    doc_name = f'prebuilt/{args.build_version}/{args.module_name}'
+  elif args.module_name:
     doc_name = f'{args.build_version}/{args.module_name}'
   doc = sbom_data.Document(name=doc_name,
-                           namespace=f'https://www.google.com/sbom/spdx/android/{doc_name}',
-                           creators=['Organization: ' + args.product_mfr],
+                           namespace=sbom_utils.generate_document_namespace(doc_name),
+                           creators=[f'Organization: {args.product_mfr}',
+                                     f'Tool: {AB_GEN_SBOM_TOOL}'],
                            describes=product_package_id)
   if not args.unbundled_apex:
     doc.packages.append(product_package)

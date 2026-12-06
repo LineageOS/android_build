@@ -272,6 +272,11 @@ A/B OTA specific options
   --security_patch_level
       Override the security patch level in target files
 
+  --chunk_size
+      Controls how much data is sent to BSDIFF/PUFFDIFF at a time. Larger chunk
+      size results in smaller OTA size, but longer OTA generation time and more
+      memory used on device for installing the OTA.
+
   --max_threads
       Specify max number of threads allowed when generating A/B OTA
 
@@ -355,6 +360,7 @@ OPTIONS.enable_puffdiff = None
 OPTIONS.enable_lz4diff = False
 OPTIONS.vabc_compression_param = None
 OPTIONS.security_patch_level = None
+OPTIONS.chunk_size = None
 OPTIONS.max_threads = None
 OPTIONS.vabc_cow_version = None
 OPTIONS.compression_factor = None
@@ -562,7 +568,7 @@ def GetTargetFilesZipForSecondaryImages(input_file, skip_postinstall=False):
 def GetTargetFilesZipWithoutPostinstallConfig(input_file):
   """Returns a target-files.zip that's not containing postinstall_config.txt.
 
-  This allows brillo_update_payload script to skip writing all the postinstall
+  This allows delta_generator to skip writing all the postinstall
   hooks in the generated payload. The input target-files.zip file will be
   duplicated, with 'META/postinstall_config.txt' skipped. If input_file doesn't
   contain the postinstall_config.txt entry, the input file will be returned.
@@ -629,7 +635,7 @@ def GetTargetFilesZipForPartialUpdates(input_file, ab_partitions):
   """Returns a target-files.zip for partial ota update package generation.
 
   This function modifies ab_partitions list with the desired partitions before
-  calling the brillo_update_payload script. It also cleans up the reference to
+  calling delta_generator. It also cleans up the reference to
   the excluded partitions in the info file, e.g. misc_info.txt.
 
   Args:
@@ -650,7 +656,7 @@ def GetTargetFilesZipForPartialUpdates(input_file, ab_partitions):
 
   logger.info("Generating partial updates for %s", ab_partitions)
   for subdir in ["IMAGES", "RADIO", "PREBUILT_IMAGES"]:
-    image_dir = os.path.join(subdir)
+    image_dir = os.path.join(input_file, subdir)
     if not os.path.exists(image_dir):
       continue
     for filename in os.listdir(image_dir):
@@ -1088,6 +1094,9 @@ def GenerateAbOtaPackage(target_file, output_file, source_file=None):
 
   additional_args += ["--security_patch_level", security_patch_level]
 
+  if OPTIONS.chunk_size:
+    additional_args += ["--chunk_size", OPTIONS.chunk_size]
+
   if OPTIONS.max_threads:
     additional_args += ["--max_threads", OPTIONS.max_threads]
 
@@ -1317,6 +1326,21 @@ def main(argv):
                            "integers are allowed." % words[1])
     elif o == "--security_patch_level":
       OPTIONS.security_patch_level = a
+    elif o in ("--chunk_size"):
+      try:
+        val = a.upper()
+        if val.endswith("K"):
+          int_val = int(val[:-1]) * 1024
+        elif val.endswith("M"):
+          int_val = int(val[:-1]) * 1024 * 1024
+        elif val.endswith("G"):
+          int_val = int(val[:-1]) * 1024 * 1024 * 1024
+        else:
+          int_val = int(val)
+        OPTIONS.chunk_size = str(int_val)
+      except ValueError:
+        raise ValueError("Cannot parse value %r for option %r - expecting "
+                         "an integer or value with suffix K/M/G." % (a, o))
     elif o in ("--max_threads"):
       if a.isdigit():
         OPTIONS.max_threads = a
@@ -1396,6 +1420,7 @@ def main(argv):
                                  "enable_lz4diff=",
                                  "vabc_compression_param=",
                                  "security_patch_level=",
+                                 "chunk_size=",
                                  "max_threads=",
                                  "vabc_cow_version=",
                                  "compression_factor=",
@@ -1412,7 +1437,7 @@ def main(argv):
 
   # Load the build info dicts from the zip directly or the extracted input
   # directory. We don't need to unzip the entire target-files zips, because they
-  # won't be needed for A/B OTAs (brillo_update_payload does that on its own).
+  # won't be needed for A/B OTAs (PayloadGenerator does that on its own).
   # When loading the info dicts, we don't need to provide the second parameter
   # to common.LoadInfoDict(). Specifying the second parameter allows replacing
   # some properties with their actual paths, such as 'selinux_fc',

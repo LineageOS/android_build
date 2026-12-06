@@ -2,20 +2,17 @@ package {package_name};
 {{ -if runtime_lookup_required }}
 import android.provider.DeviceConfig;
 {{ -endif }}  {#- end of runtime_lookup_required#}
-/** @hide */
+@android.annotation.Hide
 {{ if preserve_impl_interface }}public {{ endif }}final class FeatureFlagsImpl implements FeatureFlags \{
 {{ -for flag in overridable_flag_elements }}
     @Override
-{{ -if not library_exported }}
-    @com.android.aconfig.annotations.AconfigFlagAccessor
-{{ -endif }}{#- end of not library_exported #}
-    public boolean {flag.method_name}() \{
+    public {flag.type_info.type_name} {flag.method_name}() \{
 {{ -if flag.is_read_write }}
         try \{
-            return DeviceConfig.getBoolean(
-                "{flag.device_config_namespace}",
-                Flags.FLAG_{flag.flag_name_constant_suffix},
-                {flag.default_value});
+            return DeviceConfig.{flag.type_info.device_config_get_method}(
+                "{{ if flag.is_grouped -}}{flag.group_flag_device_config_namespace}{{ -else -}}{flag.device_config_namespace}{{ -endif }}",
+                {{ if flag.is_grouped -}}"{flag.group_flag_device_config_flag}"{{ -else -}}Flags.FLAG_{flag.flag_name_constant_suffix}{{ -endif }},
+                {{ if flag.is_grouped -}}{flag.group_default_value}{{ -else -}}{flag.default_value}{{ -endif }});
         } catch (NullPointerException e) \{
             throw new RuntimeException(
                 "Cannot read value from namespace {flag.device_config_namespace} "
@@ -27,7 +24,7 @@ import android.provider.DeviceConfig;
             );
         }
 {{ -else }} {#- else is_read_write #}
-        return {flag.default_value};
+        return {{ if flag.is_grouped -}}{flag.group_default_value}{{ -else -}}{flag.default_value}{{ -endif }};
 {{ -endif }}{#- end of is_read_write #}
     }
 {{ endfor }}

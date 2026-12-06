@@ -22,21 +22,6 @@ use std::{
 };
 use zip::ZipArchive;
 
-pub fn process_module_sdk<R: Read + Seek>(reader: R) -> Result<HashSet<(String, String)>> {
-    let archive = ZipArchive::new(reader).context("parse input as zip archive")?;
-    Ok(archive
-        .file_names()
-        .map(|s| {
-            let src = s.to_string();
-            let mut dest = src.clone();
-            if src == "Android.bp" || src.ends_with("/Android.bp") {
-                dest.push_str(".auto");
-            }
-            (src, dest)
-        })
-        .collect())
-}
-
 pub fn process_platform_sdk_extensions<R: Read + Seek>(
     reader: R,
 ) -> Result<HashSet<(String, String)>> {
@@ -88,91 +73,6 @@ fn tweak_filename(filename: &str) -> String {
 mod tests {
     use super::*;
     use std::io::Cursor;
-
-    #[test]
-    fn test_process_module_sdk() {
-        let expected = HashSet::from([
-            ("Android.bp", "Android.bp.auto"),
-            ("hiddenapi/annotation-flags.csv", "hiddenapi/annotation-flags.csv"),
-            ("hiddenapi/filtered-flags.csv", "hiddenapi/filtered-flags.csv"),
-            ("hiddenapi/filtered-stub-flags.csv", "hiddenapi/filtered-stub-flags.csv"),
-            ("hiddenapi/index.csv", "hiddenapi/index.csv"),
-            ("hiddenapi/metadata.csv", "hiddenapi/metadata.csv"),
-            ("hiddenapi/signature-patterns.csv", "hiddenapi/signature-patterns.csv"),
-            ("licenses/build/soong/licenses/LICENSE", "licenses/build/soong/licenses/LICENSE"),
-            (
-                "licenses/build/soong/licenses/opensourcerequest",
-                "licenses/build/soong/licenses/opensourcerequest",
-            ),
-            (
-                "sdk_library/module-lib/framework-sdkextensions-removed.txt",
-                "sdk_library/module-lib/framework-sdkextensions-removed.txt",
-            ),
-            (
-                "sdk_library/module-lib/framework-sdkextensions-stubs.jar",
-                "sdk_library/module-lib/framework-sdkextensions-stubs.jar",
-            ),
-            (
-                "sdk_library/module-lib/framework-sdkextensions.srcjar",
-                "sdk_library/module-lib/framework-sdkextensions.srcjar",
-            ),
-            (
-                "sdk_library/module-lib/framework-sdkextensions.txt",
-                "sdk_library/module-lib/framework-sdkextensions.txt",
-            ),
-            (
-                "sdk_library/module-lib/framework-sdkextensions_annotations.zip",
-                "sdk_library/module-lib/framework-sdkextensions_annotations.zip",
-            ),
-            (
-                "sdk_library/public/framework-sdkextensions-removed.txt",
-                "sdk_library/public/framework-sdkextensions-removed.txt",
-            ),
-            (
-                "sdk_library/public/framework-sdkextensions-stubs.jar",
-                "sdk_library/public/framework-sdkextensions-stubs.jar",
-            ),
-            (
-                "sdk_library/public/framework-sdkextensions.srcjar",
-                "sdk_library/public/framework-sdkextensions.srcjar",
-            ),
-            (
-                "sdk_library/public/framework-sdkextensions.txt",
-                "sdk_library/public/framework-sdkextensions.txt",
-            ),
-            (
-                "sdk_library/public/framework-sdkextensions_annotations.zip",
-                "sdk_library/public/framework-sdkextensions_annotations.zip",
-            ),
-            (
-                "sdk_library/system/framework-sdkextensions-removed.txt",
-                "sdk_library/system/framework-sdkextensions-removed.txt",
-            ),
-            (
-                "sdk_library/system/framework-sdkextensions-stubs.jar",
-                "sdk_library/system/framework-sdkextensions-stubs.jar",
-            ),
-            (
-                "sdk_library/system/framework-sdkextensions.srcjar",
-                "sdk_library/system/framework-sdkextensions.srcjar",
-            ),
-            (
-                "sdk_library/system/framework-sdkextensions.txt",
-                "sdk_library/system/framework-sdkextensions.txt",
-            ),
-            (
-                "sdk_library/system/framework-sdkextensions_annotations.zip",
-                "sdk_library/system/framework-sdkextensions_annotations.zip",
-            ),
-            ("snapshot-creation-build-number.txt", "snapshot-creation-build-number.txt"),
-        ]);
-        let mut zip = &mut Cursor::new(Vec::new());
-        crate::test::write_test_zip_archive(&mut zip);
-        let actual = process_module_sdk(zip).unwrap();
-        let actual: HashSet<(&str, &str)> =
-            actual.iter().map(|(k, v)| (k.as_str(), v.as_str())).collect();
-        assert_eq!(actual, expected);
-    }
 
     #[test]
     fn test_process_platform_sdk_extensions() {

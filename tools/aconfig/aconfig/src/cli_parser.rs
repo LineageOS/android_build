@@ -1,9 +1,9 @@
 use crate::codegen::CodegenMode;
 use crate::dump::DumpFormat;
-use aconfig_storage_file::{StorageFileType, DEFAULT_FILE_VERSION, MAX_SUPPORTED_FILE_VERSION};
+use aconfig_storage_file::{DEFAULT_FILE_VERSION, MAX_SUPPORTED_FILE_VERSION, StorageFileType};
 
-use anyhow::{anyhow, bail, ensure, Context, Result};
-use clap::{builder::ArgAction, builder::EnumValueParser, Arg, ArgMatches, Command};
+use anyhow::{Context, Result, anyhow, bail, ensure};
+use clap::{Arg, ArgMatches, Command, builder::ArgAction, builder::EnumValueParser};
 use core::any::Any;
 use std::ffi::OsString;
 use std::io::BufRead;
@@ -25,6 +25,8 @@ placeholders replaced by attributes of the flag. The placeholders are
   {description}
   {bug}
   {state}
+  {type}
+  {value}
   {state:bool}
   {permission}
   {trace}
@@ -48,7 +50,7 @@ Examples:
   --filter=fully_qualified_name:com.foo.flag_name --format='{trace}'
 
   # Print a somewhat human readable description of each flag.
-  --format='The flag {name} in package {package} is {state} and has permission {permission}.'
+  --format='The flag {name} in package {package} is {type} with value {value} and has permission {permission}.'
 "#;
 
 const HELP_DUMP_FILTER: &str = r#"
@@ -65,6 +67,8 @@ Valid queries are:
   namespace:<string>
   bug:<string>
   state:ENABLED|DISABLED
+  type:FLAG_TYPE_BOOLEAN|FLAG_TYPE_INTEGER|FLAG_TYPE_UNSPECIFIED
+  value:<string> (ENABLED|DISABLED for boolean type, and actual value for other types)
   permission:READ_ONLY|READ_WRITE
   is_fixed_read_only:true|false
   is_exported:true|false
@@ -131,6 +135,7 @@ pub enum ParsedCommand {
         cache_out_path: String,
         mainline_beta_namespace_config: Option<String>,
         force_read_only: bool,
+        group_caches: Vec<String>,
     },
     CreateJavaLib {
         cache_path: String,
@@ -138,22 +143,26 @@ pub enum ParsedCommand {
         mode: CodegenMode,
         single_exported_file: bool,
         allow_impl_interface_removal: bool,
+        package: String,
     },
     CreateCppLib {
         cache_path: String,
         out_dir: PathBuf,
         mode: CodegenMode,
+        package: String,
     },
     CreateRustLib {
         cache_path: String,
         out_dir: PathBuf,
         mode: CodegenMode,
+        package: String,
     },
     DumpCache {
         cache_paths: Vec<String>,
         format: DumpFormat,
         filters: Vec<String>,
         dedup: bool,
+        verify_groups: bool,
         out_path: String,
     },
     CreateStorage {
@@ -200,7 +209,8 @@ fn build_cli() -> Command {
                         .long("force-read-only")
                         .value_parser(clap::value_parser!(bool))
                         .default_value("false"),
-                ),
+                )
+                .arg(Arg::new("group-cache").long("group-cache").action(ArgAction::Append)),
         )
         .subcommand(
             Command::new("create-java-lib")
@@ -216,14 +226,15 @@ fn build_cli() -> Command {
                     Arg::new("allow-impl-interface-removal")
                         .long("allow-impl-interface-removal")
                         .value_parser(clap::value_parser!(bool))
-                        .default_value(cfg!(default_allow_java_impl_interface_removal).to_string()),
+                        .default_value("true"),
                 )
                 .arg(
                     Arg::new("single-exported-file")
                         .long("single-exported-file")
                         .value_parser(clap::value_parser!(bool))
                         .default_value("false"),
-                ),
+                )
+                .arg(Arg::new("package").long("package").required(true)),
         )
         .subcommand(
             Command::new("create-cpp-lib")
@@ -234,7 +245,8 @@ fn build_cli() -> Command {
                         .long("mode")
                         .value_parser(EnumValueParser::<CodegenMode>::new())
                         .default_value("production"),
-                ),
+                )
+                .arg(Arg::new("package").long("package").required(true)),
         )
         .subcommand(
             Command::new("create-rust-lib")
@@ -245,7 +257,8 @@ fn build_cli() -> Command {
                         .long("mode")
                         .value_parser(EnumValueParser::<CodegenMode>::new())
                         .default_value("production"),
-                ),
+                )
+                .arg(Arg::new("package").long("package").required(true)),
         )
         .subcommand(
             Command::new("dump-cache")
@@ -261,7 +274,7 @@ fn build_cli() -> Command {
                         .long("format")
                         .value_parser(|s: &str| DumpFormat::try_from(s))
                         .default_value(
-                            "{fully_qualified_name} [{container}]: {permission} + {state}",
+                            "{fully_qualified_name} [{container}]: {permission} + {state} + {type} + {value}",
                         )
                         .long_help(HELP_DUMP_FORMAT.trim()),
                 )
@@ -277,6 +290,13 @@ fn build_cli() -> Command {
                         .num_args(0)
                         .action(ArgAction::SetTrue)
                         .long_help(HELP_DUMP_DEDUP.trim()),
+                )
+                .arg(
+                    Arg::new("verify-groups")
+                        .long("verify-groups")
+                        .num_args(0)
+                        .action(ArgAction::SetTrue)
+                        .help("Verify group flags across all cached flags."),
                 )
                 .arg(Arg::new("out").long("out").default_value("-")),
         )
@@ -377,6 +397,7 @@ pub fn parse_args(
             let values = get_zero_or_more_string_paths_from_arg(sub_matches, "values");
             let mainline_beta_namespace_config =
                 sub_matches.get_one::<String>("mainline-beta-namespace-config").cloned();
+            let group_caches = get_zero_or_more_string_paths_from_arg(sub_matches, "group-cache");
             Ok(ParsedCommand::CreateCache {
                 package: get_required_arg::<String>(sub_matches, "package")?.clone(),
                 container: get_required_arg::<String>(sub_matches, "container")?.clone(),
@@ -390,6 +411,7 @@ pub fn parse_args(
                 cache_out_path: get_required_arg::<String>(sub_matches, "cache")?.clone(),
                 mainline_beta_namespace_config,
                 force_read_only: *get_required_arg::<bool>(sub_matches, "force-read-only")?,
+                group_caches,
             })
         }
         Some(("create-java-lib", sub_matches)) => Ok(ParsedCommand::CreateJavaLib {
@@ -401,16 +423,19 @@ pub fn parse_args(
                 sub_matches,
                 "allow-impl-interface-removal",
             )?,
+            package: get_required_arg::<String>(sub_matches, "package")?.clone(),
         }),
         Some(("create-cpp-lib", sub_matches)) => Ok(ParsedCommand::CreateCppLib {
             cache_path: get_required_arg::<String>(sub_matches, "cache")?.clone(),
             out_dir: PathBuf::from(get_required_arg::<String>(sub_matches, "out")?),
             mode: *get_required_arg::<CodegenMode>(sub_matches, "mode")?,
+            package: get_required_arg::<String>(sub_matches, "package")?.clone(),
         }),
         Some(("create-rust-lib", sub_matches)) => Ok(ParsedCommand::CreateRustLib {
             cache_path: get_required_arg::<String>(sub_matches, "cache")?.clone(),
             out_dir: PathBuf::from(get_required_arg::<String>(sub_matches, "out")?),
             mode: *get_required_arg::<CodegenMode>(sub_matches, "mode")?,
+            package: get_required_arg::<String>(sub_matches, "package")?.clone(),
         }),
         Some(("dump-cache", sub_matches)) => {
             let filters = sub_matches
@@ -423,6 +448,7 @@ pub fn parse_args(
                 format: get_required_arg::<DumpFormat>(sub_matches, "format")?.clone(),
                 filters,
                 dedup: *get_required_arg::<bool>(sub_matches, "dedup")?,
+                verify_groups: *get_required_arg::<bool>(sub_matches, "verify-groups")?,
                 out_path: get_required_arg::<String>(sub_matches, "out")?.clone(),
             })
         }
@@ -513,6 +539,7 @@ mod tests {
             cache_out_path,
             mainline_beta_namespace_config,
             force_read_only,
+            group_caches,
         } = parsed
         {
             assert_eq!(package, "com.test.cache");
@@ -524,6 +551,7 @@ mod tests {
             assert_eq!(cache_out_path, "/output/cache.pb");
             assert_eq!(mainline_beta_namespace_config, Some("/path/to/some/file.json".to_string()));
             assert!(!force_read_only);
+            assert!(group_caches.is_empty());
         }
         let command_string = "aconfig create-cache \
             --package com.test.cache \
@@ -532,14 +560,17 @@ mod tests {
             --declarations decl2.aconfig \
             --values val1.txt \
             --values val2.txt \
-            --cache /output/cache.pb";
+            --cache /output/cache.pb \
+            --group-cache cache1.pb \
+            --group-cache cache2.pb";
         let input_args = create_os_command(command_string);
         let parsed = parse_args(input_args)?;
 
         assert!(matches!(parsed, ParsedCommand::CreateCache { .. }));
-        if let ParsedCommand::CreateCache { declarations, values, .. } = parsed {
+        if let ParsedCommand::CreateCache { declarations, values, group_caches, .. } = parsed {
             assert_eq!(declarations, vec!["decl1.aconfig", "decl2.aconfig"]);
             assert_eq!(values, vec!["val1.txt", "val2.txt"]);
+            assert_eq!(group_caches, vec!["cache1.pb", "cache2.pb"]);
         } else {
             panic!("Expected ParsedCommand::CreateCache");
         }
@@ -553,7 +584,8 @@ mod tests {
              --out /java/output \
              --mode test \
              --single-exported-file true \
-             --allow-impl-interface-removal false";
+             --allow-impl-interface-removal false \
+             --package com.foo";
         let input_args = create_os_command(command_string);
         let parsed = parse_args(input_args)?;
 
@@ -564,6 +596,7 @@ mod tests {
             mode,
             single_exported_file,
             allow_impl_interface_removal,
+            package,
         } = parsed
         {
             assert_eq!(cache_path, "cache.pb");
@@ -571,6 +604,7 @@ mod tests {
             assert_eq!(mode, CodegenMode::Test);
             assert!(single_exported_file);
             assert!(!allow_impl_interface_removal);
+            assert_eq!(package, "com.foo");
         }
         Ok(())
     }
@@ -580,15 +614,17 @@ mod tests {
         let command_string = "aconfig create-cpp-lib \
              --cache cache.pb \
              --out /cpp/output \
-             --mode test";
+             --mode test \
+             --package com.foo";
         let input_args = create_os_command(command_string);
         let parsed = parse_args(input_args)?;
 
         assert!(matches!(parsed, ParsedCommand::CreateCppLib { .. }));
-        if let ParsedCommand::CreateCppLib { cache_path, out_dir, mode } = parsed {
+        if let ParsedCommand::CreateCppLib { cache_path, out_dir, mode, package } = parsed {
             assert_eq!(cache_path, "cache.pb");
             assert_eq!(out_dir, PathBuf::from("/cpp/output"));
             assert_eq!(mode, CodegenMode::Test);
+            assert_eq!(package, "com.foo");
         }
         Ok(())
     }
@@ -600,7 +636,7 @@ mod tests {
              --cache cache2.pb \
              --format textproto \
              --filter package:com.foo \
-             --filter state:ENABLED+name:bar \
+             --filter state:ENABLED+type:FLAG_TYPE_BOOLEAN+value:ENABLED+name:bar \
              --dedup \
              --out /tmp/dump.txt";
 
@@ -608,15 +644,24 @@ mod tests {
         let parsed = parse_args(input_args)?;
 
         assert!(matches!(parsed, ParsedCommand::DumpCache { .. }));
-        if let ParsedCommand::DumpCache { cache_paths, format, filters, dedup, out_path } = parsed {
+        if let ParsedCommand::DumpCache {
+            cache_paths,
+            format,
+            filters,
+            dedup,
+            verify_groups,
+            out_path,
+        } = parsed
+        {
             assert_eq!(cache_paths.len(), 2);
             assert!(cache_paths.iter().any(|c| c == "cache1.pb"));
             assert!(cache_paths.iter().any(|c| c == "cache2.pb"));
             assert_eq!(format, DumpFormat::Textproto);
             assert_eq!(filters.len(), 2);
             assert_eq!(filters[0], "package:com.foo");
-            assert_eq!(filters[1], "state:ENABLED+name:bar");
+            assert_eq!(filters[1], "state:ENABLED+type:FLAG_TYPE_BOOLEAN+value:ENABLED+name:bar");
             assert!(dedup);
+            assert!(!verify_groups);
             assert_eq!(out_path, "/tmp/dump.txt");
         }
         Ok(())
@@ -663,16 +708,18 @@ mod tests {
         let command_string = "aconfig create-rust-lib \
              --cache cache.pb \
              --out /rust/output \
-             --mode test"
+             --mode test \
+             --package com.foo"
             .to_string();
         let input_args = create_os_command(&command_string);
         let parsed = parse_args(input_args)?;
 
         assert!(matches!(parsed, ParsedCommand::CreateRustLib { .. }));
-        if let ParsedCommand::CreateRustLib { cache_path, out_dir, mode } = parsed {
+        if let ParsedCommand::CreateRustLib { cache_path, out_dir, mode, package } = parsed {
             assert_eq!(cache_path, "cache.pb");
             assert_eq!(out_dir, PathBuf::from("/rust/output"));
             assert_eq!(mode, CodegenMode::Test);
+            assert_eq!(package, "com.foo");
         }
         Ok(())
     }
@@ -735,6 +782,7 @@ mod tests {
             allow_read_write,
             mainline_beta_namespace_config,
             force_read_only,
+            group_caches,
         } = parsed
         {
             assert_eq!(package, "com.via.respfile");
@@ -748,6 +796,7 @@ mod tests {
             assert_eq!(cache_out_path, "cache.pb");
             assert_eq!(mainline_beta_namespace_config, None);
             assert!(!force_read_only);
+            assert!(group_caches.is_empty());
         }
 
         Ok(())
@@ -783,6 +832,7 @@ mod tests {
             allow_read_write,
             mainline_beta_namespace_config,
             force_read_only,
+            group_caches,
         } = parsed
         {
             assert_eq!(package, "com.via.respfile");
@@ -796,6 +846,7 @@ mod tests {
             assert_eq!(cache_out_path, "cache.pb");
             assert_eq!(mainline_beta_namespace_config, None);
             assert!(!force_read_only);
+            assert!(group_caches.is_empty());
         }
 
         Ok(())

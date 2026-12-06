@@ -1,0 +1,74 @@
+#include "com_android_aconfig_test.h"
+
+
+
+
+namespace com::android::aconfig::test {
+
+
+    class flag_provider : public flag_provider_interface {
+    public:
+        flag_provider() = default;
+        flag_provider(const std::string&) {}
+        virtual ~flag_provider() = default;
+        virtual bool disabled_ro() override {
+            return false;
+        }
+        virtual bool disabled_rw() override {
+            return false;
+        }
+        virtual bool disabled_rw_in_other_namespace() override {
+            return false;
+        }
+        virtual bool enabled_fixed_ro() override {
+            return COM_ANDROID_ACONFIG_TEST_ENABLED_FIXED_RO;
+        }
+        virtual bool enabled_ro() override {
+            return true;
+        }
+        virtual bool enabled_rw() override {
+            return true;
+        }
+        virtual int64_t ro_int_flag() override {
+            return -11;
+        }
+        virtual int64_t rw_int_flag() override {
+            return 44;
+        }
+    };
+
+    std::unique_ptr<flag_provider_interface> get_flag_provider_for_internal_testing(const std::string& storage_dir) {
+        return std::make_unique<flag_provider>(storage_dir);
+    }
+
+    static flag_provider_interface* get_provider_instance() {
+        static flag_provider* instance_ = new flag_provider();
+        return instance_;
+    }
+
+    std::unique_ptr<flag_provider_interface> provider_(get_provider_instance());
+}
+bool com_android_aconfig_test_disabled_ro() {
+    return false;
+}
+bool com_android_aconfig_test_disabled_rw() {
+    return false;
+}
+bool com_android_aconfig_test_disabled_rw_in_other_namespace() {
+    return false;
+}
+bool com_android_aconfig_test_enabled_fixed_ro() {
+    return COM_ANDROID_ACONFIG_TEST_ENABLED_FIXED_RO;
+}
+bool com_android_aconfig_test_enabled_ro() {
+    return true;
+}
+bool com_android_aconfig_test_enabled_rw() {
+    return true;
+}
+int64_t com_android_aconfig_test_ro_int_flag() {
+    return -11;
+}
+int64_t com_android_aconfig_test_rw_int_flag() {
+    return 44;
+}

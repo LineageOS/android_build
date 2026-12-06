@@ -18,8 +18,8 @@
 
 use crate::AconfigStorageError;
 use aconfig_storage_file::{
-    package_table::PackageTableHeader, package_table::PackageTableNode, read_u32_from_bytes,
-    MAX_SUPPORTED_FILE_VERSION,
+    MAX_SUPPORTED_FILE_VERSION, package_table::PackageTableHeader, package_table::PackageTableNode,
+    read_u32_from_bytes,
 };
 use anyhow::anyhow;
 
@@ -209,7 +209,7 @@ mod tests {
         let expected_package_context = PackageReadContext {
             package_id: 0,
             boolean_start_index: 0,
-            int_start_index: 18,
+            int_start_index: 0,
             fingerprint: 15248948510590158086u64,
         };
         assert_eq!(package_context, expected_package_context);
@@ -220,8 +220,8 @@ mod tests {
         let expected_package_context = PackageReadContext {
             package_id: 1,
             boolean_start_index: 3,
-            int_start_index: 6,
-            fingerprint: 4431940502274857964u64,
+            int_start_index: 0,
+            fingerprint: 16866824318612615213u64,
         };
         assert_eq!(package_context, expected_package_context);
         let package_context =
@@ -231,8 +231,19 @@ mod tests {
         let expected_package_context = PackageReadContext {
             package_id: 2,
             boolean_start_index: 6,
-            int_start_index: 29,
-            fingerprint: 16233229917711622375u64,
+            int_start_index: 1,
+            fingerprint: 2866845680295358604u64,
+        };
+        assert_eq!(package_context, expected_package_context);
+        let package_context =
+            find_package_read_context(&package_table[..], "com.android.aconfig.storage.test_int")
+                .unwrap()
+                .unwrap();
+        let expected_package_context = PackageReadContext {
+            package_id: 3,
+            boolean_start_index: 8,
+            int_start_index: 2,
+            fingerprint: 1285075473159618136u64,
         };
         assert_eq!(package_context, expected_package_context);
     }

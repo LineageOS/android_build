@@ -1,0 +1,64 @@
+package com.android.aconfig.test;
+
+import android.os.Build;
+import android.os.flagging.AconfigPackage;
+import android.util.Log;
+@android.annotation.Hide
+public final class FeatureFlagsImpl implements FeatureFlags {
+    private static final String TAG = "FeatureFlagsImplExport";
+    private static volatile boolean isCached = false;
+
+    private static boolean roGroupedFlag = false;
+    private static boolean roNonGroupedFlag = false;
+    private void init() {
+
+        AconfigPackage reader = null;
+        try {
+            reader = AconfigPackage.load("com.android.aconfig.test");
+        } catch (Exception e) {
+            Log.e(TAG, e.toString());
+        } catch (LinkageError e) {
+            Log.w(TAG, e.toString());
+        }
+        AconfigPackage com_android_aconfig_test_groupReader = null;
+        try {
+            com_android_aconfig_test_groupReader = AconfigPackage.load("com.android.aconfig.test.group");
+        } catch (Exception e) {
+            Log.e(TAG, "failed to load group package com.android.aconfig.test.group: " + e.toString());
+        } catch (LinkageError e) {
+            Log.w(TAG, "failed to load group package com.android.aconfig.test.group: " + e.toString());
+        }
+
+        try {
+            if (com_android_aconfig_test_groupReader != null) {
+                roGroupedFlag = com_android_aconfig_test_groupReader.getBooleanFlagValue("group_flag", false);
+            }
+            if (reader != null) {
+                roNonGroupedFlag = reader.getBooleanFlagValue("ro_non_grouped_flag", false);
+            }
+        } catch (Exception e) {
+            Log.e(TAG, e.toString());
+        } catch (LinkageError e) {
+            Log.w(TAG, e.toString());
+        }
+
+        isCached = true;
+    }
+
+    @Override
+    public boolean roGroupedFlag() {
+        if (!isCached) {
+            init();
+        }
+        return roGroupedFlag;
+    }
+
+    @Override
+    public boolean roNonGroupedFlag() {
+        if (!isCached) {
+            init();
+        }
+        return roNonGroupedFlag;
+    }
+
+}

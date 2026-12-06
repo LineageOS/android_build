@@ -12,7 +12,16 @@ rust_defaults {
     rustlibs: [
         "libanyhow",
         "libnix",
+        "libaconfig_flags",
     ],
+    target: {
+        android: {
+            rustlibs: [
+                "liblog_rust",
+                "libandroid_logger",
+            ],
+        },
+    },
 }
 
 rust_binary {

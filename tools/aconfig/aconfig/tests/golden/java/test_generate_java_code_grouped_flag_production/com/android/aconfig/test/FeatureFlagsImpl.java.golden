@@ -1,0 +1,66 @@
+package com.android.aconfig.test;
+
+import android.os.flagging.PlatformAconfigPackageInternal;
+import android.util.Log;
+@android.annotation.Hide
+public final class FeatureFlagsImpl implements FeatureFlags {
+    private static final String TAG = "FeatureFlagsImpl";
+    private static volatile boolean isCached = false;
+
+    private static boolean memberFlag = true;
+    private static boolean nonGroupedFlag = true;
+
+    private void init() {
+
+        PlatformAconfigPackageInternal reader = null;
+        try {
+
+            reader = PlatformAconfigPackageInternal.load("com.android.aconfig.test", 0x5081CE7221C77064L);
+        } catch (Exception e) {
+            Log.e(TAG, e.toString());
+        } catch (LinkageError e) {
+            Log.e(TAG, e.toString());
+        }
+        PlatformAconfigPackageInternal com_android_aconfig_test_groupReader = null;
+        try {
+
+            com_android_aconfig_test_groupReader = PlatformAconfigPackageInternal.load("com.android.aconfig.test.group", 0xC816DF371114CA90L);
+        } catch (Exception e) {
+            Log.e(TAG, "failed to load group package com.android.aconfig.test.group: " + e.toString());
+        } catch (LinkageError e) {
+            Log.e(TAG, "failed to load group package com.android.aconfig.test.group: " + e.toString());
+        }
+
+        try {
+            if (com_android_aconfig_test_groupReader != null) {
+                memberFlag = com_android_aconfig_test_groupReader.getBooleanFlagValue(1);
+            }
+            if (reader != null) {
+                nonGroupedFlag = reader.getBooleanFlagValue(1);
+            }
+        } catch (Exception e) {
+            Log.e(TAG, e.toString());
+        } catch (LinkageError e) {
+            Log.e(TAG, e.toString());
+        }
+
+        isCached = true;
+    }
+
+    @Override
+    public boolean memberFlag() {
+        if (!isCached) {
+            init();
+        }
+        return memberFlag;
+    }
+
+    @Override
+    public boolean nonGroupedFlag() {
+        if (!isCached) {
+            init();
+        }
+        return nonGroupedFlag;
+    }
+
+}

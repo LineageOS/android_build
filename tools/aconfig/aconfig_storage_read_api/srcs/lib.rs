@@ -7,9 +7,9 @@ use aconfig_storage_read_api::package_table_query::find_package_read_context;
 use aconfig_storage_read_api::{FlagReadContext, PackageReadContext};
 
 use anyhow::Result;
+use jni::JNIEnv;
 use jni::objects::{JByteBuffer, JClass, JString};
 use jni::sys::{jboolean, jint, jlong};
-use jni::JNIEnv;
 use std::hash::Hasher;
 
 /// Call rust find package read context
@@ -31,7 +31,7 @@ fn get_package_read_context_java(
 }
 
 /// Get package read context JNI
-#[no_mangle]
+#[unsafe(no_mangle)]
 #[allow(unused)]
 pub extern "system" fn Java_android_aconfig_storage_AconfigStorageReadAPI_getPackageReadContextImpl<
     'local,
@@ -43,12 +43,14 @@ pub extern "system" fn Java_android_aconfig_storage_AconfigStorageReadAPI_getPac
 ) -> JByteBuffer<'local> {
     let mut package_id = -1;
     let mut boolean_start_index = -1;
+    let mut int_start_index = -1;
 
     match get_package_read_context_java(&mut env, file, package) {
         Ok(context_opt) => {
             if let Some(context) = context_opt {
                 package_id = context.package_id as i32;
                 boolean_start_index = context.boolean_start_index as i32;
+                int_start_index = context.int_start_index as i32;
             }
         }
         Err(errmsg) => {
@@ -59,6 +61,7 @@ pub extern "system" fn Java_android_aconfig_storage_AconfigStorageReadAPI_getPac
     let mut bytes = Vec::new();
     bytes.extend_from_slice(&package_id.to_le_bytes());
     bytes.extend_from_slice(&boolean_start_index.to_le_bytes());
+    bytes.extend_from_slice(&int_start_index.to_le_bytes());
     let (addr, len) = {
         let buf = bytes.leak();
         (buf.as_mut_ptr(), buf.len())
@@ -88,7 +91,7 @@ fn get_flag_read_context_java(
 }
 
 /// Get flag read context JNI
-#[no_mangle]
+#[unsafe(no_mangle)]
 #[allow(unused)]
 pub extern "system" fn Java_android_aconfig_storage_AconfigStorageReadAPI_getFlagReadContextImpl<
     'local,
@@ -135,14 +138,19 @@ fn get_boolean_flag_value_java(
     let buffer_ptr = env.get_direct_buffer_address(&file)?;
     let buffer_size = env.get_direct_buffer_capacity(&file)?;
     // SAFETY:
-    // The safety here is ensured as only non null MemoryMappedBuffer will be passed in,
-    // so the conversion to slice is guaranteed to be valid
+    // - `buffer_ptr` is guaranteed to be non-null and point to a valid direct buffer:
+    //   `env.get_direct_buffer_address` returns a `NullPtr` error if `file` is not direct or is null.
+    // - The JVM guarantees that all `buffer_size` bytes of a direct `ByteBuffer` are initialized
+    //   (either zero-allocated or mapped from a file's initialized bytes).
+    // - `buffer_ptr` is trivially aligned for `u8` elements (alignment 1).
+    // - The memory region is valid for the duration of this call, as the Rust slice does not outlive `file`.
+    // - The memory is not mutated while the slice is borrowed, as it is mapped read-only on the Java side.
     let buffer = unsafe { std::slice::from_raw_parts(buffer_ptr, buffer_size) };
     Ok(find_boolean_flag_value(buffer, flag_index as u32)?)
 }
 
 /// Get flag value JNI
-#[no_mangle]
+#[unsafe(no_mangle)]
 #[allow(unused)]
 pub extern "system" fn Java_android_aconfig_storage_AconfigStorageReadAPI_getBooleanFlagValue<
     'local,
@@ -161,8 +169,47 @@ pub extern "system" fn Java_android_aconfig_storage_AconfigStorageReadAPI_getBoo
     }
 }
 
+/// Call rust find int64 flag value
+fn get_int64_flag_value_java(env: &mut JNIEnv, file: JByteBuffer, flag_index: jint) -> Result<i64> {
+    let buffer_ptr = env.get_direct_buffer_address(&file)?;
+    let buffer_size = env.get_direct_buffer_capacity(&file)?;
+    // SAFETY:
+    // - `buffer_ptr` is guaranteed to be non-null and point to a valid direct buffer:
+    //   `env.get_direct_buffer_address` returns a `NullPtr` error if `file` is not direct or is null.
+    // - The JVM guarantees that all `buffer_size` bytes of a direct `ByteBuffer` are initialized
+    //   (either zero-allocated or mapped from a file's initialized bytes).
+    // - `buffer_ptr` is trivially aligned for `u8` elements (alignment 1).
+    // - The memory region is valid for the duration of this call, as the Rust slice does not outlive `file`.
+    // - The memory is not mutated while the slice is borrowed, as it is mapped read-only on the Java side.
+    let buffer = unsafe { std::slice::from_raw_parts(buffer_ptr, buffer_size) };
+    Ok(aconfig_storage_read_api::flag_value_query::find_int64_flag_value(
+        buffer,
+        flag_index as u32,
+    )?)
+}
+
 /// Get flag value JNI
-#[no_mangle]
+#[unsafe(no_mangle)]
+#[allow(unused)]
+pub extern "system" fn Java_android_aconfig_storage_AconfigStorageReadAPI_getIntegerFlagValue<
+    'local,
+>(
+    mut env: JNIEnv<'local>,
+    class: JClass<'local>,
+    file: JByteBuffer<'local>,
+    flag_index: jint,
+) -> jlong {
+    match get_int64_flag_value_java(&mut env, file, flag_index) {
+        Ok(value) => value,
+        Err(errmsg) => {
+            env.throw(("java/io/IOException", errmsg.to_string())).expect("failed to throw");
+            0i64
+        }
+    }
+}
+
+/// Get flag value JNI
+#[unsafe(no_mangle)]
 #[allow(unused)]
 pub extern "system" fn Java_android_aconfig_storage_AconfigStorageReadAPI_hash<'local>(
     mut env: JNIEnv<'local>,

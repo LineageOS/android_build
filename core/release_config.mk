@@ -22,6 +22,10 @@
 _final_product_config_pass:=
 ifeq (,$(CALLED_PRE_PRODUCT_CONFIG))
     _final_product_config_pass:=true
+else ifeq (,$(DUMPVARS_CONFIG_SUFFIX))
+    # Make sure that we do not overwrite the final config with an early
+    # config.
+    override DUMPVARS_CONFIG_SUFFIX=.preconfig
 endif
 
 # -----------------------------------------------------------------
@@ -80,12 +84,12 @@ $(foreach map,$(PRODUCT_RELEASE_CONFIG_MAPS), \
 
 # Always generate the release config for ${TARGET_RELEASE} (and its dependencies).
 # Any others that are needed for build artifacts will be generated in Soong.
-_flags_dir:=$(OUT_DIR)/soong/release-config
+_flags_dir:=$(OUT_DIR)/soong/release-config$(DUMPVARS_CONFIG_SUFFIX)
 
 # $_maps_file) is the list of maps that are used for $(TARGET_PRODUCT).
 $(shell mkdir -p $(_flags_dir))
 _maps_file:=$(_flags_dir)/maps_list-$(TARGET_PRODUCT).txt
-$(file >$(_maps_file).tmp,$(foreach map,$(_protobuf_map_files),$(map)))
+$(KATI_file_no_rerun >$(_maps_file).tmp,$(foreach map,$(_protobuf_map_files),$(map)))
 
 _args:=
 ifneq (,$(TARGET_PRODUCT))
@@ -101,46 +105,61 @@ else
 endif
 _args_file:=$(_flags_dir)/args-$(TARGET_PRODUCT).txt
 # Preserve arguments for the soong module to use when it re-runs release-config.
-$(KATI_file_no_rerun >$(_args_file).tmp,$(_args) --maps-file $(_maps_file))
+$(file >$(_args_file).tmp,$(_args) --maps-file $(_maps_file))
 
 # $(_hashfile) will have changed if any of the inputs to release-config changed, triggering a rebuild of
 # those artifacts in the Soong modules.  This way, we can skip trying to duplicate the dependency tracking
 # with finder.
 _hashfile:=$(_flags_dir)/files_used-$(TARGET_PRODUCT).hash
+_depsfile:=$(_flags_dir)/depsfile-$(TARGET_PRODUCT).mk
 
 # Always use the generated _maps_file, but only update the saved file on the final pass.
-_args += --allow-missing=true --maps-file $(_maps_file).tmp --hashfile $(_hashfile).tmp
+_args += --allow-missing=true --maps-file $(_maps_file).tmp --hashfile $(_hashfile).tmp --deps-file $(_depsfile).tmp
+_args += --out_dir $(_flags_dir)
 _flags_file:=$(_flags_dir)/release_config-$(TARGET_PRODUCT)-$(TARGET_RELEASE).vars
 _active_flags:=$(_flags_dir)/release_config-$(TARGET_PRODUCT).vars
 # release-config generates $(_flags_varmk)
 _flags_varmk:=$(_flags_file:.vars=.varmk)
 
-# Note: The lack of $(KATI_extra_file_deps) is intentional.  Since only the final build flag values for
-# *THIS* release config matter for analysis, we don't need to re-run Kati if there were input changes
-# that did not cause any changes in the final state of this release config.
-$(KATI_shell_no_rerun $(OUT_DIR)/release-config $(_args) >$(OUT_DIR)/release-config.${TARGET_PRODUCT}.out && touch -t 200001010000 $(_flags_varmk))
+$(KATI_shell_no_rerun $(OUT_DIR)/release-config $(_args) >$(_flags_dir)/release-config.${TARGET_PRODUCT}.out && touch -t 200001010000 $(_flags_varmk))
 $(if $(filter-out 0,$(.SHELLSTATUS)),$(error release-config failed to run))
+$(KATI_extra_file_deps $(_flags_varmk))
+
+# Copy the file into place only if it is different than before.
+# $(1) source
+# $(2) destination
+define _cmp_and_cp
+    $(KATI_shell_no_rerun if ! cmp --quiet $(1) $(2); then cp $(1) $(2); fi)
+    $(KATI_extra_file_deps $(2))
+endef
+
+# Update the artifacts.
+$(call _cmp_and_cp,$(_flags_varmk),$(_flags_file))
+$(call _cmp_and_cp,$(_flags_varmk),$(_active_flags))
+# Save the final version of the maps file, so that Soong can produce the additional artifacts.
+$(call _cmp_and_cp,$(_maps_file).tmp,$(_maps_file))
+$(call _cmp_and_cp,$(_args_file).tmp,$(_args_file))
+# Save the hash of all release config files so that Soong modules can use that to detect potential changes.
+$(call _cmp_and_cp,$(_hashfile).tmp,$(_hashfile))
+$(call _cmp_and_cp,$(_depsfile).tmp,$(_depsfile))
+# Set all of the build flags. This will also set ALL_RELEASE_CONFIGS_FOR_PRODUCT.
+$(eval include $(_flags_file))
+# Add all of the dependencies for TARGET_RELEASE to the kati stampfile.
+$(eval include $(_depsfile))
+
+# Some things we only do on the product config pass.
 ifneq (,$(_final_product_config_pass))
-    # Save the final version of the config.
-    $(shell if ! cmp --quiet $(_flags_varmk) $(_flags_file); then cp $(_flags_varmk) $(_flags_file); fi)
-    $(shell if ! cmp --quiet $(_flags_varmk) $(_active_flags); then cp $(_flags_varmk) $(_active_flags); fi)
-    # Save the final version of the maps file, so that Soong can produce the additional artifacts.
-    $(shell if ! cmp --quiet $(_maps_file).tmp $(_maps_file); then cp $(_maps_file).tmp $(_maps_file); fi)
-    $(shell if ! cmp --quiet $(_args_file).tmp $(_args_file); then cp $(_args_file).tmp $(_args_file); fi)
-    # Save the hash of all release config files so that Soong modules can use that to detect potential changes.
-    $(shell if ! cmp --quiet $(_hashfile).tmp $(_hashfile); then cp $(_hashfile).tmp $(_hashfile); fi)
-    # This will also set ALL_RELEASE_CONFIGS_FOR_PRODUCT.
-    $(eval include $(_flags_file))
     ifneq (,$(_disallow_lunch_use))
         $(error Release config ${TARGET_RELEASE} is disallowed for build.  Please use one of: $(ALL_RELEASE_CONFIGS_FOR_PRODUCT))
     endif
-    $(KATI_shell_no_rerun rm -f $(OUT_DIR)/release-config.${TARGET_PRODUCT}.out)
-else
-    # This is the first pass of product config.
-    $(eval include $(_flags_varmk))
 endif
+# Remove the stdout/stderr from running release-config.
+$(shell rm -f $(_flags_dir)/release-config.${TARGET_PRODUCT}.out)
+
 _args:=
-_used_files:=
+_args_file:=
+_depsfile:=
+_final_product_config_pass:=
 _flags_dir:=
 _flags_file:=
 _active_flags:=
@@ -171,15 +190,10 @@ ifneq (,$(_final_product_config_pass))
     endif
 endif
 
-# TODO: Remove this check after enough people have sourced lunch that we don't
-# need to worry about it trying to do get_build_vars TARGET_RELEASE. Maybe after ~9/2023
-ifneq ($(CALLED_FROM_SETUP),true)
-define TARGET_RELEASE
+override define TARGET_RELEASE
 $(error TARGET_RELEASE may not be accessed directly. Use individual flags.)
 endef
-else
-TARGET_RELEASE:=
-endif
 .KATI_READONLY := TARGET_RELEASE
 
 _protobuf_map_files:=
+_cmp_and_cp:=

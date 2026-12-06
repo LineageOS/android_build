@@ -15,16 +15,16 @@
  */
 
 //! `exported-flag-check` is a tool to ensures that exported flags are used as intended
-use anyhow::{anyhow, bail, ensure, Context, Result};
-use clap::{builder::ArgAction, Arg, ArgMatches, Command};
+use anyhow::{Context, Result, anyhow, bail, ensure};
+use clap::{Arg, ArgMatches, Command, builder::ArgAction};
 use std::io::Write;
 use std::{collections::HashSet, fs, fs::File, io::Read, path::PathBuf};
 
 mod utils;
 
 use utils::{
-    check_all_exported_flags, extract_flagged_api_flags, filter_api_flags,
-    get_exported_flags_from_binary_proto, read_flag_from_binary, FlagId,
+    FlagId, check_all_exported_flags, extract_flagged_api_flags, filter_api_flags,
+    get_exported_flags_from_binary_proto, read_flag_from_binary,
 };
 
 const HELP: &str = "Check Exported Flags
@@ -39,7 +39,7 @@ Commands:
 
 This tool offers two commands:
 
-1. validate-exported-flags :This command verifies that all exported flags within 
+1. validate-exported-flags :This command verifies that all exported flags within
    the current source tree are actively used to guard API features.
 
 Arguments:
@@ -158,7 +158,8 @@ fn main() -> Result<()> {
             ensure!(
                 exported_flags.is_empty(),
                 "Flags {} are exported but not used to guard any API. \
-            Exported flag should be used to guard API",
+            Exported flags should only be used to guard APIs.
+            If you've added an API, ensure you've also ran `m update-api` to update the API signature files.",
                 exported_flags.join(",")
             );
         }

@@ -15,59 +15,74 @@
 package {
     default_applicable_licenses: ["Android-Apache-2.0"],
     default_team: "trendy_team_build",
+    default_visibility: ["//build/make/tools/soong_api:__subpackages__"],
 }
 
 // Soong API Protobuf Message
 java_library_host {
     name: "soong_api_proto",
-    srcs: ["proto/soong_api.proto"],
+    srcs: [
+        "proto/soong_api.proto",
+    ],
     proto: {
         type: "full",
-        include_dirs: ["external/protobuf/src"],
+        local_include_dirs: ["proto"],
     },
-    libs: ["libprotobuf-java-full"],
+    libs: [
+        "soong_api_module_proto",
+    ],
+}
+
+java_library_host {
+    name: "soong_api_module_proto",
+    srcs: [
+        "proto/module.proto",
+    ],
+    proto: {
+        type: "full",
+    },
 }
 
 // Soong API gRPC Service Stubs
 java_library_host {
     name: "soong_api_grpc_proto",
-    srcs: ["proto/soong_api.proto"],
+    srcs: [
+        "proto/soong_api.proto",
+    ],
     proto: {
         plugin: "grpc-java-plugin",
-        include_dirs: ["external/protobuf/src"],
+        local_include_dirs: ["proto"],
     },
-    static_libs: [
+    libs: [
+        "soong_api_module_proto",
         "soong_api_proto",
         "grpc-java",
         "guava",
-        "perfmark-api-lib",
         "javax-annotation-api-prebuilt-host-jar",
     ],
 }
 
-// DAO Library for SNAPI
 java_library_host {
-    name: "soong_api_dao_lib",
+    name: "soong_api_common",
     srcs: [
-        "src/main/java/com/android/soong/api/db/SoongApiDao.java",
+        "src/main/java/com/android/soong/api/common/NormalizedModuleName.java",
+        "src/main/java/com/android/soong/api/common/PropertyType.java",
+        "src/main/java/com/android/soong/api/common/ModuleConverter.java",
     ],
-    static_libs: [
-        "soong_api_proto",
-        "libprotobuf-java-util-full",
-        "xerial-sqlite-jdbc",
-        "libprotobuf-java-full",
+    libs: [
+        "soong_api_module_proto",
+        "gson",
     ],
 }
 
-// Loader Library for SNAPI
+// Loader Library for SNAPI (SQLite Implementation)
 java_library_host {
     name: "soong_api_loader_lib",
     srcs: [
-        "src/main/java/com/android/soong/api/loader/SoongApiLoader.java",
+        "src/main/java/com/android/soong/api/loader/Loader.java",
     ],
     static_libs: [
-        "soong_api_proto",
-        "libprotobuf-java-util-full",
+        "soong_api_common",
         "gson",
         "xerial-sqlite-jdbc",
     ],
@@ -77,11 +92,73 @@ java_library_host {
 java_binary_host {
     name: "soong_api_db_loader",
     srcs: [
-        "src/main/java/com/android/soong/api/loader/SoongApiLoaderMain.java",
+        "src/main/java/com/android/soong/api/loader/LoaderMain.java",
     ],
-    main_class: "com.android.soong.api.loader.SoongApiLoaderMain",
+    main_class: "com.android.soong.api.loader.LoaderMain",
     static_libs: [
         "soong_api_loader_lib",
+    ],
+}
+
+// DAO Library for SNAPI (SQLite Implementation)
+java_library_host {
+    name: "soong_api_dao_lib",
+    srcs: [
+        "src/main/java/com/android/soong/api/db/Dao.java",
+        "src/main/java/com/android/soong/api/db/SQLiteDao.java",
+    ],
+    libs: [
+        "soong_api_common",
+        "soong_api_module_proto",
+        "xerial-sqlite-jdbc",
+    ],
+}
+
+java_library_host {
+    name: "soong_api_service_lib",
+    srcs: [
+        "src/main/java/com/android/soong/api/service/Service.java",
+        "src/main/java/com/android/soong/api/service/ServiceImpl.java",
+    ],
+    libs: [
+        "soong_api_common",
+        "soong_api_module_proto",
+        "soong_api_dao_lib",
+    ],
+}
+
+// Server Library
+java_library_host {
+    name: "soong_api_server_lib",
+    srcs: [
+        "src/main/java/com/android/soong/api/server/GrpcServiceImpl.java",
+        "src/main/java/com/android/soong/api/server/Server.java",
+    ],
+    static_libs: [
+        "soong_api_module_proto",
+        "soong_api_proto",
+        "soong_api_grpc_proto",
+        "soong_api_common",
+        "soong_api_dao_lib",
+        "soong_api_service_lib",
+        "jsr305",
+        "grpc-java",
+        "grpc-java-netty-shaded",
+        "gson",
+        "xerial-sqlite-jdbc",
+    ],
+}
+
+// API Server Binary
+java_binary_host {
+    name: "soong_api_server",
+    main_class: "com.android.soong.api.server.Server",
+    static_libs: [
+        "soong_api_server_lib",
+    ],
+    visibility: [
+        "//build/make/tools/soong_api:__subpackages__",
+        "//build/make/tools/sbom:__subpackages__",
     ],
 }
 
@@ -94,47 +171,13 @@ java_test_host {
     ],
     static_libs: [
         "soong_api_loader_lib",
-        "soong_api_dao_lib",
-        "soong_api_grpc_proto",
         "soong_api_server_lib",
         "junit",
         "grpc-java-testing",
-        "grpc-java",
     ],
     test_options: {
         unit_test: true,
     },
-}
-
-// Server Library
-java_library_host {
-    name: "soong_api_server_lib",
-    srcs: ["src/main/java/com/android/soong/api/server/**/*.java"],
-    static_libs: [
-        "soong_api_dao_lib",
-        "soong_api_grpc_proto",
-        // gRPC runtime
-        "grpc-java",
-        "grpc-java-netty-shaded",
-        "guava",
-        "jsr305",
-        "perfmark-api-lib",
-    ],
-}
-
-// API Server Binary
-java_binary_host {
-    name: "soong_api_server",
-    main_class: "com.android.soong.api.server.SoongApiServer",
-    static_libs: [
-        "soong_api_server_lib",
-        "soong_api_dao_lib",
-        "soong_api_proto",
-        "gson",
-        "xerial-sqlite-jdbc",
-        "grpc-java",
-        "grpc-java-netty-shaded",
-    ],
 }
 
 // For Soong API Python Client Library
@@ -147,10 +190,12 @@ genrule {
     ],
     srcs: [
         "proto/soong_api.proto",
+        "proto/module.proto",
     ],
     out: [
         "soong_api_pb2.py",
         "soong_api_pb2_grpc.py",
+        "module_pb2.py",
     ],
     // Note: We strip the proto/ prefix so the generated files are at the root of the genDir
     // allowing direct 'import soong_api_pb2' in the python code.
@@ -159,5 +204,5 @@ genrule {
         "--python_out=$(genDir) " +
         "--grpc_out=$(genDir) " +
         "-I $$(dirname $(location proto/soong_api.proto)) " +
-        "$(location proto/soong_api.proto)",
+        "$(in)",
 }

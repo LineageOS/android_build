@@ -1,0 +1,5 @@
+flag_value {
+    package: "com.android.aconfig.test.group_b"
+    name: "rw_group_flag_b"
+    state: ENABLED
+}

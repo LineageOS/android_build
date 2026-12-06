@@ -14,6 +14,28 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+# The SDK version we're re-finalizing
+# This overrides the value set in config.sh
+MAJOR=37
+MINOR=2
+SDK_EXT_VERSION=24
+MARKETING_VERSION=17
+BUG=511977987
+TARGET_RELEASE=cp4a
+BRANCH="finalization"
+
+# Reset to what the version was before finalization (this hides the prebuilts/sdk/<TARGET_SDK> folder)
+RE_FINALIZE_PREVIOUS_SDK_MAJOR=37
+RE_FINALIZE_PREVIOUS_SDK_MINOR=1
+
+temp_set_sdk_version_full "$RE_FINALIZE_PREVIOUS_SDK_MAJOR" "$RE_FINALIZE_PREVIOUS_SDK_MINOR"
+temp_set_prospective_sdk_version_full "$MAJOR.$MINOR"
+
+if ! test -e "$TOP/prebuilts/sdk/$MAJOR.$MINOR"; then
+    info "re-finalize-platform-sdk-with-deps: prebuilts/sdk/$MAJOR.$MINOR does not exist, nothing to re-finalize"
+    return
+fi
+
 # resources
 tmp=$(mktemp)
 trap "rm -f $tmp" EXIT
@@ -49,7 +71,7 @@ fi
 
 # mainline sdk
 if [[ -z "$mainline_sdks_dir" ]]; then
-    TARGET_RELEASE=sdk_finalization TARGET_BUILD_VARIANT=userdebug UNBUNDLED_BUILD_SDKS_FROM_SOURCE=true vendor/google/build/mainline_modules_sdks.sh --build-release next
+    TARGET_RELEASE=$RELEASE_CONFIG TARGET_BUILD_VARIANT=userdebug UNBUNDLED_BUILD_SDKS_FROM_SOURCE=true vendor/google/build/mainline_modules_sdks.sh --build-release next
     mainline_sdks_dir="$DIST_DIR"
 fi
 
@@ -57,6 +79,7 @@ m unpack-module-sdks
 projects="$(unpack-module-sdks \
     --mainline-sdks-top "$mainline_sdks_dir" \
     --android-top "$TOP" \
+    --sdk-version "$MAJOR.$MINOR" \
     --sdk-ext-version $SDK_EXT_VERSION)"
 
 for project in $projects; do
@@ -73,10 +96,9 @@ Flag: NONE platform SDK finalization
 EOF
 done
 
-# platform sdk
-set_prospective_sdk_version_full "$MAJOR.$MINOR"
 m sdk sdk_repo dist
-clear_prospective_sdk_version_full
+
+cleanup_temp_overrides
 
 m unpack-platform-sdk
 unpack-platform-sdk \

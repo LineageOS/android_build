@@ -21,15 +21,13 @@ public final class FeatureFlagsImpl implements FeatureFlags {
             enabledFixedRoExported = reader.getBooleanFlagValue("enabled_fixed_ro_exported", false);
             enabledRoExported = reader.getBooleanFlagValue("enabled_ro_exported", false);
         } catch (Exception e) {
-            // pass
             Log.e(TAG, e.toString());
         } catch (LinkageError e) {
-            // for mainline module running on older devices.
-            // This should be replaces to version check, after the version bump.
             Log.w(TAG, e.toString());
         }
         isCached = true;
     }
+
     @Override
     public boolean disabledRwExported() {
         if (!isCached) {

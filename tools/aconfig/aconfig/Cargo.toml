@@ -2,12 +2,16 @@
 name = "aconfig"
 version = "0.1.0"
 edition = "2021"
+autotests = false
+
+[[test]]
+name = "grouping_integration_test"
+path = "tests/grouping_integration_test.rs"
 
 [features]
 default = ["cargo"]
 cargo = []
 default_exported_reads_to_disabled = []
-generate_checks_sdk_annotation = []
 
 [dependencies]
 anyhow = { path = "../../../../../external/rust/android-crates-io/crates/anyhow" }
@@ -33,10 +37,8 @@ convert_finalized_flags = { path = "../convert_finalized_flags" }
 [lints.rust.unexpected_cfgs]
 level = "warn"
 check-cfg = [
-    "cfg(enable_fingerprint_rust)",
     "cfg(enable_fingerprint_cpp)",
-    "cfg(enable_jarjar_flags_in_framwork)",
     "cfg(enable_parse_v4)",
-    "cfg(optimize_read_only_java)",
-    "cfg(default_allow_java_impl_interface_removal)",
+    "cfg(enable_int_flag)",
+    "cfg(finalize_internal_mode)",
 ]

@@ -22,3 +22,11 @@ flag {
     bug: ""
     is_fixed_read_only: true
 }
+
+flag {
+    name: "rw_int"
+    namespace: "aconfig_test"
+    description: "This is a READ_WRITE integer flag"
+    bug: "456"
+    type: FLAG_TYPE_INTEGER
+}

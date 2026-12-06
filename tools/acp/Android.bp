@@ -8,12 +8,8 @@ package {
 }
 
 cc_binary_host {
-
-    srcs: ["acp.c"],
-    cflags: ["-Wall", "-Werror"],
-
-    static_libs: ["libhost"],
     name: "acp",
+    srcs: ["acp.c"],
+    static_libs: ["libhost"],
     stl: "none",
-
 }

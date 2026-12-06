@@ -19,9 +19,9 @@ pub mod java;
 pub mod rust;
 
 use crate::commands::should_include_flag;
-use aconfig_protos::{is_valid_name_ident, is_valid_package_ident};
 use aconfig_protos::{ParsedFlagExt, ProtoParsedFlag};
-use anyhow::{ensure, Result};
+use aconfig_protos::{is_valid_name_ident, is_valid_package_ident};
+use anyhow::{Result, ensure};
 use clap::ValueEnum;
 use std::collections::HashMap;
 
@@ -29,6 +29,50 @@ pub fn create_device_config_ident(package: &str, flag_name: &str) -> Result<Stri
     ensure!(is_valid_package_ident(package), "bad package");
     ensure!(is_valid_name_ident(flag_name), "bad flag name");
     Ok(format!("{package}.{flag_name}"))
+}
+
+pub(crate) fn find_flag_in_cache<'a>(
+    parsed_flags: &'a [ProtoParsedFlag],
+    package: &str,
+    name: &str,
+) -> Option<&'a ProtoParsedFlag> {
+    parsed_flags.iter().find(|pf| pf.package() == package && pf.name() == name)
+}
+
+pub(crate) fn get_group_flag_offset(
+    parsed_flags: &[ProtoParsedFlag],
+    group_package: &str,
+    group_name: &str,
+) -> Result<u16> {
+    let group_flag = parsed_flags
+        .iter()
+        .find(|pf| pf.package() == group_package && pf.name() == group_name)
+        .ok_or_else(|| {
+            anyhow::anyhow!("group flag {}.{} not found in cache", group_package, group_name)
+        })?;
+
+    if !should_include_flag(group_flag) {
+        return Ok(u16::MAX);
+    }
+
+    let group_flags_iter = parsed_flags.iter().filter(|pf| pf.package() == group_package);
+    let flag_ids = crate::commands::assign_flag_ids(group_package, group_flags_iter)?;
+
+    flag_ids.get(group_name).cloned().ok_or_else(|| {
+        anyhow::anyhow!("active group flag {}.{} did not get an ID", group_package, group_name)
+    })
+}
+
+pub(crate) fn get_group_package_fingerprint(
+    parsed_flags: &[ProtoParsedFlag],
+    group_package: &str,
+) -> u64 {
+    let mut flag_names: Vec<String> = parsed_flags
+        .iter()
+        .filter(|pf| pf.package() == group_package)
+        .map(|pf| pf.name().to_string())
+        .collect();
+    crate::commands::compute_flags_fingerprint(&mut flag_names)
 }
 
 pub(crate) fn get_flag_offset_in_storage_file(
@@ -78,7 +122,7 @@ impl std::fmt::Display for CodegenMode {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use aconfig_protos::ProtoFlagPermission;
+    use aconfig_protos::{ProtoFlagPermission, ProtoFlagState};
 
     #[test]
     fn test_create_device_config_ident() {
@@ -112,5 +156,77 @@ mod tests {
             error.to_string(),
             "flag com.android.aconfig.test.enabled_rw should have an assigned flag id in new storage file"
         );
+    }
+
+    #[test]
+    fn test_find_flag_in_cache() {
+        let mut f1 = ProtoParsedFlag::new();
+        f1.set_package("com.foo".to_string());
+        f1.set_name("flag1".to_string());
+        let mut f2 = ProtoParsedFlag::new();
+        f2.set_package("com.bar".to_string());
+        f2.set_name("flag2".to_string());
+        let flags = vec![f1.clone(), f2.clone()];
+
+        assert_eq!(find_flag_in_cache(&flags, "com.foo", "flag1"), Some(&f1));
+        assert_eq!(find_flag_in_cache(&flags, "com.bar", "flag2"), Some(&f2));
+        assert_eq!(find_flag_in_cache(&flags, "com.foo", "flag2"), None);
+    }
+
+    #[test]
+    fn test_get_group_flag_offset() {
+        let mut f1 = ProtoParsedFlag::new();
+        f1.set_package("com.group".to_string());
+        f1.set_name("flag1".to_string());
+        f1.set_permission(ProtoFlagPermission::READ_WRITE); // active
+        f1.set_state(ProtoFlagState::ENABLED);
+        f1.set_container("system".to_string());
+
+        let mut f2 = ProtoParsedFlag::new();
+        f2.set_package("com.group".to_string());
+        f2.set_name("flag2".to_string());
+        f2.set_permission(ProtoFlagPermission::READ_ONLY); // inactive
+        f2.set_state(ProtoFlagState::DISABLED);
+        f2.set_container("system".to_string());
+
+        let mut f3 = ProtoParsedFlag::new();
+        f3.set_package("com.group".to_string());
+        f3.set_name("flag3".to_string());
+        f3.set_permission(ProtoFlagPermission::READ_WRITE); // active
+        f3.set_state(ProtoFlagState::ENABLED);
+        f3.set_container("system".to_string());
+
+        let mut f4 = ProtoParsedFlag::new();
+        f4.set_package("com.target".to_string());
+        f4.set_name("member_flag".to_string());
+        f4.set_permission(ProtoFlagPermission::READ_WRITE);
+        f4.set_state(ProtoFlagState::ENABLED);
+        f4.set_container("system".to_string());
+
+        let flags = vec![f1, f2, f3, f4];
+
+        assert_eq!(0, get_group_flag_offset(&flags, "com.group", "flag1").unwrap());
+        assert_eq!(1, get_group_flag_offset(&flags, "com.group", "flag3").unwrap());
+        assert_eq!(u16::MAX, get_group_flag_offset(&flags, "com.group", "flag2").unwrap());
+        assert!(get_group_flag_offset(&flags, "com.group", "flag4").is_err());
+    }
+
+    #[test]
+    fn test_get_group_package_fingerprint() {
+        let mut f1 = ProtoParsedFlag::new();
+        f1.set_package("com.group".to_string());
+        f1.set_name("flag1".to_string());
+        let mut f2 = ProtoParsedFlag::new();
+        f2.set_package("com.group".to_string());
+        f2.set_name("flag2".to_string());
+        let mut f3 = ProtoParsedFlag::new();
+        f3.set_package("com.target".to_string());
+        f3.set_name("flag3".to_string());
+        let flags = vec![f1, f2, f3];
+
+        let mut expected_names = vec!["flag1".to_string(), "flag2".to_string()];
+        let expected_fp = crate::commands::compute_flags_fingerprint(&mut expected_names);
+
+        assert_eq!(expected_fp, get_group_package_fingerprint(&flags, "com.group"));
     }
 }

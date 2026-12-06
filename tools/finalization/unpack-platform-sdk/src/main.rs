@@ -388,7 +388,6 @@ prebuilt_apis {
         "current",
     ],
     extensions_dir: "extensions",
-    next_api_dir: "37",
     imports_sdk_version: "none",
     imports_compile_dex: true,
 }"#;
@@ -406,7 +405,6 @@ prebuilt_apis {
         "current",
     ],
     extensions_dir: "extensions",
-    next_api_dir: "37",
     imports_sdk_version: "none",
     imports_compile_dex: true,
 }"#;

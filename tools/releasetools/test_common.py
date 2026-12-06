@@ -384,7 +384,7 @@ class BuildInfoTest(test_utils.ReleaseToolsTestCase):
     info_dict = copy.deepcopy(self.TEST_INFO_DICT_PROPERTY_SOURCE_ORDER)
     info_dict['build.prop'].build_props[
         'ro.product.property_source_order'] = 'bad-source'
-    with self.assertRaisesRegexp(common.ExternalError,
+    with self.assertRaisesRegex(common.ExternalError,
                                  'Invalid ro.product.property_source_order'):
       info = common.BuildInfo(info_dict, None)
       info.GetBuildProp('ro.product.device')
@@ -1028,7 +1028,7 @@ class CommonUtilsTest(test_utils.ReleaseToolsTestCase):
           test_utils.construct_sparse_image([
               (0xCAC1, 6),
               (0xCAC3, 3),
-              (0xCAC1, 4)]),
+              (0xCAC1, 4)], add_avb_footer=False),
           arcname='IMAGES/system.img')
       target_files_zip.writestr('IMAGES/system.map', '')
       target_files_zip.writestr('SYSTEM/file1', os.urandom(4096 * 8))
@@ -1110,16 +1110,15 @@ class CommonUtilsTest(test_utils.ReleaseToolsTestCase):
           test_utils.construct_sparse_image([
               (0xCAC1, 6),
               (0xCAC3, 3),
-              (0xCAC1, 4)]),
+              (0xCAC1, 4)], add_avb_footer=False),
           arcname='IMAGES/system.img')
       target_files_zip.writestr('SYSTEM/file1', os.urandom(4096 * 8))
       target_files_zip.writestr('SYSTEM/file2', os.urandom(4096 * 3))
 
     tempdir = common.UnzipTemp(target_files)
     with zipfile.ZipFile(target_files, 'r', allowZip64=True) as input_zip:
-      self.assertRaises(
-          AssertionError, common.GetSparseImage, 'system', tempdir, input_zip,
-          False)
+      sparse_image = common.GetSparseImage('system', tempdir, input_zip, False)
+    self.assertEqual(RangeSet("0-5 9-12"), sparse_image.file_map["__DATA"])
 
   @test_utils.SkipIfExternalToolsUnavailable()
   def test_GetSparseImage_sharedBlocks_notAllowed(self):
@@ -1127,7 +1126,7 @@ class CommonUtilsTest(test_utils.ReleaseToolsTestCase):
     target_files = common.MakeTempFile(prefix='target_files-', suffix='.zip')
     with zipfile.ZipFile(target_files, 'w', allowZip64=True) as target_files_zip:
       target_files_zip.write(
-          test_utils.construct_sparse_image([(0xCAC2, 16)]),
+          test_utils.construct_sparse_image([(0xCAC2, 16)], add_avb_footer=False),
           arcname='IMAGES/system.img')
       # Block 10 is shared between two files.
       target_files_zip.writestr(
@@ -1151,7 +1150,7 @@ class CommonUtilsTest(test_utils.ReleaseToolsTestCase):
     with zipfile.ZipFile(target_files, 'w', allowZip64=True) as target_files_zip:
       # Construct an image with a care_map of "0-5 9-12".
       target_files_zip.write(
-          test_utils.construct_sparse_image([(0xCAC2, 16)]),
+          test_utils.construct_sparse_image([(0xCAC2, 16)], add_avb_footer=False),
           arcname='IMAGES/system.img')
       # Block 10 is shared between two files.
       target_files_zip.writestr(
@@ -1195,7 +1194,7 @@ class CommonUtilsTest(test_utils.ReleaseToolsTestCase):
     target_files = common.MakeTempFile(prefix='target_files-', suffix='.zip')
     with zipfile.ZipFile(target_files, 'w', allowZip64=True) as target_files_zip:
       target_files_zip.write(
-          test_utils.construct_sparse_image([(0xCAC2, 16)]),
+          test_utils.construct_sparse_image([(0xCAC2, 16)], add_avb_footer=False),
           arcname='IMAGES/system.img')
       target_files_zip.writestr(
           'IMAGES/system.map',
@@ -1220,7 +1219,7 @@ class CommonUtilsTest(test_utils.ReleaseToolsTestCase):
     target_files = common.MakeTempFile(prefix='target_files-', suffix='.zip')
     with zipfile.ZipFile(target_files, 'w', allowZip64=True) as target_files_zip:
       target_files_zip.write(
-          test_utils.construct_sparse_image([(0xCAC2, 16)]),
+          test_utils.construct_sparse_image([(0xCAC2, 16)], add_avb_footer=False),
           arcname='IMAGES/system.img')
       target_files_zip.writestr(
           'IMAGES/system.map',
@@ -1251,7 +1250,7 @@ class CommonUtilsTest(test_utils.ReleaseToolsTestCase):
     target_files = common.MakeTempFile(prefix='target_files-', suffix='.zip')
     with zipfile.ZipFile(target_files, 'w', allowZip64=True) as target_files_zip:
       target_files_zip.write(
-          test_utils.construct_sparse_image([(0xCAC2, 16)]),
+          test_utils.construct_sparse_image([(0xCAC2, 16)], add_avb_footer=False),
           arcname='IMAGES/system.img')
       target_files_zip.writestr(
           'IMAGES/system.map',
@@ -1276,7 +1275,7 @@ class CommonUtilsTest(test_utils.ReleaseToolsTestCase):
     target_files = common.MakeTempFile(prefix='target_files-', suffix='.zip')
     with zipfile.ZipFile(target_files, 'w', allowZip64=True) as target_files_zip:
       target_files_zip.write(
-          test_utils.construct_sparse_image([(0xCAC2, 16)]),
+          test_utils.construct_sparse_image([(0xCAC2, 16)], add_avb_footer=False),
           arcname='IMAGES/system.img')
       target_files_zip.writestr(
           'IMAGES/system.map',
@@ -1736,6 +1735,7 @@ class InstallRecoveryScriptFormatTest(test_utils.ReleaseToolsTestCase):
                                                         self._info)
 
   @test_utils.SkipIfExternalToolsUnavailable()
+  @unittest.skip("deprecated non-ab (needs imgdiff)")
   def test_recovery_from_boot(self):
     recovery_image = common.File("recovery.img", self.recovery_data)
     self._out_tmp_sink("recovery.img", recovery_image.data, "IMAGES")
@@ -2246,5 +2246,5 @@ class DeviceSpecificParamsTest(test_utils.ReleaseToolsTestCase):
 
   def test_missingSource(self):
     common.OPTIONS.device_specific = '/does_not_exist'
-    ds = DeviceSpecificParams()
+    ds = common.DeviceSpecificParams()
     self.assertIsNone(ds.module)

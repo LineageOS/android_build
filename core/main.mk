@@ -48,7 +48,7 @@ $(KATI_obsolete_var FILE_NAME_TAG,https://android.googlesource.com/platform/buil
 .KATI_RESTAT: $(BUILD_NUMBER_FILE)
 .KATI_RESTAT: $(BUILD_HOSTNAME_FILE)
 
-DATE_FROM_FILE := date -d @$(BUILD_DATETIME_FROM_FILE)
+DATE_FROM_FILE := date -u -d @$(BUILD_DATETIME_FROM_FILE)
 .KATI_READONLY := DATE_FROM_FILE
 
 
@@ -1663,7 +1663,9 @@ dest_files_without_source := $(sort $(foreach pcf,$(product_copy_files_without_o
 dest_files_without_source := $(addprefix $(PRODUCT_OUT)/,$(dest_files_without_source))
 filter_out_files := \
   $(PRODUCT_OUT)/apex/% \
+  $(PRODUCT_OUT)/configs/% \
   $(PRODUCT_OUT)/fake_packages/% \
+  $(PRODUCT_OUT)/vendor_fake_packages/% \
   $(PRODUCT_OUT)/testcases/% \
   $(dest_files_without_source) \
   $(PRODUCT_OUT)/required_images
@@ -1816,6 +1818,7 @@ $(foreach f,$(ALL_ROOTDIR_SYMLINKS),\
 	$(eval _is_rootdir_symlink.$(f):=Y) \
 )
 $(foreach m,$(ALL_NON_MODULES),$(eval _is_non_module.$(m):=Y))
+$(foreach f,$(INSTALLED_VENDOR_BUILD_PROP_TARGET),$(eval _is_vendor_build_prop.$(f):=Y))
 
 $(SOONG_OUT_DIR)/compliance-metadata/$(TARGET_PRODUCT)/make_metadata.csv:
 	rm -f $@
@@ -1824,12 +1827,12 @@ $(SOONG_OUT_DIR)/compliance-metadata/$(TARGET_PRODUCT)/make_metadata.csv:
 	  $(eval _module_name := $(ALL_INSTALLED_FILES.$f)) \
 	  $(eval _path_on_device := $(patsubst $(PRODUCT_OUT)/%,%,$f)) \
 	  $(eval _build_output_path := $(PRODUCT_OUT)/$(_path_on_device)) \
-	  $(eval _module_path := $(sort $(ALL_MODULES.$(_module_name).PATH))) \
-	  $(eval _is_soong_module := $(ALL_MODULES.$(_module_name).IS_SOONG_MODULE)) \
-	  $(eval _is_prebuilt_make_module := $(ALL_MODULES.$(_module_name).IS_PREBUILT_MAKE_MODULE)) \
-	  $(eval _product_copy_files := $(sort $(filter %:$(_path_on_device),$(product_copy_files_without_owner)))) \
+	  $(eval _product_copy_files := $(word 1,$(filter %:$(_path_on_device),$(product_copy_files_without_owner)))) \
 	  $(eval _kernel_module_copy_files := $(sort $(filter %$(_path_on_device),$(KERNEL_MODULE_COPY_FILES)))) \
-	  $(eval _is_build_prop := $(call is-build-prop,$f)) \
+	  $(eval _module_path := $(if $(_product_copy_files)$(_kernel_module_copy_files),,$(sort $(ALL_MODULES.$(_module_name).PATH)))) \
+	  $(eval _is_soong_module := $(if $(_product_copy_files)$(_kernel_module_copy_files),,$(ALL_MODULES.$(_module_name).IS_SOONG_MODULE))) \
+	  $(eval _is_prebuilt_make_module := $(if $(_product_copy_files)$(_kernel_module_copy_files),,$(ALL_MODULES.$(_module_name).IS_PREBUILT_MAKE_MODULE))) \
+	  $(eval _is_vendor_build_prop := $(_is_vendor_build_prop.$(f))) \
 	  $(eval _is_product_system_other_avbkey := $(_is_product_system_other_avbkey.$(f))) \
 	  $(eval _is_event_log_tags_file := $(_is_event_log_tags_file.$(f))) \
 	  $(eval _is_system_other_odex_marker := $(_is_system_other_odex_marker.$(f))) \
@@ -1839,11 +1842,11 @@ $(SOONG_OUT_DIR)/compliance-metadata/$(TARGET_PRODUCT)/make_metadata.csv:
 	  $(eval _is_partition_compat_symlink := $(_is_partition_compat_symlink.$(f))) \
 	  $(eval _is_flags_file := $(_is_flags_file.$(f))) \
 	  $(eval _is_rootdir_symlink := $(_is_rootdir_symlink.$(f))) \
-	  $(eval _is_platform_generated := $(if $(_is_soong_module),,$(_is_build_prop)$(_is_product_system_other_avbkey)$(_is_event_log_tags_file)$(_is_system_other_odex_marker)$(_is_kernel_modules_blocklist)$(_is_fsverity_build_manifest_apk)$(_is_linker_config)$(_is_partition_compat_symlink)$(_is_flags_file)$(_is_rootdir_symlink))) \
+	  $(eval _is_platform_generated := $(if $(_is_soong_module),,$(patsubst Y%,Y,$(_is_vendor_build_prop)$(_is_product_system_other_avbkey)$(_is_event_log_tags_file)$(_is_system_other_odex_marker)$(_is_kernel_modules_blocklist)$(_is_fsverity_build_manifest_apk)$(_is_linker_config)$(_is_partition_compat_symlink)$(_is_flags_file)$(_is_rootdir_symlink)))) \
 	  $(eval _static_libs := $(if $(_is_soong_module),,$(ALL_INSTALLED_FILES.$f.STATIC_LIBRARIES))) \
 	  $(eval _whole_static_libs := $(if $(_is_soong_module),,$(ALL_INSTALLED_FILES.$f.WHOLE_STATIC_LIBRARIES))) \
 	  $(eval _license_text := $(if $(_is_non_module.$(_build_output_path)),$(ALL_NON_MODULES.$(_build_output_path).NOTICES),\
-	                          $(if $(_is_partition_compat_symlink),build/soong/licenses/LICENSE,$(ALL_MODULES.$(_module_name).NOTICES)))) \
+	                          $(if $(_is_platform_generated),build/soong/licenses/LICENSE,$(ALL_MODULES.$(_module_name).NOTICES)))) \
 	  echo '$(_build_output_path),$(_module_path),$(_is_soong_module),$(_is_prebuilt_make_module),$(_product_copy_files),$(_kernel_module_copy_files),$(_is_platform_generated),$(_static_libs),$(_whole_static_libs),$(_license_text)' >> $@; \
 	)
 
@@ -1868,79 +1871,115 @@ $(SOONG_OUT_DIR)/compliance-metadata/$(TARGET_PRODUCT)/make_modules.csv:
 $(SOONG_OUT_DIR)/compliance-metadata/$(TARGET_PRODUCT)/installed_files.stamp: $(installed_files)
 	touch $@
 
-# -----------------------------------------------------------------
 # ==============================================================================
 # Soong API Integration (Analysis-Time)
 # ==============================================================================
-_MAKE_METADATA_JSON := $(SOONG_OUT_DIR)/soong_api/$(TARGET_PRODUCT)/make-modules.json
-_SOONG_API_ZIP := $(SOONG_OUT_DIR)/soong_api/$(TARGET_PRODUCT)/soong_api.zip
 
+# Make modules for Soong API
 # To populate the JSON 'static_libs' field, we merge two variables:
 # STATIC_LIBS (used by native modules) and LOCAL_STATIC_LIBRARIES (used by Java modules).
+#
+# Note on 'path': For a specific lunch target, a module should only have one defining path.
+# However, Make's inclusion mechanism sometimes aggregates paths from outer and inner Android.mk
+# files into ALL_MODULES.$(1).PATH (e.g., when an outer Makefile simply includes subdirs).
+# Since the Protobuf schema strictly requires 'path' to be a scalar string, we cannot export an array.
+# By using `lastword` on the sorted paths, we reliably extract the deepest and most specific
+# directory, which is typically where the module's actual LOCAL_PATH is defined.
 define add-make-module-to-json
   $(call add_json_map_anon) \
-    $(call add_json_str, name, $(1)) \
-    $(call add_json_str, type, $(sort $(ALL_MODULES.$(1).MAKE_MODULE_TYPE))) \
-    $(call add_json_list, path, $(sort $(ALL_MODULES.$(1).PATH))) \
+    $(call add_json_str, name, $(1))
+    $(call add_json_str, type, $(sort $(ALL_MODULES.$(1).MAKE_MODULE_TYPE)))
+    $(call add_json_str, path, $(lastword $(sort $(ALL_MODULES.$(1).PATH))))
     $(if $(strip $(ALL_MODULES.$(1).INSTALLED)), \
-      $(call add_json_list, install_files, $(sort $(ALL_MODULES.$(1).INSTALLED)))) \
-    $(call add_json_bool, is_make_module, true) \
+      $(call add_json_list, install_files, $(sort $(ALL_MODULES.$(1).INSTALLED))))
+    $(call add_json_bool, is_make_module, true)
+    $(call add_json_bool,is_prebuilt,$(ALL_MODULES.$(1).IS_PREBUILT_MAKE_MODULE))
     $(if $(strip $(ALL_MODULES.$(1).BUILT)), \
-      $(call add_json_list, built_files, $(sort $(ALL_MODULES.$(1).BUILT)))) \
+      $(call add_json_list, built_files, $(sort $(ALL_MODULES.$(1).BUILT))))
     $(if $(strip $(ALL_MODULES.$(1).STATIC_LIBS) $(ALL_MODULES.$(1).LOCAL_STATIC_LIBRARIES)), \
-      $(call add_json_list, static_libs, $(sort $(ALL_MODULES.$(1).STATIC_LIBS) $(ALL_MODULES.$(1).LOCAL_STATIC_LIBRARIES)))) \
+      $(call add_json_list, static_libs, $(sort $(ALL_MODULES.$(1).STATIC_LIBS) $(ALL_MODULES.$(1).LOCAL_STATIC_LIBRARIES))))
     $(if $(strip $(ALL_MODULES.$(1).WHOLE_STATIC_LIBS)), \
-      $(call add_json_list, whole_static_libs, $(sort $(ALL_MODULES.$(1).WHOLE_STATIC_LIBS)))) \
-    $(if $(strip $(ALL_MODULES.$(1).LICENSE_KINDS)), \
-      $(call add_json_list, license_kinds, $(sort $(ALL_MODULES.$(1).LICENSE_KINDS)))) \
-    $(if $(strip $(ALL_MODULES.$(1).LICENSE_CONDITIONS)), \
-      $(call add_json_list, license_kind_conditions, $(sort $(ALL_MODULES.$(1).LICENSE_CONDITIONS)))) \
+      $(call add_json_list, whole_static_libs, $(sort $(ALL_MODULES.$(1).WHOLE_STATIC_LIBS))))
     $(if $(strip $(ALL_MODULES.$(1).NOTICES)), \
-      $(call add_json_list, license_text, $(sort $(ALL_MODULES.$(1).NOTICES)))) \
+      $(call add_json_list, notice_files,  $(sort $(ALL_MODULES.$(1).NOTICES))))
   $(call end_json_map)
 endef
 
 # Preparing make module json content.
 _make_modules := $(strip $(foreach m,$(ALL_MODULES),$(if $(ALL_MODULES.$(m).IS_SOONG_MODULE),,$(m))))
 
-_json_contents := [$(newline)
-_json_indent := $(4space)
-
+$(call json_start_array)
 ifneq ($(_make_modules),)
   $(foreach m,$(_make_modules),$(call add-make-module-to-json,$(m)))
 endif
-
-_json_contents := $(subst $(comma)$(newline)__SV_END,$(newline),$(_json_contents)__SV_END)]$(newline)
+$(call json_end_array)
 
 # Write it to file
-_make_metadata_json := \
-  $(shell mkdir -p $(dir $(_MAKE_METADATA_JSON))) \
-  $(file >$(_MAKE_METADATA_JSON),$(_json_contents))
+_MAKE_MODULES_JSON := $(SOONG_OUT_DIR)/soong_api/$(TARGET_PRODUCT)/make-modules.json
+_make_modules_json := \
+  $(shell mkdir -p $(dir $(_MAKE_MODULES_JSON))) \
+  $(file >$(_MAKE_MODULES_JSON),$(json_contents))
 
-# Merge and update soong_api.zip IN-PLACE
-_make_metadata_soong_integration := \
-  $(shell \
-    if [ ! -f "$(_SOONG_API_ZIP)" ]; then \
-      echo "[SNAPI] ERROR: Soong API Zip not found at $(_SOONG_API_ZIP)"; \
-      exit 1; \
-    fi; \
-    \
-    if [ ! -f "$(_MAKE_METADATA_JSON)" ]; then \
-      echo "[SNAPI] ERROR: Make metadata JSON not found at $(_MAKE_METADATA_JSON)"; \
-      exit 1; \
-    fi; \
-    \
-    zip -qj "$(_SOONG_API_ZIP)" "$(_MAKE_METADATA_JSON)" \
-  )
+# Config for Soong API
+_soong_api_config_2_var_names := \
+  PRODUCT_OUT \
+  SOONG_OUT_DIR \
+  TARGET_BUILD_VARIANT \
+  INSTALLED_SYSTEM_OTHER_ODEX_MARKER
+
+$(call json_start)
+  $(call add_json_map,build)
+    $(foreach v,$(_soong_api_config_2_var_names), \
+      $(call add_json_str, $v, $(subst ",\",$($v))) \
+    )
+    $(call add_json_str, BuildFingerprintFile, build_fingerprint-$(TARGET_PRODUCT).txt)
+    $(call add_json_str_array,installed_files,$(installed_files))
+    $(call add_json_str_array,KERNEL_MODULE_COPY_FILES,$(KERNEL_MODULE_COPY_FILES))
+    $(call add_json_str_array,ALL_KERNEL_MODULES_BLOCKLIST,$(ALL_KERNEL_MODULES_BLOCKLIST))
+    $(call add_json_str_array,ALL_INSTALLED_BUILD_PROP_FILES,$(ALL_INSTALLED_BUILD_PROP_FILES))
+    $(call add_json_str_array,INSTALLED_PRODUCT_SYSTEM_OTHER_AVBKEY_TARGET,$(INSTALLED_PRODUCT_SYSTEM_OTHER_AVBKEY_TARGET))
+    $(call add_json_str_array,ALL_FSVERITY_BUILD_MANIFEST_APK,$(ALL_FSVERITY_BUILD_MANIFEST_APK))
+    $(call add_json_str_array,linker_config_files,$(SYSTEM_LINKER_CONFIG) $(product_linker_config_file) $(vendor_linker_config_file))
+    $(call add_json_str_array,event_log_tags_file,$(event_log_tags_file))
+    $(call add_json_str_array,PARTITION_COMPAT_SYMLINKS,$(PARTITION_COMPAT_SYMLINKS))
+    $(call add_json_str_array,ALL_FLAGS_FILES,$(ALL_FLAGS_FILES))
+    $(call add_json_str_array,ALL_ROOTDIR_SYMLINKS,$(ALL_ROOTDIR_SYMLINKS))
+  $(call end_json_map)
+$(call json_end)
+
+_CONFIG_1_JSON := $(SOONG_OUT_DIR)/soong_api/$(TARGET_PRODUCT)/config-1.json
+_CONFIG_2_JSON := $(SOONG_OUT_DIR)/soong_api/$(TARGET_PRODUCT)/config-2.json
+_config_2_json := \
+  $(shell mkdir -p $(dir $(_CONFIG_2_JSON))) \
+  $(file >$(_CONFIG_2_JSON),$(json_contents))
+
+# Update soong_api.zip with make-modules.json, config-*.json only if contents changed
+_SOONG_API_DIR := $(SOONG_OUT_DIR)/soong_api/$(TARGET_PRODUCT)
+_SOONG_API_ZIP := $(_SOONG_API_DIR)/soong_api.zip
+_SOONG_API_TMP_DIR := $(_SOONG_API_DIR)/tmp
+_update_soong_api_zip := $(shell \
+  rm -fr $(_SOONG_API_TMP_DIR) && mkdir -p $(_SOONG_API_TMP_DIR) && \
+  unzip -qj $(_SOONG_API_ZIP) make-modules.json config-1.json config-2.json -d $(_SOONG_API_TMP_DIR) 2>/dev/null; \
+  if [ $$? -eq 0 ] && \
+     cmp -s $(_SOONG_API_TMP_DIR)/make-modules.json $(_MAKE_MODULES_JSON) && \
+     cmp -s $(_SOONG_API_TMP_DIR)/config-1.json $(_CONFIG_1_JSON) && \
+     cmp -s $(_SOONG_API_TMP_DIR)/config-2.json $(_CONFIG_2_JSON); then \
+       STATUS=0; \
+  else \
+       zip -1 -qj $(_SOONG_API_ZIP) $(_MAKE_MODULES_JSON) $(dir $(_CONFIG_2_JSON))/config-*.json; \
+       STATUS=$$?; \
+  fi; \
+  rm -rf $(_MAKE_MODULES_JSON) $(_CONFIG_1_JSON) $(_CONFIG_2_JSON) $(_SOONG_API_TMP_DIR); \
+  exit $$STATUS \
+)
 
 ifneq ($(.SHELLSTATUS),0)
-  $(error $(_make_metadata_soong_integration))
+  $(error $(_update_soong_api_zip))
 endif
 
 # ==============================================================================
 # End Soong API Integration (Analysis-Time)
 # ==============================================================================
-# -----------------------------------------------------------------
 
 # Remove the always_dirty_file.txt whenever the makefile is evaluated
 $(shell rm -f $(PRODUCT_OUT)/always_dirty_file.txt)

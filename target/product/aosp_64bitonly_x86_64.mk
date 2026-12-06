@@ -71,3 +71,5 @@ PRODUCT_NAME := aosp_64bitonly_x86_64
 PRODUCT_DEVICE := generic_64bitonly_x86_64
 PRODUCT_BRAND := Android
 PRODUCT_MODEL := AOSP on x86_64 App
+
+PRODUCT_ENABLE_UFFD_GC := true

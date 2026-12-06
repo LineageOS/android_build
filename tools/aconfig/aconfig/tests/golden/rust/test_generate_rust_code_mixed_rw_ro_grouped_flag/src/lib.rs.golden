@@ -1,0 +1,97 @@
+//! codegenerated rust flag lib
+use aconfig_storage_read_api::{Mmap, AconfigStorageError, StorageFileType, PackageReadContext, get_boolean_flag_value, get_int64_flag_value, get_package_read_context};
+use aconfig_storage_read_api::mapped_file::get_mapped_file;
+use std::path::Path;
+use std::io::Write;
+use std::sync::{LazyLock, OnceLock};
+use log::{log, LevelFilter, Level};
+
+/// flag provider
+pub struct FlagProvider {
+    pub storage_dir: String,
+    flag_val_map: OnceLock<Result<Mmap, AconfigStorageError>>,
+    package_context: OnceLock<Result<Option<PackageReadContext>, AconfigStorageError>>,
+    COM_ANDROID_ACONFIG_TEST_GROUP_package_context: OnceLock<Result<Option<PackageReadContext>, AconfigStorageError>>,
+    cache_rw_grouped_flag: OnceLock<bool>,
+}
+
+impl FlagProvider {
+    /// create flag provider
+    pub fn new() -> Self {
+        Self::new_with_storage_dir("/metadata/aconfig")
+    }
+
+    /// create flag provider with custom storage directory for internal testing
+    pub fn new_with_storage_dir(storage_dir: &str) -> Self {
+        Self {
+            storage_dir: storage_dir.to_string(),
+            flag_val_map: OnceLock::new(),
+            package_context: OnceLock::new(),
+            COM_ANDROID_ACONFIG_TEST_GROUP_package_context: OnceLock::new(),
+            cache_rw_grouped_flag: OnceLock::new(),
+        }
+    }
+
+
+    /// query flag ro_grouped_flag
+    pub fn ro_grouped_flag(&self) -> bool {
+        true
+    }
+
+    /// query flag rw_grouped_flag
+    pub fn rw_grouped_flag(&self) -> bool {
+        *self.cache_rw_grouped_flag.get_or_init(|| {
+            unsafe {
+                let package_context = self.COM_ANDROID_ACONFIG_TEST_GROUP_package_context.get_or_init(|| {
+                    let package_map = get_mapped_file(&self.storage_dir, "system", StorageFileType::PackageMap)?;
+                    get_package_read_context(&package_map, "com.android.aconfig.test.group")
+                });
+
+                let flag_val_map = match self.flag_val_map.get_or_init(|| {
+                    get_mapped_file(&self.storage_dir, "system", StorageFileType::FlagVal)
+                }) {
+                    Ok(m) => m,
+                    Err(err) => {
+                        log!(Level::Error, "aconfig_rust_codegen: error: {err}");
+                        return true;
+                    }
+                };
+
+                let context = match package_context {
+                    Ok(Some(c)) => c,
+                    _ => {
+                        log!(Level::Error, "no context found for package com.android.aconfig.test.group");
+                        return true;
+                    }
+                };
+
+                get_boolean_flag_value(flag_val_map, context.boolean_start_index + 0)
+                    .unwrap_or(true)
+            }
+        })
+    }
+
+
+}
+
+/// flag provider
+pub static PROVIDER: LazyLock<FlagProvider> = LazyLock::new(|| FlagProvider::new());
+
+/// internal testing factory
+pub fn get_flag_provider_for_internal_testing(storage_dir: &str) -> FlagProvider {
+    FlagProvider::new_with_storage_dir(storage_dir)
+}
+
+
+/// query flag ro_grouped_flag
+#[inline(always)]
+pub fn ro_grouped_flag() -> bool {
+    true
+}
+
+/// query flag rw_grouped_flag
+#[inline(always)]
+pub fn rw_grouped_flag() -> bool {
+    PROVIDER.rw_grouped_flag()
+}
+

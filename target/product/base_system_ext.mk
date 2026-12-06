@@ -15,6 +15,12 @@
 #
 
 # Base modules and settings for the system_ext partition.
+#
+# When adding a module to this block, you must also add it to the deps of the
+# `system_ext_image_defaults` module in target/product/generic/Android.bp.
+# See tools/filelistdiff/README.md for more details.
+#
+# LINT.IfChange
 PRODUCT_PACKAGES += \
     build_flag_system_ext \
     fs_config_dirs_system_ext \
@@ -26,15 +32,14 @@ PRODUCT_PACKAGES += \
     system_ext_manifest.xml \
     system_ext-build.prop \
 
-# Base modules when shipping api level is less than or equal to 34
-PRODUCT_PACKAGES_SHIPPING_API_LEVEL_34 += \
-    hwservicemanager \
-    android.hidl.allocator@1.0-service \
-    android.hidl.memory@1.0-impl \
-
 # AppFunction Extensions
 ifeq (,$(RELEASE_REMOVE_APPFUNCTION_SIDECAR))
     $(call inherit-product, $(SRC_TARGET_DIR)/product/app_function_extensions.mk)
+endif
+
+# Safety Evaluator System Extension
+ifeq ($(RELEASE_SAFETY_EVALUATOR_EXTENSION),true)
+    $(call inherit-product, $(SRC_TARGET_DIR)/product/safety_evaluator_extensions.mk)
 endif
 
 ifeq ($(RELEASE_DISABLE_WIFICOND),true)
@@ -45,3 +50,10 @@ else
     # Include wificond if the RELEASE_DISABLE_WIFICOND build flag is false
     PRODUCT_PACKAGES += wificond
 endif
+# LINT.ThenChange(/target/product/generic/Android.bp)
+
+# Base modules when shipping api level is less than or equal to 34
+PRODUCT_PACKAGES_SHIPPING_API_LEVEL_34 += \
+    hwservicemanager \
+    android.hidl.allocator@1.0-service \
+    android.hidl.memory@1.0-impl \

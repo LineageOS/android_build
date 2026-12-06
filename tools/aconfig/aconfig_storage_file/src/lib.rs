@@ -58,13 +58,33 @@ use crate::AconfigStorageError::{
     BytesParseFail, HashTableSizeLimit, InvalidFlagValueType, InvalidStoredFlagType,
 };
 
+/// The minimum file version that supports integer flags.
+pub const INT_FLAG_MIN_VERSION: u32 = 4;
+
 /// The max storage file version from which we can safely read/write. May be
 /// experimental.
-pub const MAX_SUPPORTED_FILE_VERSION: u32 = if cfg!(enable_parse_v4) { 4 } else { 3 } as u32;
+pub const MAX_SUPPORTED_FILE_VERSION: u32 =
+    if cfg!(enable_parse_v4) { INT_FLAG_MIN_VERSION } else { 3 } as u32;
 
 /// The newest fully-released version. Unless otherwise specified, this is the
 /// version we will write.
 pub const DEFAULT_FILE_VERSION: u32 = 2;
+
+/// Verify integer flag support and return structured storage errors.
+pub fn check_int_flag_support(version: u32) -> Result<(), AconfigStorageError> {
+    if !cfg!(enable_parse_v4) {
+        return Err(AconfigStorageError::HigherStorageFileVersion(anyhow!(
+            "enable_parse_v4 flag is not enabled in this build"
+        )));
+    }
+    if version < INT_FLAG_MIN_VERSION {
+        return Err(AconfigStorageError::HigherStorageFileVersion(anyhow!(
+            "ints are not supported before version {}",
+            INT_FLAG_MIN_VERSION
+        )));
+    }
+    Ok(())
+}
 
 /// Good hash table prime number
 pub(crate) const HASH_PRIMES: [u32; 29] = [
@@ -587,9 +607,6 @@ mod tests {
         create_test_package_table, write_bytes_to_temp_file,
     };
 
-    // TODO(b/439864800): Extend test_list_flag() and test_list_flag_with_info() to
-    // verify v4 storage.
-
     #[test]
     // this test point locks down the flag list api
     fn test_list_flag() {
@@ -762,6 +779,234 @@ mod tests {
                 flag_name: String::from("enabled_rw"),
                 value_type: StoredFlagType::ReadWriteBoolean,
                 flag_value: String::from("true"),
+                is_readwrite: true,
+                has_server_override: false,
+                has_local_override: false,
+            },
+        ];
+        assert_eq!(flags, expected);
+    }
+
+    #[test]
+    #[cfg(enable_parse_v4)]
+    fn test_list_flag_v4() {
+        let package_table =
+            write_bytes_to_temp_file(&create_test_package_table(4).into_bytes()).unwrap();
+        let flag_table = write_bytes_to_temp_file(&create_test_flag_table(4).into_bytes()).unwrap();
+        let flag_value_list =
+            write_bytes_to_temp_file(&create_test_flag_value_list(4).into_bytes()).unwrap();
+
+        let package_table_path = package_table.path().display().to_string();
+        let flag_table_path = flag_table.path().display().to_string();
+        let flag_value_list_path = flag_value_list.path().display().to_string();
+
+        let flags =
+            list_flags(&package_table_path, &flag_table_path, &flag_value_list_path).unwrap();
+        let expected = [
+            FlagValueSummary {
+                package_name: String::from("com.android.aconfig.storage.test_1"),
+                flag_name: String::from("disabled_rw"),
+                value_type: StoredFlagType::ReadWriteBoolean,
+                flag_value: String::from("false"),
+            },
+            FlagValueSummary {
+                package_name: String::from("com.android.aconfig.storage.test_1"),
+                flag_name: String::from("enabled_ro"),
+                value_type: StoredFlagType::ReadOnlyBoolean,
+                flag_value: String::from("true"),
+            },
+            FlagValueSummary {
+                package_name: String::from("com.android.aconfig.storage.test_1"),
+                flag_name: String::from("enabled_rw"),
+                value_type: StoredFlagType::ReadWriteBoolean,
+                flag_value: String::from("true"),
+            },
+            FlagValueSummary {
+                package_name: String::from("com.android.aconfig.storage.test_2"),
+                flag_name: String::from("disabled_rw"),
+                value_type: StoredFlagType::ReadWriteBoolean,
+                flag_value: String::from("false"),
+            },
+            FlagValueSummary {
+                package_name: String::from("com.android.aconfig.storage.test_2"),
+                flag_name: String::from("enabled_fixed_ro"),
+                value_type: StoredFlagType::FixedReadOnlyBoolean,
+                flag_value: String::from("true"),
+            },
+            FlagValueSummary {
+                package_name: String::from("com.android.aconfig.storage.test_2"),
+                flag_name: String::from("enabled_ro"),
+                value_type: StoredFlagType::ReadOnlyBoolean,
+                flag_value: String::from("true"),
+            },
+            FlagValueSummary {
+                package_name: String::from("com.android.aconfig.storage.test_2"),
+                flag_name: String::from("rw_int"),
+                value_type: StoredFlagType::ReadWriteInt64,
+                flag_value: String::from("42"),
+            },
+            FlagValueSummary {
+                package_name: String::from("com.android.aconfig.storage.test_4"),
+                flag_name: String::from("enabled_fixed_ro"),
+                value_type: StoredFlagType::FixedReadOnlyBoolean,
+                flag_value: String::from("true"),
+            },
+            FlagValueSummary {
+                package_name: String::from("com.android.aconfig.storage.test_4"),
+                flag_name: String::from("enabled_rw"),
+                value_type: StoredFlagType::ReadWriteBoolean,
+                flag_value: String::from("true"),
+            },
+            FlagValueSummary {
+                package_name: String::from("com.android.aconfig.storage.test_4"),
+                flag_name: String::from("fixed_ro_int"),
+                value_type: StoredFlagType::FixedReadOnlyInt64,
+                flag_value: String::from("0"),
+            },
+            FlagValueSummary {
+                package_name: String::from("com.android.aconfig.storage.test_int"),
+                flag_name: String::from("ro_int"),
+                value_type: StoredFlagType::ReadOnlyInt64,
+                flag_value: String::from("-100"),
+            },
+            FlagValueSummary {
+                package_name: String::from("com.android.aconfig.storage.test_int"),
+                flag_name: String::from("rw_int"),
+                value_type: StoredFlagType::ReadWriteInt64,
+                flag_value: String::from("12345"),
+            },
+        ];
+        assert_eq!(flags, expected);
+    }
+
+    #[test]
+    #[cfg(enable_parse_v4)]
+    fn test_list_flag_with_info_v4() {
+        let package_table =
+            write_bytes_to_temp_file(&create_test_package_table(4).into_bytes()).unwrap();
+        let flag_table = write_bytes_to_temp_file(&create_test_flag_table(4).into_bytes()).unwrap();
+        let flag_value_list =
+            write_bytes_to_temp_file(&create_test_flag_value_list(4).into_bytes()).unwrap();
+        let flag_info_list =
+            write_bytes_to_temp_file(&create_test_flag_info_list(4).into_bytes()).unwrap();
+
+        let package_table_path = package_table.path().display().to_string();
+        let flag_table_path = flag_table.path().display().to_string();
+        let flag_value_list_path = flag_value_list.path().display().to_string();
+        let flag_info_list_path = flag_info_list.path().display().to_string();
+
+        let flags = list_flags_with_info(
+            &package_table_path,
+            &flag_table_path,
+            &flag_value_list_path,
+            &flag_info_list_path,
+        )
+        .unwrap();
+        let expected = [
+            FlagValueAndInfoSummary {
+                package_name: String::from("com.android.aconfig.storage.test_1"),
+                flag_name: String::from("disabled_rw"),
+                value_type: StoredFlagType::ReadWriteBoolean,
+                flag_value: String::from("false"),
+                is_readwrite: true,
+                has_server_override: false,
+                has_local_override: false,
+            },
+            FlagValueAndInfoSummary {
+                package_name: String::from("com.android.aconfig.storage.test_1"),
+                flag_name: String::from("enabled_ro"),
+                value_type: StoredFlagType::ReadOnlyBoolean,
+                flag_value: String::from("true"),
+                is_readwrite: false,
+                has_server_override: false,
+                has_local_override: false,
+            },
+            FlagValueAndInfoSummary {
+                package_name: String::from("com.android.aconfig.storage.test_1"),
+                flag_name: String::from("enabled_rw"),
+                value_type: StoredFlagType::ReadWriteBoolean,
+                flag_value: String::from("true"),
+                is_readwrite: true,
+                has_server_override: false,
+                has_local_override: false,
+            },
+            FlagValueAndInfoSummary {
+                package_name: String::from("com.android.aconfig.storage.test_2"),
+                flag_name: String::from("disabled_rw"),
+                value_type: StoredFlagType::ReadWriteBoolean,
+                flag_value: String::from("false"),
+                is_readwrite: true,
+                has_server_override: false,
+                has_local_override: false,
+            },
+            FlagValueAndInfoSummary {
+                package_name: String::from("com.android.aconfig.storage.test_2"),
+                flag_name: String::from("enabled_fixed_ro"),
+                value_type: StoredFlagType::FixedReadOnlyBoolean,
+                flag_value: String::from("true"),
+                is_readwrite: false,
+                has_server_override: false,
+                has_local_override: false,
+            },
+            FlagValueAndInfoSummary {
+                package_name: String::from("com.android.aconfig.storage.test_2"),
+                flag_name: String::from("enabled_ro"),
+                value_type: StoredFlagType::ReadOnlyBoolean,
+                flag_value: String::from("true"),
+                is_readwrite: false,
+                has_server_override: false,
+                has_local_override: false,
+            },
+            FlagValueAndInfoSummary {
+                package_name: String::from("com.android.aconfig.storage.test_2"),
+                flag_name: String::from("rw_int"),
+                value_type: StoredFlagType::ReadWriteInt64,
+                flag_value: String::from("42"),
+                is_readwrite: true,
+                has_server_override: false,
+                has_local_override: false,
+            },
+            FlagValueAndInfoSummary {
+                package_name: String::from("com.android.aconfig.storage.test_4"),
+                flag_name: String::from("enabled_fixed_ro"),
+                value_type: StoredFlagType::FixedReadOnlyBoolean,
+                flag_value: String::from("true"),
+                is_readwrite: false,
+                has_server_override: false,
+                has_local_override: false,
+            },
+            FlagValueAndInfoSummary {
+                package_name: String::from("com.android.aconfig.storage.test_4"),
+                flag_name: String::from("enabled_rw"),
+                value_type: StoredFlagType::ReadWriteBoolean,
+                flag_value: String::from("true"),
+                is_readwrite: true,
+                has_server_override: false,
+                has_local_override: false,
+            },
+            FlagValueAndInfoSummary {
+                package_name: String::from("com.android.aconfig.storage.test_4"),
+                flag_name: String::from("fixed_ro_int"),
+                value_type: StoredFlagType::FixedReadOnlyInt64,
+                flag_value: String::from("0"),
+                is_readwrite: false,
+                has_server_override: false,
+                has_local_override: false,
+            },
+            FlagValueAndInfoSummary {
+                package_name: String::from("com.android.aconfig.storage.test_int"),
+                flag_name: String::from("ro_int"),
+                value_type: StoredFlagType::ReadOnlyInt64,
+                flag_value: String::from("-100"),
+                is_readwrite: false,
+                has_server_override: false,
+                has_local_override: false,
+            },
+            FlagValueAndInfoSummary {
+                package_name: String::from("com.android.aconfig.storage.test_int"),
+                flag_name: String::from("rw_int"),
+                value_type: StoredFlagType::ReadWriteInt64,
+                flag_value: String::from("12345"),
                 is_readwrite: true,
                 has_server_override: false,
                 has_local_override: false,

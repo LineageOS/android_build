@@ -1,0 +1,20 @@
+package com.android.aconfig.test;
+
+@android.annotation.Hide
+public final class Flags {
+
+    @android.annotation.Hide
+    public static final String FLAG_MEMBER_FLAG = "com.android.aconfig.test.member_flag";
+    @android.annotation.Hide
+    public static final String FLAG_NON_GROUPED_FLAG = "com.android.aconfig.test.non_grouped_flag";
+
+    public static boolean memberFlag() {
+        return FEATURE_FLAGS.memberFlag();
+    }
+
+    public static boolean nonGroupedFlag() {
+        return FEATURE_FLAGS.nonGroupedFlag();
+    }
+
+    private static FeatureFlags FEATURE_FLAGS = new FeatureFlagsImpl();
+}

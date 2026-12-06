@@ -1,0 +1,18 @@
+package com.android.aconfig.test;
+
+@android.annotation.Hide
+public final class FeatureFlagsImpl implements FeatureFlags {
+
+    @Override
+    public boolean roGroupedFlag() {
+        throw new UnsupportedOperationException(
+            "Method is not implemented.");
+    }
+
+    @Override
+    public boolean roNonGroupedFlag() {
+        throw new UnsupportedOperationException(
+            "Method is not implemented.");
+    }
+
+}

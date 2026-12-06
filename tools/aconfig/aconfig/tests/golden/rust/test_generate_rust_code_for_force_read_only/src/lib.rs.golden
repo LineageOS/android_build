@@ -1,0 +1,131 @@
+//! codegenerated rust flag lib
+use aconfig_storage_read_api::{Mmap, AconfigStorageError, StorageFileType, PackageReadContext, get_boolean_flag_value, get_int64_flag_value, get_package_read_context};
+use aconfig_storage_read_api::mapped_file::get_mapped_file;
+use std::path::Path;
+use std::io::Write;
+use std::sync::{LazyLock, OnceLock};
+use log::{log, LevelFilter, Level};
+
+/// flag provider
+pub struct FlagProvider {
+    pub storage_dir: String,
+    flag_val_map: OnceLock<Result<Mmap, AconfigStorageError>>,
+    package_context: OnceLock<Result<Option<PackageReadContext>, AconfigStorageError>>,
+}
+
+impl FlagProvider {
+    /// create flag provider
+    pub fn new() -> Self {
+        Self::new_with_storage_dir("/metadata/aconfig")
+    }
+
+    /// create flag provider with custom storage directory for internal testing
+    pub fn new_with_storage_dir(storage_dir: &str) -> Self {
+        Self {
+            storage_dir: storage_dir.to_string(),
+            flag_val_map: OnceLock::new(),
+            package_context: OnceLock::new(),
+        }
+    }
+
+
+    /// query flag disabled_ro
+    pub fn disabled_ro(&self) -> bool {
+        false
+    }
+
+    /// query flag disabled_rw
+    pub fn disabled_rw(&self) -> bool {
+        false
+    }
+
+    /// query flag disabled_rw_in_other_namespace
+    pub fn disabled_rw_in_other_namespace(&self) -> bool {
+        false
+    }
+
+    /// query flag enabled_fixed_ro
+    pub fn enabled_fixed_ro(&self) -> bool {
+        true
+    }
+
+    /// query flag enabled_ro
+    pub fn enabled_ro(&self) -> bool {
+        true
+    }
+
+    /// query flag enabled_rw
+    pub fn enabled_rw(&self) -> bool {
+        true
+    }
+
+    /// query flag ro_int_flag
+    pub fn ro_int_flag(&self) -> i64 {
+        -11
+    }
+
+    /// query flag rw_int_flag
+    pub fn rw_int_flag(&self) -> i64 {
+        44
+    }
+
+
+}
+
+/// flag provider
+pub static PROVIDER: LazyLock<FlagProvider> = LazyLock::new(|| FlagProvider::new());
+
+/// internal testing factory
+pub fn get_flag_provider_for_internal_testing(storage_dir: &str) -> FlagProvider {
+    FlagProvider::new_with_storage_dir(storage_dir)
+}
+
+
+/// query flag disabled_ro
+#[inline(always)]
+pub fn disabled_ro() -> bool {
+    false
+}
+
+/// query flag disabled_rw
+#[inline(always)]
+pub fn disabled_rw() -> bool {
+    false
+}
+
+/// query flag disabled_rw_in_other_namespace
+#[inline(always)]
+pub fn disabled_rw_in_other_namespace() -> bool {
+    false
+}
+
+/// query flag enabled_fixed_ro
+#[inline(always)]
+pub fn enabled_fixed_ro() -> bool {
+    true
+}
+
+/// query flag enabled_ro
+#[inline(always)]
+pub fn enabled_ro() -> bool {
+    true
+}
+
+/// query flag enabled_rw
+#[inline(always)]
+pub fn enabled_rw() -> bool {
+    true
+}
+
+/// query flag ro_int_flag
+#[inline(always)]
+pub fn ro_int_flag() -> i64 {
+    -11
+}
+
+/// query flag rw_int_flag
+#[inline(always)]
+pub fn rw_int_flag() -> i64 {
+    44
+}
+

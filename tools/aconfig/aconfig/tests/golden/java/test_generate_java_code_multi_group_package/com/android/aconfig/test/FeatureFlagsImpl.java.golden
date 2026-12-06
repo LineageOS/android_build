@@ -1,0 +1,75 @@
+package com.android.aconfig.test;
+
+import android.os.flagging.PlatformAconfigPackageInternal;
+import android.util.Log;
+@android.annotation.Hide
+public final class FeatureFlagsImpl implements FeatureFlags {
+    private static final String TAG = "FeatureFlagsImpl";
+    private static volatile boolean isCached = false;
+
+    private static boolean memberFlag1 = true;
+    private static boolean memberFlag2 = true;
+
+    private void init() {
+
+        PlatformAconfigPackageInternal reader = null;
+        try {
+
+            reader = PlatformAconfigPackageInternal.load("com.android.aconfig.test", 0x5081CE7221C77064L);
+        } catch (Exception e) {
+            Log.e(TAG, e.toString());
+        } catch (LinkageError e) {
+            Log.e(TAG, e.toString());
+        }
+        PlatformAconfigPackageInternal com_android_aconfig_test_group_aReader = null;
+        try {
+
+            com_android_aconfig_test_group_aReader = PlatformAconfigPackageInternal.load("com.android.aconfig.test.group_a", 0x4E62E4F6F9D6D6F9L);
+        } catch (Exception e) {
+            Log.e(TAG, "failed to load group package com.android.aconfig.test.group_a: " + e.toString());
+        } catch (LinkageError e) {
+            Log.e(TAG, "failed to load group package com.android.aconfig.test.group_a: " + e.toString());
+        }
+        PlatformAconfigPackageInternal com_android_aconfig_test_group_bReader = null;
+        try {
+
+            com_android_aconfig_test_group_bReader = PlatformAconfigPackageInternal.load("com.android.aconfig.test.group_b", 0xDBE5A42D68654B1CL);
+        } catch (Exception e) {
+            Log.e(TAG, "failed to load group package com.android.aconfig.test.group_b: " + e.toString());
+        } catch (LinkageError e) {
+            Log.e(TAG, "failed to load group package com.android.aconfig.test.group_b: " + e.toString());
+        }
+
+        try {
+            if (com_android_aconfig_test_group_aReader != null) {
+                memberFlag1 = com_android_aconfig_test_group_aReader.getBooleanFlagValue(0);
+            }
+            if (com_android_aconfig_test_group_bReader != null) {
+                memberFlag2 = com_android_aconfig_test_group_bReader.getBooleanFlagValue(0);
+            }
+        } catch (Exception e) {
+            Log.e(TAG, e.toString());
+        } catch (LinkageError e) {
+            Log.e(TAG, e.toString());
+        }
+
+        isCached = true;
+    }
+
+    @Override
+    public boolean memberFlag1() {
+        if (!isCached) {
+            init();
+        }
+        return memberFlag1;
+    }
+
+    @Override
+    public boolean memberFlag2() {
+        if (!isCached) {
+            init();
+        }
+        return memberFlag2;
+    }
+
+}

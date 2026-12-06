@@ -1,0 +1,38 @@
+#include "com_android_aconfig_test.h"
+
+
+
+
+namespace com::android::aconfig::test {
+
+
+    class flag_provider : public flag_provider_interface {
+    public:
+        flag_provider() = default;
+        flag_provider(const std::string&) {}
+        virtual ~flag_provider() = default;
+        virtual bool ro_grouped_flag() override {
+            return true;
+        }
+        virtual bool ro_non_grouped_flag() override {
+            return true;
+        }
+    };
+
+    std::unique_ptr<flag_provider_interface> get_flag_provider_for_internal_testing(const std::string& storage_dir) {
+        return std::make_unique<flag_provider>(storage_dir);
+    }
+
+    static flag_provider_interface* get_provider_instance() {
+        static flag_provider* instance_ = new flag_provider();
+        return instance_;
+    }
+
+    std::unique_ptr<flag_provider_interface> provider_(get_provider_instance());
+}
+bool com_android_aconfig_test_ro_grouped_flag() {
+    return true;
+}
+bool com_android_aconfig_test_ro_non_grouped_flag() {
+    return true;
+}

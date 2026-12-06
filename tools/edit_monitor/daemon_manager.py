@@ -88,8 +88,11 @@ class DaemonManager:
     pid_file_dir = pathlib.Path(tempfile.gettempdir()).joinpath("edit_monitor")
     pid_file_dir.mkdir(parents=True, exist_ok=True)
     self.pid_file_path = self._get_pid_file_path(pid_file_dir)
-    self.block_sign = pathlib.Path(tempfile.gettempdir()).joinpath(
+    self.global_block_sign = pathlib.Path(tempfile.gettempdir()).joinpath(
         BLOCK_SIGN_FILE
+    )
+    self.local_block_sign = pathlib.Path(self.source_root).joinpath(
+        f".{BLOCK_SIGN_FILE}"
     )
 
   def start(self):
@@ -103,7 +106,7 @@ class DaemonManager:
       logging.warning("Edit monitor is disabled, exiting...")
       return
 
-    if self.block_sign.exists():
+    if self.global_block_sign.exists() or self.local_block_sign.exists():
       logging.warning("Block sign found, exiting...")
       return
 
@@ -291,7 +294,7 @@ class DaemonManager:
 
     try:
       # First places a block sign to prevent any edit monitor process to start.
-      self.block_sign.touch()
+      self.global_block_sign.touch()
     except (FileNotFoundError, PermissionError, OSError):
       logging.exception("Failed to place the block sign")
 

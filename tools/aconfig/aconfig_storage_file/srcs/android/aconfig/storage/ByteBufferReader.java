@@ -67,6 +67,10 @@ public class ByteBufferReader {
         return Byte.toUnsignedInt(mByteBuffer.get(i));
     }
 
+    public long readLong(int i) {
+        return mByteBuffer.getLong(i);
+    }
+
     public void position(int newPosition) {
         mPosition = newPosition;
     }

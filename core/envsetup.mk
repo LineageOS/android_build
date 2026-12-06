@@ -142,10 +142,30 @@ endif
 # BUILD_OS is the real host doing the build.
 BUILD_OS := $(HOST_OS)
 
+# HOST_ARCH
+ifneq (,$(findstring x86_64,$(UNAME)))
+  HOST_ARCH := x86_64
+  HOST_2ND_ARCH := x86
+  HOST_IS_64_BIT := true
+else ifneq (,$(findstring Darwin arm64,$(UNAME)))
+  # Pretend Darwin arm64 is x86_64 for now
+  HOST_ARCH := x86_64
+  HOST_IS_64_BIT := true
+else ifneq (,$(findstring Linux aarch64,$(UNAME)))
+  HOST_ARCH := arm64
+  HOST_2ND_ARCH :=
+  HOST_IS_64_BIT := true
+else ifneq (,$(findstring i686,$(UNAME))$(findstring x86,$(UNAME)))
+$(error Building on a 32-bit x86 host is not supported: $(UNAME)!)
+endif
+
 # We can do the cross-build only on Linux
 ifeq ($(HOST_OS),linux)
+  # Windows host_cross OS is not supported for linux arm64
+  ifeq ($(HOST_ARCH),arm64)
+    # pass
   # Windows has been the default host_cross OS
-  ifeq (,$(filter-out windows,$(HOST_CROSS_OS)))
+  else ifeq (,$(filter-out windows,$(HOST_CROSS_OS)))
     # We can only create static host binaries for Linux, so if static host
     # binaries are requested, turn off Windows cross-builds.
     ifeq ($(BUILD_HOST_static),)
@@ -171,20 +191,13 @@ ifeq ($(HOST_OS),)
 $(error Unable to determine HOST_OS from uname -sm: $(UNAME)!)
 endif
 
-# HOST_ARCH
-ifneq (,$(findstring x86_64,$(UNAME)))
-  HOST_ARCH := x86_64
-  HOST_2ND_ARCH := x86
-  HOST_IS_64_BIT := true
-else
-ifneq (,$(findstring i686,$(UNAME))$(findstring x86,$(UNAME)))
-$(error Building on a 32-bit x86 host is not supported: $(UNAME)!)
-endif
-endif
-
 ifeq ($(HOST_OS),darwin)
   # Mac no longer supports 32-bit executables
   HOST_2ND_ARCH :=
+endif
+
+ifeq ($(HOST_ARCH),)
+$(error Unable to determine HOST_ARCH from uname -sm: $(UNAME)!)
 endif
 
 HOST_2ND_ARCH_VAR_PREFIX := 2ND_
@@ -229,10 +242,6 @@ endif
 BUILD_ARCH := $(HOST_ARCH)
 BUILD_2ND_ARCH := $(HOST_2ND_ARCH)
 
-ifeq ($(HOST_ARCH),)
-$(error Unable to determine HOST_ARCH from uname -sm: $(UNAME)!)
-endif
-
 # the host build defaults to release, and it must be release or debug
 ifeq ($(HOST_BUILD_TYPE),)
 HOST_BUILD_TYPE := release
@@ -245,7 +254,12 @@ endif
 endif
 
 # We don't want to move all the prebuilt host tools to a $(HOST_OS)-x86_64 dir.
-HOST_PREBUILT_ARCH := x86
+ifeq ($(HOST_ARCH),x86_64)
+  HOST_PREBUILT_ARCH := x86
+else
+  HOST_PREBUILT_ARCH := $(HOST_ARCH)
+endif
+
 # This is the standard way to name a directory containing prebuilt host
 # objects. E.g., prebuilt/$(HOST_PREBUILT_TAG)/cc
 # This must match the logic in get_host_prebuilt_prefix in envsetup.sh
@@ -265,6 +279,7 @@ TARGET_COPY_OUT_VENDOR_DEBUG_RAMDISK := vendor_debug_ramdisk
 TARGET_COPY_OUT_TEST_HARNESS_RAMDISK := test_harness_ramdisk
 TARGET_COPY_OUT_ROOT := root
 TARGET_COPY_OUT_RECOVERY := recovery
+TARGET_COPY_OUT_OTA_RECOVERY := ota_recovery_ramdisk
 # The directory used for optional partitions depend on the BoardConfig, so
 # they're defined to placeholder values here and swapped after reading the
 # BoardConfig, to be either the partition dir, or a subdir within 'system'.
@@ -372,6 +387,18 @@ TARGET_BUILD_TYPE := release
 endif
 
 include $(BUILD_SYSTEM)/product_validation_checks.mk
+
+# If the host is linux-arm64 (which is implicitly linux_musl-arm64) and
+# the cross host is also linux_musl-arm64 (which can happen if the product
+# explicitly configures it) then clear out the cross host to avoid a
+# conflict.
+ifeq ($(HOST_OS)-$(HOST_ARCH),linux-arm64)
+  ifeq ($(HOST_CROSS_OS)-$(HOST_CROSS_ARCH),linux_musl-arm64)
+    HOST_CROSS_OS :=
+    HOST_CROSS_ARCH :=
+    HOST_CROSS_2ND_ARCH :=
+  endif
+endif
 
 # ---------------------------------------------------------------
 # figure out the output directories
@@ -1023,6 +1050,11 @@ TARGET_RECOVERY_ROOT_OUT := $(TARGET_RECOVERY_OUT)/root
 .KATI_READONLY := \
   TARGET_RECOVERY_OUT \
   TARGET_RECOVERY_ROOT_OUT
+
+TARGET_OTA_RECOVERY_OUT := $(PRODUCT_OUT)/$(TARGET_COPY_OUT_OTA_RECOVERY)
+.KATI_READONLY := \
+  TARGET_OTA_RECOVERY_OUT \
+
 
 TARGET_SYSLOADER_OUT := $(PRODUCT_OUT)/sysloader
 TARGET_SYSLOADER_ROOT_OUT := $(TARGET_SYSLOADER_OUT)/root

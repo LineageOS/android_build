@@ -19,12 +19,10 @@ if test -e "$TOP/prebuilts/abi-dumps/ndk/$MAJOR"; then
     return
 fi
 
-# TODO: Use sdk_finalization ?
+# TODO: Use $RELEASE_CONFIG ?
 TARGET_RELEASE=trunk_staging
 
-set_build_flags $TARGET_RELEASE \
-    RELEASE_PLATFORM_SDK_VERSION=$MAJOR \
-    RELEASE_PLATFORM_SDK_VERSION_FULL=$MAJOR.$MINOR
+temp_set_sdk_version_full "$MAJOR" "$MINOR"
 
 $TOP/development/tools/ndk/update_ndk_abi.sh
 git_commit prebuilts/abi-dumps/ndk <<EOF
@@ -57,8 +55,4 @@ Test: N/A
 Flag: NONE platform SDK finalization
 EOF
 
-project=$(get_project_for_release $TARGET_RELEASE)
-pushd $TOP/$project
-git checkout goog/main
-git branch -D $BRANCH
-popd
+cleanup_temp_overrides

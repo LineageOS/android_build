@@ -137,8 +137,13 @@ function _get_build_var_cached()
 function get_host_prebuilt_prefix
 {
   local un=$(uname)
+  local machine=$(uname -m)
   if [[ $un == "Linux" ]] ; then
-    echo linux-x86
+    if [[ $machine == "aarch64" ]] ; then
+      echo linux-arm64
+    else
+      echo linux-x86
+    fi
   elif [[ $un == "Darwin" ]] ; then
     echo darwin-x86
   else
@@ -913,14 +918,14 @@ function fastboot() {
     run_tool_with_logging "FASTBOOT" $FASTBOOT "${@}"
 }
 
-function flashall()
-{
-    local T=$(gettop)
-    if [ "$T" ]; then
-        "$T/vendor/google/tools/flashall" "$@"
-    else
-        echo "Couldn't locate the top of the tree.  Try setting TOP."
+function acloud() {
+    local ACLOUD=$(command which acloud)
+    if [ -z "$ACLOUD" ]; then
+        echo "Command acloud not found; try lunch (and building) first?"
+        return 1
     fi
+    # Support tool event logging for acloud command.
+    run_tool_with_logging "ACLOUD" $ACLOUD "${@}"
 }
 
 # communicate with a running device or emulator, set up necessary state,
@@ -1045,7 +1050,7 @@ function gomod() {
 
 function _complete_android_module_names() {
     local word=${COMP_WORDS[COMP_CWORD]}
-    COMPREPLY=( $(allmod | grep -E "^$word") )
+    COMPREPLY=( $(allmod | LC_ALL=C grep -iE "^$word") )
 }
 
 function get_make_command()
@@ -1080,18 +1085,14 @@ function enable_zsh_completion() {
 }
 
 function validate_current_shell() {
-    local current_sh="$(ps -o command -p $$)"
-    case "$current_sh" in
-        *bash*)
-            function check_type() { type -t "$1"; }
-            ;;
-        *zsh*)
-            function check_type() { type "$1"; }
-            enable_zsh_completion ;;
-        *)
-            echo -e "WARNING: Only bash and zsh are supported.\nUse of other shell would lead to erroneous results."
-            ;;
-    esac
+    if [ -n "$BASH_VERSION" ]; then
+        function check_type() { type -t "$1"; }
+    elif [ -n "$ZSH_VERSION" ]; then
+        function check_type() { type "$1"; }
+        enable_zsh_completion
+    else
+        echo -e "WARNING: Only bash and zsh are supported.\nUse of other shell would lead to erroneous results."
+    fi
 }
 
 # Execute the contents of any vendorsetup.sh files we can find.
@@ -1133,7 +1134,7 @@ function source_vendorsetup() {
         else
             local found=
             for a in "${allowed_files[@]}"; do
-                if [[ "$T/$f" == *"$a"* ]]; then
+                if [[ "$f" == "$a" ]]; then
                     echo "including $f"
                     . "$T/$f"
                     found=y

@@ -1,0 +1,15 @@
+package com.android.aconfig.test;
+@android.annotation.Hide
+public final class FeatureFlagsImpl implements FeatureFlags {
+
+    @Override
+    public boolean roGroupedFlag() {
+        return true;
+    }
+
+    @Override
+    public boolean roNonGroupedFlag() {
+        return true;
+    }
+
+}

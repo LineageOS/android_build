@@ -14,6 +14,7 @@
 
 package {
     default_applicable_licenses: ["Android-Apache-2.0"],
+    default_team: "trendy_team_build",
 }
 
 python_binary_host {
@@ -32,6 +33,9 @@ python_library_host {
     name: "compliance_metadata",
     srcs: [
         "compliance_metadata.py",
+    ],
+    libs: [
+        "soong_api_client_python_lib",
     ],
 }
 
@@ -52,6 +56,7 @@ python_library_host {
     name: "sbom_lib",
     srcs: [
         "sbom_data.py",
+        "sbom_utils.py",
         "sbom_writers.py",
     ],
 }
@@ -102,4 +107,47 @@ python_binary_host {
         "compliance_metadata",
         "metadata_file_proto_py",
     ],
+}
+
+python_test_host {
+    name: "gen_sbom_test",
+    main: "gen_sbom_test.py",
+    srcs: [
+        "gen_sbom_test.py",
+        "gen_sbom.py",
+    ],
+    libs: [
+        "compliance_metadata",
+        "metadata_file_proto_py",
+        "libprotobuf-python",
+        "sbom_lib",
+    ],
+    test_suites: ["general-tests"],
+}
+
+python_test_host {
+    name: "generate_sbom_test",
+    main: "generate_sbom_test.py",
+    srcs: [
+        "generate_sbom_test.py",
+        "generate-sbom.py",
+    ],
+    libs: [
+        "metadata_file_proto_py",
+        "libprotobuf-python",
+        "sbom_lib",
+    ],
+    test_suites: ["general-tests"],
+}
+
+python_test_host {
+    name: "sbom_utils_test",
+    main: "sbom_utils_test.py",
+    srcs: [
+        "sbom_utils_test.py",
+    ],
+    libs: [
+        "sbom_lib",
+    ],
+    test_suites: ["general-tests"],
 }

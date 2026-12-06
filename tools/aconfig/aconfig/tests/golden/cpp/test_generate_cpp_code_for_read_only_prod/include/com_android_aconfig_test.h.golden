@@ -1,0 +1,79 @@
+#pragma once
+
+
+
+
+#ifndef COM_ANDROID_ACONFIG_TEST
+#define COM_ANDROID_ACONFIG_TEST(FLAG) COM_ANDROID_ACONFIG_TEST_##FLAG
+#endif
+
+#ifndef COM_ANDROID_ACONFIG_TEST_DISABLED_FIXED_RO
+#define COM_ANDROID_ACONFIG_TEST_DISABLED_FIXED_RO false
+#endif
+#ifndef COM_ANDROID_ACONFIG_TEST_ENABLED_FIXED_RO
+#define COM_ANDROID_ACONFIG_TEST_ENABLED_FIXED_RO true
+#endif
+
+#ifdef __cplusplus
+
+#include <memory>
+#include <string>
+
+
+
+namespace com::android::aconfig::test {
+
+class flag_provider_interface {
+public:
+    virtual ~flag_provider_interface() = default;
+    virtual bool disabled_fixed_ro() = 0;
+    virtual bool disabled_ro() = 0;
+    virtual bool enabled_fixed_ro() = 0;
+    virtual bool enabled_ro() = 0;
+};
+
+ extern std::unique_ptr<flag_provider_interface> provider_;
+
+/**
+ * Creates a flag provider instance for internal testing purposes.
+ *
+ * This allows test suites and integration harnesses to instantiate a provider
+ * configured with a custom storage directory rather than the default system storage.
+ *
+ * Safety & Security Note:
+ * On Android devices, specifying a custom storage directory (different from "/metadata/aconfig")
+ * is strictly restricted to debuggable builds (ro.debuggable=1). On non-debuggable user builds,
+ * custom directory requests will log an error and fall back to "/metadata/aconfig".
+ *
+ * @param storage_dir The custom storage root path, or empty to use the default.
+ * @return A unique_ptr to the newly instantiated flag_provider_interface.
+ */
+std::unique_ptr<flag_provider_interface> get_flag_provider_for_internal_testing(const std::string& storage_dir = "");
+
+
+constexpr inline bool disabled_fixed_ro() {
+    return COM_ANDROID_ACONFIG_TEST_DISABLED_FIXED_RO;
+}
+inline bool disabled_ro() {
+    return false;
+}
+constexpr inline bool enabled_fixed_ro() {
+    return COM_ANDROID_ACONFIG_TEST_ENABLED_FIXED_RO;
+}
+inline bool enabled_ro() {
+    return true;
+}
+
+}
+
+extern "C" {
+#endif // __cplusplus
+bool com_android_aconfig_test_disabled_fixed_ro();
+bool com_android_aconfig_test_disabled_ro();
+bool com_android_aconfig_test_enabled_fixed_ro();
+bool com_android_aconfig_test_enabled_ro();
+
+#ifdef __cplusplus
+} // extern "C"
+#endif
+

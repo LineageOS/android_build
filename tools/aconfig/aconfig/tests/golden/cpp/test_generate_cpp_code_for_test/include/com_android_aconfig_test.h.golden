@@ -1,0 +1,176 @@
+#pragma once
+
+
+
+
+
+#ifdef __cplusplus
+
+#include <memory>
+#include <string>
+
+#include <cstdint>
+
+namespace com::android::aconfig::test {
+
+class flag_provider_interface {
+public:
+    virtual ~flag_provider_interface() = default;
+    virtual bool disabled_ro() = 0;
+    virtual bool disabled_rw() = 0;
+    virtual bool disabled_rw_exported() = 0;
+    virtual bool disabled_rw_in_other_namespace() = 0;
+    virtual bool enabled_fixed_ro() = 0;
+    virtual bool enabled_fixed_ro_exported() = 0;
+    virtual bool enabled_ro() = 0;
+    virtual bool enabled_ro_exported() = 0;
+    virtual bool enabled_rw() = 0;
+    virtual int64_t ro_int_flag() = 0;
+    virtual int64_t rw_int_flag() = 0;
+    virtual void disabled_ro(bool val) = 0;
+    virtual void disabled_rw(bool val) = 0;
+    virtual void disabled_rw_exported(bool val) = 0;
+    virtual void disabled_rw_in_other_namespace(bool val) = 0;
+    virtual void enabled_fixed_ro(bool val) = 0;
+    virtual void enabled_fixed_ro_exported(bool val) = 0;
+    virtual void enabled_ro(bool val) = 0;
+    virtual void enabled_ro_exported(bool val) = 0;
+    virtual void enabled_rw(bool val) = 0;
+    virtual void ro_int_flag(int64_t val) = 0;
+    virtual void rw_int_flag(int64_t val) = 0;
+
+    virtual void reset_flags() {}
+};
+
+ extern std::unique_ptr<flag_provider_interface> provider_;
+
+/**
+ * Creates a flag provider instance for internal testing purposes.
+ *
+ * This allows test suites and integration harnesses to instantiate a provider
+ * configured with a custom storage directory rather than the default system storage.
+ *
+ * Safety & Security Note:
+ * On Android devices, specifying a custom storage directory (different from "/metadata/aconfig")
+ * is strictly restricted to debuggable builds (ro.debuggable=1). On non-debuggable user builds,
+ * custom directory requests will log an error and fall back to "/metadata/aconfig".
+ *
+ * @param storage_dir The custom storage root path, or empty to use the default.
+ * @return A unique_ptr to the newly instantiated flag_provider_interface.
+ */
+std::unique_ptr<flag_provider_interface> get_flag_provider_for_internal_testing(const std::string& storage_dir = "");
+
+
+inline bool disabled_ro() {
+    return provider_->disabled_ro();
+}
+inline void disabled_ro(bool val) {
+    provider_->disabled_ro(val);
+}
+inline bool disabled_rw() {
+    return provider_->disabled_rw();
+}
+inline void disabled_rw(bool val) {
+    provider_->disabled_rw(val);
+}
+inline bool disabled_rw_exported() {
+    return provider_->disabled_rw_exported();
+}
+inline void disabled_rw_exported(bool val) {
+    provider_->disabled_rw_exported(val);
+}
+inline bool disabled_rw_in_other_namespace() {
+    return provider_->disabled_rw_in_other_namespace();
+}
+inline void disabled_rw_in_other_namespace(bool val) {
+    provider_->disabled_rw_in_other_namespace(val);
+}
+inline bool enabled_fixed_ro() {
+    return provider_->enabled_fixed_ro();
+}
+inline void enabled_fixed_ro(bool val) {
+    provider_->enabled_fixed_ro(val);
+}
+inline bool enabled_fixed_ro_exported() {
+    return provider_->enabled_fixed_ro_exported();
+}
+inline void enabled_fixed_ro_exported(bool val) {
+    provider_->enabled_fixed_ro_exported(val);
+}
+inline bool enabled_ro() {
+    return provider_->enabled_ro();
+}
+inline void enabled_ro(bool val) {
+    provider_->enabled_ro(val);
+}
+inline bool enabled_ro_exported() {
+    return provider_->enabled_ro_exported();
+}
+inline void enabled_ro_exported(bool val) {
+    provider_->enabled_ro_exported(val);
+}
+inline bool enabled_rw() {
+    return provider_->enabled_rw();
+}
+inline void enabled_rw(bool val) {
+    provider_->enabled_rw(val);
+}
+inline int64_t ro_int_flag() {
+    return provider_->ro_int_flag();
+}
+inline void ro_int_flag(int64_t val) {
+    provider_->ro_int_flag(val);
+}
+inline int64_t rw_int_flag() {
+    return provider_->rw_int_flag();
+}
+inline void rw_int_flag(int64_t val) {
+    provider_->rw_int_flag(val);
+}
+inline void reset_flags() {
+    return provider_->reset_flags();
+}
+
+}
+
+extern "C" {
+#endif // __cplusplus
+bool com_android_aconfig_test_disabled_ro();
+
+void set_com_android_aconfig_test_disabled_ro(bool val);
+bool com_android_aconfig_test_disabled_rw();
+
+void set_com_android_aconfig_test_disabled_rw(bool val);
+bool com_android_aconfig_test_disabled_rw_exported();
+
+void set_com_android_aconfig_test_disabled_rw_exported(bool val);
+bool com_android_aconfig_test_disabled_rw_in_other_namespace();
+
+void set_com_android_aconfig_test_disabled_rw_in_other_namespace(bool val);
+bool com_android_aconfig_test_enabled_fixed_ro();
+
+void set_com_android_aconfig_test_enabled_fixed_ro(bool val);
+bool com_android_aconfig_test_enabled_fixed_ro_exported();
+
+void set_com_android_aconfig_test_enabled_fixed_ro_exported(bool val);
+bool com_android_aconfig_test_enabled_ro();
+
+void set_com_android_aconfig_test_enabled_ro(bool val);
+bool com_android_aconfig_test_enabled_ro_exported();
+
+void set_com_android_aconfig_test_enabled_ro_exported(bool val);
+bool com_android_aconfig_test_enabled_rw();
+
+void set_com_android_aconfig_test_enabled_rw(bool val);
+int64_t com_android_aconfig_test_ro_int_flag();
+
+void set_com_android_aconfig_test_ro_int_flag(int64_t val);
+int64_t com_android_aconfig_test_rw_int_flag();
+
+void set_com_android_aconfig_test_rw_int_flag(int64_t val);
+void com_android_aconfig_test_reset_flags();
+
+#ifdef __cplusplus
+} // extern "C"
+#endif
+

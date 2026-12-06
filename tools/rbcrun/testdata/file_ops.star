@@ -2,14 +2,12 @@
 load("assert.star", "assert")
 
 def test():
-    myname = "file_ops.star"
-    files = rblf_wildcard("*.star")
-    assert.true(myname in files, "expected %s in  %s" % (myname, files))
-    files = rblf_wildcard("*.star")
+    myname = "testdata/file_ops.star"
+    files = rblf_wildcard("testdata/*.star")
     assert.true(myname in files, "expected %s in %s" % (myname, files))
-    files = rblf_wildcard("*.xxx")
+    files = rblf_wildcard("testdata/*.xxx")
     assert.true(len(files) == 0, "expansion should be empty but contains %s" % files)
-    mydir = "testdata"
+    mydir = "rbcrun"
     myrelname = "%s/%s" % (mydir, myname)
     files = rblf_find_files("../", "*")
     assert.true(mydir in files and myrelname in files, "expected %s and %s in %s" % (mydir, myrelname, files))

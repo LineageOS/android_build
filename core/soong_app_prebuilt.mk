@@ -53,6 +53,10 @@ ifdef LOCAL_SOONG_DEXPREOPT_CONFIG
   $(LOCAL_BUILT_MODULE): $(my_dexpreopt_config)
 endif
 
+ifdef LOCAL_SOONG_DEXPREOPT_DISABLED
+  ALL_MODULES.$(my_register_name).DEXPREOPT_DISABLED := $(LOCAL_SOONG_DEXPREOPT_DISABLED)
+endif
+
 $(eval $(call copy-one-file,$(LOCAL_PREBUILT_MODULE_FILE),$(LOCAL_BUILT_MODULE)))
 
 ifdef LOCAL_SOONG_JACOCO_REPORT_CLASSES_JAR
@@ -118,6 +122,7 @@ symbolic_outputs := $(foreach f,$(my_jni_lib_symbols_copy_files),$(call word-col
 symbolic_mappings := $(foreach f,$(symbolic_outputs),$(patsubst $(TARGET_OUT_UNSTRIPPED)/%,$(call intermediates-dir-for,PACKAGING,elf_symbol_mapping)/%,$(f).textproto))
 ALL_MODULES.$(my_register_name).SYMBOLIC_OUTPUT_PATH := $(symbolic_outputs)
 ALL_MODULES.$(my_register_name).ELF_SYMBOL_MAPPING_PATH := $(symbolic_mappings)
+ALL_MODULES.$(my_register_name).LEGACY_DEXOPT_SYMBOLS := $(LOCAL_SOONG_LEGACY_DEXOPT_SYMBOLS)
 $(foreach f,$(symbolic_outputs),$(eval INSTALLED_SYMBOLS.$(f) := true))
 
 $(LOCAL_BUILT_MODULE): | $(symbolic_outputs)

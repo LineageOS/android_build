@@ -28,11 +28,15 @@ add_json_map_anon =$= $(eval _json_contents := $$(_json_contents)$$(_json_indent
 end_json_map =$= $(json_decrease_indent)$(eval _json_contents := $$(_json_contents)$$(if $$(filter %$$(comma),$$(lastword $$(_json_contents))),__SV_END)$$(_json_indent)},$$(newline))
 add_json_array =$= $(eval _json_contents := $$(_json_contents)$$(_json_indent)"$$(strip $$(1))": [$$(newline))$(json_increase_indent)
 end_json_array =$= $(json_decrease_indent)$(eval _json_contents := $$(_json_contents)$$(if $$(filter %$$(comma),$$(lastword $$(_json_contents))),__SV_END)$$(_json_indent)],$$(newline))
+add_json_array_element_str =$= $(eval _json_contents := $$(_json_contents)$$(_json_indent)"$$(strip $$(1))"$$(comma)$$(newline))
+add_json_str_array =$= $(call add_json_array,$(1))$(foreach s,$(2),$(call add_json_array_element_str, $(subst ",\",$(s))))$(call end_json_array)
 
 # Clears _json_contents to start a new json file
 json_start =$= $(eval _json_contents := {$$(newline))$(eval _json_indent := $$(4space))
+json_start_array =$= $(eval _json_contents := [$$(newline))$(eval _json_indent := $$(4space))
 
 # Adds the trailing close brace to _json_contents, and removes any trailing commas if necessary
 json_end =$= $(eval _json_contents := $$(subst $$(comma)$$(newline)__SV_END,$$(newline),$$(_json_contents)__SV_END}$$(newline)))
+json_end_array =$= $(eval _json_contents := $$(subst $$(comma)$$(newline)__SV_END,$$(newline),$$(_json_contents)__SV_END]$$(newline)))
 
 json_contents =$= $(_json_contents)

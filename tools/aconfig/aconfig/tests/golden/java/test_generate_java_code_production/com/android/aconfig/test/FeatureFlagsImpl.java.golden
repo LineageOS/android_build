@@ -1,9 +1,8 @@
 package com.android.aconfig.test;
 
-
 import android.os.flagging.PlatformAconfigPackageInternal;
 import android.util.Log;
-/** @hide */
+@android.annotation.Hide
 public final class FeatureFlagsImpl implements FeatureFlags {
     private static final String TAG = "FeatureFlagsImpl";
     private static volatile boolean isCached = false;
@@ -12,6 +11,7 @@ public final class FeatureFlagsImpl implements FeatureFlags {
     private static boolean disabledRwExported = false;
     private static boolean disabledRwInOtherNamespace = false;
     private static boolean enabledRw = true;
+    private static long rwIntFlag = 44L;
 
     private void init() {
         try {
@@ -20,25 +20,24 @@ public final class FeatureFlagsImpl implements FeatureFlags {
             disabledRw = reader.getBooleanFlagValue(0);
             disabledRwExported = reader.getBooleanFlagValue(1);
             enabledRw = reader.getBooleanFlagValue(7);
+            rwIntFlag = reader.getInt64FlagValue(9);
             disabledRwInOtherNamespace = reader.getBooleanFlagValue(2);
         } catch (Exception e) {
             Log.e(TAG, e.toString());
         } catch (LinkageError e) {
             // for mainline module running on older devices.
-            // This should be replaces to version check, after the version bump.
+            // This should be replaced to version check, after the version bump.
             Log.e(TAG, e.toString());
         }
         isCached = true;
     }
 
     @Override
-    @com.android.aconfig.annotations.AconfigFlagAccessor
     public boolean disabledRo() {
         return false;
     }
 
     @Override
-    @com.android.aconfig.annotations.AconfigFlagAccessor
     public boolean disabledRw() {
         if (!isCached) {
             init();
@@ -47,7 +46,6 @@ public final class FeatureFlagsImpl implements FeatureFlags {
     }
 
     @Override
-    @com.android.aconfig.annotations.AconfigFlagAccessor
     public boolean disabledRwExported() {
         if (!isCached) {
             init();
@@ -56,7 +54,6 @@ public final class FeatureFlagsImpl implements FeatureFlags {
     }
 
     @Override
-    @com.android.aconfig.annotations.AconfigFlagAccessor
     public boolean disabledRwInOtherNamespace() {
         if (!isCached) {
             init();
@@ -65,36 +62,44 @@ public final class FeatureFlagsImpl implements FeatureFlags {
     }
 
     @Override
-    @com.android.aconfig.annotations.AconfigFlagAccessor
     public boolean enabledFixedRo() {
         return true;
     }
 
     @Override
-    @com.android.aconfig.annotations.AconfigFlagAccessor
     public boolean enabledFixedRoExported() {
         return true;
     }
 
     @Override
-    @com.android.aconfig.annotations.AconfigFlagAccessor
     public boolean enabledRo() {
         return true;
     }
 
     @Override
-    @com.android.aconfig.annotations.AconfigFlagAccessor
     public boolean enabledRoExported() {
         return true;
     }
 
     @Override
-    @com.android.aconfig.annotations.AconfigFlagAccessor
     public boolean enabledRw() {
         if (!isCached) {
             init();
         }
         return enabledRw;
+    }
+
+    @Override
+    public long roIntFlag() {
+        return -11L;
+    }
+
+    @Override
+    public long rwIntFlag() {
+        if (!isCached) {
+            init();
+        }
+        return rwIntFlag;
     }
 
 }

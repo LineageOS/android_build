@@ -1,0 +1,110 @@
+//! codegenerated rust flag lib
+use aconfig_storage_read_api::{Mmap, AconfigStorageError, StorageFileType, PackageReadContext, get_boolean_flag_value, get_int64_flag_value, get_package_read_context};
+use aconfig_storage_read_api::mapped_file::get_mapped_file;
+use std::collections::BTreeMap;
+use std::path::Path;
+use std::io::Write;
+use std::sync::{LazyLock, Mutex, OnceLock};
+use log::{log, LevelFilter, Level};
+
+/// flag provider
+pub struct FlagProvider {
+    bool_overrides: BTreeMap<&'static str, bool>,
+    i64_overrides: BTreeMap<&'static str, i64>,
+    pub storage_dir: String,
+    flag_val_map: OnceLock<Result<Mmap, AconfigStorageError>>,
+    package_context: OnceLock<Result<Option<PackageReadContext>, AconfigStorageError>>,
+    COM_ANDROID_ACONFIG_TEST_GROUP_package_context: OnceLock<Result<Option<PackageReadContext>, AconfigStorageError>>,
+}
+
+impl FlagProvider {
+    /// create flag provider
+    pub fn new() -> Self {
+        Self::new_with_storage_dir("/metadata/aconfig")
+    }
+
+    /// create flag provider with custom storage directory for internal testing
+    pub fn new_with_storage_dir(storage_dir: &str) -> Self {
+        Self {
+            bool_overrides: BTreeMap::new(),
+            i64_overrides: BTreeMap::new(),
+            storage_dir: storage_dir.to_string(),
+            flag_val_map: OnceLock::new(),
+            package_context: OnceLock::new(),
+            COM_ANDROID_ACONFIG_TEST_GROUP_package_context: OnceLock::new(),
+        }
+    }
+
+
+    /// query flag ro_grouped_flag
+    pub fn ro_grouped_flag(&self) -> bool {
+        if let Some(val) = self.bool_overrides.get("ro_grouped_flag").copied() {
+            return val;
+        }
+        true
+    }
+
+    /// set flag ro_grouped_flag
+    pub fn set_ro_grouped_flag(&mut self, val: bool) {
+        self.bool_overrides.insert("ro_grouped_flag", val);
+    }
+
+    /// query flag ro_non_grouped_flag
+    pub fn ro_non_grouped_flag(&self) -> bool {
+        if let Some(val) = self.bool_overrides.get("ro_non_grouped_flag").copied() {
+            return val;
+        }
+        true
+    }
+
+    /// set flag ro_non_grouped_flag
+    pub fn set_ro_non_grouped_flag(&mut self, val: bool) {
+        self.bool_overrides.insert("ro_non_grouped_flag", val);
+    }
+
+
+    /// clear all flag overrides
+    pub fn reset_flags(&mut self) {
+        self.bool_overrides.clear();
+        self.i64_overrides.clear();
+    }
+}
+
+/// flag provider
+pub static PROVIDER: LazyLock<Mutex<FlagProvider>> = LazyLock::new(|| Mutex::new(FlagProvider::new()));
+
+/// internal testing factory
+pub fn get_flag_provider_for_internal_testing(storage_dir: &str) -> FlagProvider {
+    FlagProvider::new_with_storage_dir(storage_dir)
+}
+
+
+/// query flag ro_grouped_flag
+#[inline(always)]
+pub fn ro_grouped_flag() -> bool {
+    PROVIDER.lock().unwrap().ro_grouped_flag()
+}
+
+/// set flag ro_grouped_flag
+#[inline(always)]
+pub fn set_ro_grouped_flag(val: bool) {
+    PROVIDER.lock().unwrap().set_ro_grouped_flag(val);
+}
+
+/// query flag ro_non_grouped_flag
+#[inline(always)]
+pub fn ro_non_grouped_flag() -> bool {
+    PROVIDER.lock().unwrap().ro_non_grouped_flag()
+}
+
+/// set flag ro_non_grouped_flag
+#[inline(always)]
+pub fn set_ro_non_grouped_flag(val: bool) {
+    PROVIDER.lock().unwrap().set_ro_non_grouped_flag(val);
+}
+
+
+/// clear all flag override
+pub fn reset_flags() {
+    PROVIDER.lock().unwrap().reset_flags()
+}

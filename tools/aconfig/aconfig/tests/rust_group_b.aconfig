@@ -1,0 +1,12 @@
+package: "com.android.aconfig.test.rust.group_b"
+container: "system"
+
+flag {
+    name: "rw_group_flag_b"
+    namespace: "core"
+    description: "RW Group Flag B"
+    bug: "123"
+    metadata {
+        purpose: PURPOSE_FLAG_GROUP
+    }
+}

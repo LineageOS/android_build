@@ -28,6 +28,7 @@
 //! 3, function to get the actual flag value given the global index (combined package and
 //! flag index).
 //! pub fn get_boolean_flag_value(container: &str, offset: u32) -> `Result<bool>`
+//! pub fn get_int64_flag_value(file: &[u8], index: u32) -> Result<i64, AconfigStorageError>
 //!
 //! 4, function to get storage file version without mmapping the file.
 //! pub fn get_storage_file_version(file_path: &str) -> Result<u32, AconfigStorageError>
@@ -197,6 +198,7 @@ mod ffi {
         pub package_exists: bool,
         pub package_id: u32,
         pub boolean_start_index: u32,
+        pub int_start_index: u32,
         pub fingerprint: u64,
     }
 
@@ -214,6 +216,13 @@ mod ffi {
         pub query_success: bool,
         pub error_message: String,
         pub flag_value: bool,
+    }
+
+    // Flag value query return for cc interlop
+    pub struct Int64FlagValueQueryCXX {
+        pub query_success: bool,
+        pub error_message: String,
+        pub flag_value: i64,
     }
 
     // Flag info query return for cc interlop
@@ -240,6 +249,8 @@ mod ffi {
 
         pub fn get_boolean_flag_value_cxx(file: &[u8], offset: u32) -> BooleanFlagValueQueryCXX;
 
+        pub fn get_int64_flag_value_cxx(file: &[u8], offset: u32) -> Int64FlagValueQueryCXX;
+
         pub fn get_flag_attribute_cxx(
             file: &[u8],
             flag_type: u16,
@@ -261,6 +272,7 @@ impl ffi::PackageReadContextQueryCXX {
                     package_exists: true,
                     package_id: offset.package_id,
                     boolean_start_index: offset.boolean_start_index,
+                    int_start_index: offset.int_start_index,
                     fingerprint: offset.fingerprint,
                 },
                 None => Self {
@@ -269,6 +281,7 @@ impl ffi::PackageReadContextQueryCXX {
                     package_exists: false,
                     package_id: 0,
                     boolean_start_index: 0,
+                    int_start_index: 0,
                     fingerprint: 0,
                 },
             },
@@ -278,6 +291,7 @@ impl ffi::PackageReadContextQueryCXX {
                 package_exists: false,
                 package_id: 0,
                 boolean_start_index: 0,
+                int_start_index: 0,
                 fingerprint: 0,
             },
         }
@@ -327,6 +341,20 @@ impl ffi::BooleanFlagValueQueryCXX {
                 error_message: format!("{errmsg:?}"),
                 flag_value: false,
             },
+        }
+    }
+}
+
+/// Implement the flag value interlop return type, create from actual flag value api return type
+impl ffi::Int64FlagValueQueryCXX {
+    pub(crate) fn new(value_result: Result<i64, AconfigStorageError>) -> Self {
+        match value_result {
+            Ok(value) => {
+                Self { query_success: true, error_message: String::from(""), flag_value: value }
+            }
+            Err(errmsg) => {
+                Self { query_success: false, error_message: format!("{errmsg:?}"), flag_value: 0 }
+            }
         }
     }
 }
@@ -385,6 +413,11 @@ pub fn get_boolean_flag_value_cxx(file: &[u8], offset: u32) -> ffi::BooleanFlagV
     ffi::BooleanFlagValueQueryCXX::new(find_boolean_flag_value(file, offset))
 }
 
+/// Get int64 flag value cc interlop
+pub fn get_int64_flag_value_cxx(file: &[u8], offset: u32) -> ffi::Int64FlagValueQueryCXX {
+    ffi::Int64FlagValueQueryCXX::new(find_int64_flag_value(file, offset))
+}
+
 /// Get flag attribute cc interlop
 pub fn get_flag_attribute_cxx(
     file: &[u8],
@@ -410,12 +443,12 @@ mod tests {
     use crate::mapped_file::get_mapped_file;
     use aconfig_storage_file::test_utils::get_test_data_path;
     use aconfig_storage_file::{FlagInfoBit, StoredFlagType};
-    use rand::Rng;
+    use rand::prelude::*;
     use std::fs;
 
     fn create_test_storage_files() -> String {
-        let mut rng = rand::thread_rng();
-        let number: u32 = rng.gen();
+        let mut rng = rand::rng();
+        let number: u32 = rng.random();
         let storage_dir = String::from("/tmp/") + &number.to_string();
         if std::fs::metadata(&storage_dir).is_ok() {
             fs::remove_dir_all(&storage_dir).unwrap();

@@ -21,13 +21,14 @@
 // TODO(b/481981256): refactor code to more readable
 
 use ::zip::ZipArchive;
-use anyhow::{anyhow, Context, Result};
+use anyhow::{Context, Result, anyhow};
 use clap::Parser;
 use glob::glob;
 use regex::Regex;
+use std::io::Write;
 use std::{
     collections::{HashMap, HashSet},
-    fs::{self, File},
+    fs::{self, File, OpenOptions},
     io,
     path::{Path, PathBuf},
 };
@@ -46,6 +47,9 @@ struct Cli {
 
     #[arg(long)]
     android_top: PathBuf,
+
+    #[arg(long)]
+    sdk_version: String,
 
     #[arg(long)]
     sdk_ext_version: usize,
@@ -72,10 +76,9 @@ fn decide_what_to_unpack<P: AsRef<Path>>(
         File::open(&module_info_path).with_context(|| format!("open {module_info_path:?}"))?;
     let module_info = mainline_modules_info::parse_mainline_module_info_json(file)?;
 
-    let mut modified_projects: Vec<String> = vec![];
-    let regex = Regex::new(r"/mainline-sdks/for-next-build/current/(.*?)/sdk/.*\.zip").unwrap();
+    let regex = Regex::new(r"/mainline-sdks/for-latest-build/current/(.*?)/sdk/.*\.zip").unwrap();
     for zip_path in glob(&format!(
-        "{}/mainline-sdks/for-next-build/current/*/sdk/*.zip",
+        "{}/mainline-sdks/for-latest-build/current/*/sdk/*.zip",
         mainline_sdks_top.display()
     ))? {
         let zip_path = zip_path.context("glob")?;
@@ -83,35 +86,33 @@ fn decide_what_to_unpack<P: AsRef<Path>>(
         let caps = regex
             .captures(&zip_str)
             .ok_or_else(|| anyhow!("regex does not match string {zip_str:?}"))?;
-        let project = module_info.get(&caps[1]).ok_or_else(|| {
+        let _ = module_info.get(&caps[1]).ok_or_else(|| {
             anyhow!(
                 "{} found in module SDK dir but not listed in mainline-modules-info.json",
                 &caps[1]
             )
         })?;
-        modified_projects.push(project.to_owned());
-
         let zip_file = File::open(&zip_path)?;
-
-        let dest_dir = android_top.join(project).join(sdk_ext_version.to_string());
-        let mut unpack_ops: HashSet<(String, String)> = zip::process_module_sdk(&zip_file)?
-            .into_iter()
-            .map(|(src, dest)| (src, dest_dir.join(dest).to_string_lossy().to_string()))
-            .collect();
-
         let dest_dir =
             android_top.join("prebuilts/sdk/extensions").join(sdk_ext_version.to_string());
-        unpack_ops.extend(
+        let unpack_ops: HashSet<(String, String)> =
             zip::process_platform_sdk_extensions(&zip_file)?
                 .into_iter()
-                .map(|(src, dest)| (src, dest_dir.join(dest).to_string_lossy().to_string())),
-        );
-
+                .map(|(src, dest)| (src, dest_dir.join(dest).to_string_lossy().to_string()))
+                .collect();
         ops.zip_archives.insert(zip_path, unpack_ops);
-        ops.projects.insert(project.into());
     }
 
     Ok(ops)
+}
+
+fn update_readme_if_needed<P: AsRef<Path>>(path: P, entry: &str) -> Result<()> {
+    let contents = fs::read_to_string(&path)?;
+    if !contents.contains(entry) {
+        let mut file = OpenOptions::new().append(true).open(&path)?;
+        writeln!(file, "{}", entry)?;
+    }
+    Ok(())
 }
 
 fn main() -> Result<()> {
@@ -147,9 +148,36 @@ fn main() -> Result<()> {
         }
     }
 
+    update_readme_if_needed(
+        args.android_top.join("prebuilts").join("sdk").join("extensions").join("README.md"),
+        &format!(
+            "- {}: Finalized together with Android {} (all modules)",
+            args.sdk_ext_version, args.sdk_version
+        ),
+    )?;
+
     let mut modified_projects: Vec<_> = ops.projects.into_iter().collect();
     modified_projects.sort_unstable();
     println!("{}", modified_projects.join("\n"));
 
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tempfile::NamedTempFile;
+
+    #[test]
+    fn test_update_readme_if_needed() {
+        // it doesn't matter if the README contents is "foo" or "foo\bbar", adding "bar" results in
+        // "foo\nbar"
+        for initial in ["foo", "foo\nbar"] {
+            let mut file = NamedTempFile::new().unwrap();
+            writeln!(file, "{}", initial).unwrap();
+            update_readme_if_needed(file.path(), "bar").unwrap();
+            let contents = fs::read_to_string(file.path()).unwrap();
+            assert_eq!(contents, "foo\nbar\n");
+        }
+    }
 }

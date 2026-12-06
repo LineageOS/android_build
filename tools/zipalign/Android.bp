@@ -28,7 +28,6 @@ cc_library_host_static {
     export_include_dirs: [
         "include",
     ],
-    cflags: ["-Wall", "-Werror"],
 
     // NOTE: Do not add any shared_libs dependencies because they will break the
     // static_sdk_tools target.
@@ -49,7 +48,6 @@ cc_binary_host {
     srcs: [
         "ZipAlignMain.cpp",
     ],
-    cflags: ["-Wall", "-Werror"],
     static_libs: [
         "libzipalign",
     ],
@@ -70,11 +68,11 @@ cc_test_host {
         "libgmock",
     ],
     data: [
-         "tests/data/apkWithUncompressedSharedLibs.zip",
-         "tests/data/archiveWithOneDirectoryEntry.zip",
-         "tests/data/diffOrders.zip",
-         "tests/data/holes.zip",
-         "tests/data/unaligned.zip",
+        "tests/data/apkWithUncompressedSharedLibs.zip",
+        "tests/data/archiveWithOneDirectoryEntry.zip",
+        "tests/data/diffOrders.zip",
+        "tests/data/holes.zip",
+        "tests/data/unaligned.zip",
     ],
     defaults: ["zipalign_defaults"],
     test_suites: ["general-tests"],

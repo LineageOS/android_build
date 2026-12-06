@@ -1,20 +1,30 @@
 package com.android.aconfig.test;
 
-
 import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.function.BiFunction;
 import java.util.function.BiPredicate;
+import java.util.function.Function;
 import java.util.function.Predicate;
-/** @hide */
+@android.annotation.Hide
 public class CustomFeatureFlags implements FeatureFlags {
 
     private BiPredicate<String, Predicate<FeatureFlags>> mGetValueImpl;
+    private BiFunction<String, Function<FeatureFlags, ?>, ?> mGetGenericValueImpl;
 
     public CustomFeatureFlags(BiPredicate<String, Predicate<FeatureFlags>> getValueImpl) {
         mGetValueImpl = getValueImpl;
     }
+
+    public CustomFeatureFlags(
+        BiPredicate<String, Predicate<FeatureFlags>> getValueImpl,
+        BiFunction<String, Function<FeatureFlags, ?>, ?> getGenericValueImpl) {
+        mGetValueImpl = getValueImpl;
+        mGetGenericValueImpl = getGenericValueImpl;
+    }
+
 
     @Override
     public boolean disabledRo() {
@@ -70,6 +80,18 @@ public class CustomFeatureFlags implements FeatureFlags {
             FeatureFlags::enabledRw);
     }
 
+    @Override
+    public long roIntFlag() {
+        return getGenericValue(Flags.FLAG_RO_INT_FLAG,
+            FeatureFlags::roIntFlag);
+    }
+
+    @Override
+    public long rwIntFlag() {
+        return getGenericValue(Flags.FLAG_RW_INT_FLAG,
+            FeatureFlags::rwIntFlag);
+    }
+
     public boolean isFlagReadOnlyOptimized(String flagName) {
         if (mReadOnlyFlagsSet.contains(flagName) &&
             isOptimizationEnabled()) {
@@ -87,6 +109,14 @@ public class CustomFeatureFlags implements FeatureFlags {
         return mGetValueImpl.test(flagName, getter);
     }
 
+    @SuppressWarnings("unchecked")
+    protected <T> T getGenericValue(String flagName, Function<FeatureFlags, T> getter) {
+        if (mGetGenericValueImpl != null) {
+            return (T) ((BiFunction<String, Function<FeatureFlags, T>, T>) (BiFunction) mGetGenericValueImpl).apply(flagName, getter);
+        }
+        throw new UnsupportedOperationException("Non-boolean flag evaluation is not configured.");
+    }
+
     public List<String> getFlagNames() {
         return Arrays.asList(
             Flags.FLAG_DISABLED_RO,
@@ -97,7 +127,9 @@ public class CustomFeatureFlags implements FeatureFlags {
             Flags.FLAG_ENABLED_FIXED_RO_EXPORTED,
             Flags.FLAG_ENABLED_RO,
             Flags.FLAG_ENABLED_RO_EXPORTED,
-            Flags.FLAG_ENABLED_RW
+            Flags.FLAG_ENABLED_RW,
+            Flags.FLAG_RO_INT_FLAG,
+            Flags.FLAG_RW_INT_FLAG
         );
     }
 
@@ -108,6 +140,7 @@ public class CustomFeatureFlags implements FeatureFlags {
             Flags.FLAG_ENABLED_FIXED_RO_EXPORTED,
             Flags.FLAG_ENABLED_RO,
             Flags.FLAG_ENABLED_RO_EXPORTED,
+            Flags.FLAG_RO_INT_FLAG,
             ""
         )
     );

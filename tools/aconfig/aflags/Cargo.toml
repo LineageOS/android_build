@@ -7,3 +7,4 @@ edition = "2021"
 anyhow = { path = "../../../../../external/rust/android-crates-io/crates/anyhow" }
 paste = "1.0.11"
 nix = { version = "0.28.0", features = ["user"] }
+aconfig_flags = { path = "../aconfig_flags" }

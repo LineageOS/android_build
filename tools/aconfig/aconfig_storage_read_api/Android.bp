@@ -7,7 +7,9 @@ rust_defaults {
     name: "aconfig_storage_read_api.defaults",
     edition: "2021",
     lints: "none",
-    srcs: ["src/lib.rs"],
+    crate_root: "src/lib.rs",
+    srcs: ["src/**/*.rs"],
+    use_expansive_default_srcs: false,
     rustlibs: [
         "libanyhow",
         "libmemmap2",
@@ -24,6 +26,7 @@ rust_library {
     name: "libaconfig_storage_read_api",
     crate_name: "aconfig_storage_read_api",
     host_supported: true,
+    product_available: true,
     vendor_available: true,
     defaults: ["aconfig_storage_read_api.defaults"],
     rustlibs: [
@@ -179,7 +182,7 @@ rust_ffi_shared {
         "libaconfig_storage_file",
         "libaconfig_storage_read_api",
         "libanyhow",
-        "libjni",
+        "libjni_legacy",
     ],
     prefer_rlib: true,
 }
@@ -206,6 +209,7 @@ java_library {
     ],
     libs: [
         "unsupportedappusage",
+        "ravenwood-annotations-lib",
     ],
     static_libs: [
         "aconfig_storage_file_java",
@@ -215,5 +219,6 @@ java_library {
     visibility: [
         "//frameworks/base",
         "//build/make/tools/aconfig/aconfig_storage_read_api/tests",
+        "//build/make/tools/aconfig/aconfig", // Also make it visible to our test if needed?
     ],
 }

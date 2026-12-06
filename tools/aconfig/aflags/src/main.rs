@@ -18,9 +18,54 @@
 // This binary has been replaced by the updatable `aflags` binary.
 
 use std::env;
+use std::io::Write;
+use std::os::unix::process::CommandExt;
 use std::process::{Command as OsCommand, Stdio};
 
 use anyhow::Result;
+
+fn init_logger() {
+    #[cfg(target_os = "android")]
+    android_logger::init_once(
+        android_logger::Config::default()
+            .with_tag("aflags_wrapper")
+            .with_max_level(log::LevelFilter::Info),
+    );
+}
+
+fn safe_write_stdout(content: &str) {
+    let mut stdout = std::io::stdout();
+    if let Err(e) = writeln!(stdout, "{content}") {
+        if e.kind() == std::io::ErrorKind::BrokenPipe {
+            #[cfg(target_os = "android")]
+            log::warn!("stdout broken pipe");
+        } else {
+            #[cfg(target_os = "android")]
+            log::error!("failed to write to stdout: {e}");
+
+            let _ = writeln!(std::io::stderr(), "failed to write to stdout: {e}");
+            std::process::exit(1);
+        }
+    }
+}
+
+fn safe_write_stderr(content: &str) {
+    let mut stderr = std::io::stderr();
+    if let Err(e) = writeln!(stderr, "{content}") {
+        if e.kind() == std::io::ErrorKind::BrokenPipe {
+            #[cfg(target_os = "android")]
+            log::warn!("stderr broken pipe: {content}");
+        } else {
+            #[cfg(target_os = "android")]
+            log::error!("failed to write to stderr: {e}. Original content: {content}");
+
+            let _ = writeln!(
+                std::io::stderr(),
+                "failed to write to stderr: {e}. Original content: {content}"
+            );
+        }
+    }
+}
 
 fn invoke_updatable_aflags() {
     let updatable_command = "/apex/com.android.configinfrastructure/bin/aflags_updatable";
@@ -34,21 +79,30 @@ fn invoke_updatable_aflags() {
         child.arg(arg);
     }
 
-    let output = child
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .spawn()
-        .expect("failed to execute child")
-        .wait_with_output()
-        .expect("failed to execute command");
+    if aconfig_flags::auto_generated::exec_to_invoke_aflags() {
+        let err = child.exec();
+        safe_write_stderr(&format!("failed to exec child: {err}"));
+        std::process::exit(1);
+    } else {
+        let output = child
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .expect("failed to execute child")
+            .wait_with_output()
+            .expect("failed to execute command");
 
-    let output_str = String::from_utf8_lossy(&output.stdout).trim().to_string();
-    if !output_str.is_empty() {
-        println!("{output_str}");
+        let output_str = String::from_utf8_lossy(&output.stdout).trim().to_string();
+        safe_write_stdout(&output_str);
+
+        if !output.status.success() {
+            std::process::exit(output.status.code().unwrap_or(1));
+        }
     }
 }
 
 fn main() -> Result<()> {
+    init_logger();
     invoke_updatable_aflags();
     Ok(())
 }

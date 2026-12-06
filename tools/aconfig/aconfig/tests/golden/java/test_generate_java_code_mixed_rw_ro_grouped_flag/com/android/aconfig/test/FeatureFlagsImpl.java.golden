@@ -1,0 +1,59 @@
+package com.android.aconfig.test;
+
+import android.os.flagging.PlatformAconfigPackageInternal;
+import android.util.Log;
+@android.annotation.Hide
+public final class FeatureFlagsImpl implements FeatureFlags {
+    private static final String TAG = "FeatureFlagsImpl";
+    private static volatile boolean isCached = false;
+
+    private static boolean rwGroupedFlag = true;
+
+    private void init() {
+
+        PlatformAconfigPackageInternal reader = null;
+        try {
+
+            reader = PlatformAconfigPackageInternal.load("com.android.aconfig.test", 0x5081CE7221C77064L);
+        } catch (Exception e) {
+            Log.e(TAG, e.toString());
+        } catch (LinkageError e) {
+            Log.e(TAG, e.toString());
+        }
+        PlatformAconfigPackageInternal com_android_aconfig_test_groupReader = null;
+        try {
+
+            com_android_aconfig_test_groupReader = PlatformAconfigPackageInternal.load("com.android.aconfig.test.group", 0x4A0932E12EB24BE1L);
+        } catch (Exception e) {
+            Log.e(TAG, "failed to load group package com.android.aconfig.test.group: " + e.toString());
+        } catch (LinkageError e) {
+            Log.e(TAG, "failed to load group package com.android.aconfig.test.group: " + e.toString());
+        }
+
+        try {
+            if (com_android_aconfig_test_groupReader != null) {
+                rwGroupedFlag = com_android_aconfig_test_groupReader.getBooleanFlagValue(0);
+            }
+        } catch (Exception e) {
+            Log.e(TAG, e.toString());
+        } catch (LinkageError e) {
+            Log.e(TAG, e.toString());
+        }
+
+        isCached = true;
+    }
+
+    @Override
+    public boolean roGroupedFlag() {
+        return true;
+    }
+
+    @Override
+    public boolean rwGroupedFlag() {
+        if (!isCached) {
+            init();
+        }
+        return rwGroupedFlag;
+    }
+
+}

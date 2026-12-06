@@ -62,3 +62,9 @@ PRODUCT_BRAND := Android
 PRODUCT_MODEL := AOSP on ARM64 with ARMV7
 
 PRODUCT_NO_BIONIC_PAGE_SIZE_MACRO := true
+
+# Enable building Trusty System VM with Placeholder Trusted HALs for testing purpose.
+TRUSTY_SYSTEM_VM := enabled_with_placeholder_trusted_hal
+$(call inherit-product-if-exists, packages/modules/Virtualization/guest/trusty/trusty_vm_soong_config.mk)
+
+PRODUCT_ENABLE_UFFD_GC := true

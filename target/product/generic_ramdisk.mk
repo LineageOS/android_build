@@ -22,6 +22,7 @@
 # Ramdisk
 PRODUCT_PACKAGES += \
     init_first_stage \
+    modprobe_ramdisk \
     snapuserd_ramdisk \
     ramdisk-build.prop \
     toolbox_ramdisk \

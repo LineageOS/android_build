@@ -83,6 +83,21 @@ include $(BUILD_SYSTEM)/packaging/flags.mk
 
 
 # -----------------------------------------------------------------
+# Define rules to copy PRODUCT_ADDITIONAL_UPDATE_PACKAGE_FILES defined by the product.
+# PRODUCT_ADDITIONAL_UPDATE_PACKAGE_FILES contains a list of source files to be copied
+# to the build output directory (PRODUCT_OUT).
+INSTALLED_UPDATE_PACKAGE_FILES :=
+$(foreach file,$(PRODUCT_ADDITIONAL_UPDATE_PACKAGE_FILES), \
+  $(eval _src := $(file)) \
+  $(eval _dest := $(PRODUCT_OUT)/$(notdir $(file))) \
+  $(eval INSTALLED_UPDATE_PACKAGE_FILES += $(_dest)) \
+  $(eval $(call copy-one-file,$(_src),$(_dest))))
+
+ALL_DEFAULT_INSTALLED_MODULES += $(INSTALLED_UPDATE_PACKAGE_FILES)
+
+$(call declare-container-license-deps,$(INSTALLED_UPDATE_PACKAGE_FILES),$(PRODUCT_ADDITIONAL_UPDATE_PACKAGE_FILES),$(PRODUCT_OUT)/:/)
+
+# -----------------------------------------------------------------
 # Define rules to copy PRODUCT_COPY_FILES defined by the product.
 # PRODUCT_COPY_FILES contains words like <source file>:<dest file>[:<owner>].
 # <dest file> is relative to $(PRODUCT_OUT), so it should look like,
@@ -170,6 +185,15 @@ product_copy_files_ignored :=
 unique_product_copy_files_pairs :=
 unique_product_copy_files_destinations :=
 
+# Stage device files specified by PRODUCT_STAGE_DEVICE_FILES
+ifneq ($(PRODUCT_STAGE_DEVICE_FILES),)
+  # PRODUCT_STAGE_DEVICE_FILES is expected in "src:dst" format.
+  # We format it to "src:$(PRODUCT_OUT)/dst" so copy-many-files stages them into the output directory.
+  my_stage_device_pairs := $(foreach f,$(PRODUCT_STAGE_DEVICE_FILES),\
+      $(call word-colon,1,$(f)):$(PRODUCT_OUT)/$(call word-colon,2,$(f)))
+
+  ALL_DEFAULT_INSTALLED_MODULES += $(call copy-many-files,$(my_stage_device_pairs))
+endif
 
 # Returns a list of EXTRA_INSTALL_ZIPS trios whose primary file is contained within $(1)
 # The trios will contain the primary installed file : the directory to unzip the zip to : the zip
@@ -187,15 +211,42 @@ endef
 #   $(1): Output file
 #   $(2): The partition's staging directory
 #   $(3): Files to include in the partition
+#   $(4): Extra build-time dexopt compiled zips whose content should be listed.
+#         Should be in format "_:staging_dir:zip_file" (e.g. "_:$(TARGET_OUT):$(DEXOPT_SYSTEM_COMPILED_ZIP)")
 define write-partition-file-list
 $(1): PRIVATE_FILES := $(subst $(2)/,,$(filter $(2)/%,$(3)))
-$(1): PRIVATE_EXTRA_INSTALL_ZIPS := $(call relevant-extra-install-zips,$(filter $(2)/%,$(3)))
-$(1): $$(HOST_OUT_EXECUTABLES)/extra_install_zips_file_list $(foreach p,$(call relevant-extra-install-zips,$(filter $(2)/%,$(3))),$(call word-colon,3,$(p)))
+$(1): PRIVATE_EXTRA_INSTALL_ZIPS := $(call relevant-extra-install-zips,$(filter $(2)/%,$(3))) $(foreach p,$(4),$(if $(call word-colon,3,$(p)),$(p)))
+$(1): $$(HOST_OUT_EXECUTABLES)/extra_install_zips_file_list $(foreach p,$(call relevant-extra-install-zips,$(filter $(2)/%,$(3))),$(call word-colon,3,$(p))) $(foreach p,$(4),$(if $(call word-colon,3,$(p)),$(call word-colon,3,$(p))))
 	@echo Writing $$@
 	rm -f $$@
 	echo -n > $$@
 	$$(foreach f,$$(PRIVATE_FILES),echo "$$(f)" >> $$@$$(newline))
 	$$(HOST_OUT_EXECUTABLES)/extra_install_zips_file_list $(2) $$(PRIVATE_EXTRA_INSTALL_ZIPS) >> $$@
+endef
+
+# -----------------------------------------------------------------
+# $(1): Merged XML output file path
+# $(2): Source XML shard paths
+define merge-sysconfig-xml-files
+$(1): $(2) $$(HOST_OUT_EXECUTABLES)/merge_sysconfig
+	@echo "Merging SysConfig allowlists: $$@"
+	@mkdir -p $$(dir $$@)
+	$$(hide) $$(HOST_OUT_EXECUTABLES)/merge_sysconfig $$@ $(2)
+endef
+
+# -----------------------------------------------------------------
+# $(1): Lowercase partition name (e.g. system, product, system_ext)
+# $(2): Partition staging directory (e.g. $(TARGET_OUT))
+# $(3): Name of the files list variable (e.g. INTERNAL_SYSTEMIMAGE_FILES)
+define filter-and-merge-sysconfig
+# We currently restrict the merging feature to preinstalled-packages-*.xml allowlist
+# files rather than all sysconfig XML files.
+$(3)_SHARDS := $$(filter $(2)/etc/sysconfig/preinstalled-packages-%.xml,$$($(3)))
+ifneq (,$$($(3)_SHARDS))
+  $(3) := $$(filter-out $$($(3)_SHARDS),$$($(3)))
+  $(3) += $(2)/etc/sysconfig/preinstalled-packages-merged-$(1).xml
+  $$(eval $$(call merge-sysconfig-xml-files,$(2)/etc/sysconfig/preinstalled-packages-merged-$(1).xml,$$($(3)_SHARDS)))
+endif
 endef
 
 # -----------------------------------------------------------------
@@ -486,6 +537,8 @@ $(3)/$(DEPMOD_STAGING_SUBDIR)/modules.dep: $(1) $(6)
 	  ln -sf $$(PRIVATE_MODULE_DIR)/*.ko $$(PRIVATE_EXTRA_MODULE_DIR); \
 	  find $$(PRIVATE_EXTRA_MODULE_DIR) -type l -delete; \
 	)
+	# Also, remove any duplicate basename entries from load file.
+	awk '!a[$$$$0]++' $$(PRIVATE_LOAD_FILE) > $$(PRIVATE_LOAD_FILE).tmp && mv $$(PRIVATE_LOAD_FILE).tmp $$(PRIVATE_LOAD_FILE)
 	$(DEPMOD) -b $$(PRIVATE_STAGING_DIR) 0.0
 	# Turn paths in modules.dep into absolute paths
 	sed -i.tmp -e 's|\([^: ]*lib/modules/[^: ]*\)|/\1|g' $$(PRIVATE_STAGING_DIR)/$$(DEPMOD_STAGING_SUBDIR)/modules.dep
@@ -575,7 +628,7 @@ $(if $(strip $(BOARD_$(1)_KERNEL_MODULES$(_sep)$(_kver))$(BOARD_$(1)_KERNEL_MODU
   $(if $(filter false,$(BOARD_$(1)_KERNEL_MODULES_LOAD$(_sep)$(_kver))),\
     $(eval BOARD_$(1)_KERNEL_MODULES_LOAD$(_sep)$(_kver) :=),) \
   $(eval _files := $(call build-image-kernel-modules,$(BOARD_$(1)_KERNEL_MODULES$(_sep)$(_kver)),$(2),$(3),$(call intermediates-dir-for,PACKAGING,depmod_$(1)$(_sep)$(_kver)),$(BOARD_$(1)_KERNEL_MODULES_LOAD$(_sep)$(_kver)),$(4),$(BOARD_$(1)_KERNEL_MODULES_ARCHIVE$(_sep)$(_kver)),$(_stripped_staging_dir),$(_kver),$(7),$(8))) \
-  $(call copy-many-files,$(_files)) \
+  $(call copy-many-files,$(sort $(_files))) \
   $(eval _modules := $(BOARD_$(1)_KERNEL_MODULES$(_sep)$(_kver)) ANDROID-GEN ANDROID-GEN ANDROID-GEN ANDROID-GEN) \
   $(eval KERNEL_MODULE_COPY_FILES += $(join $(addsuffix :,$(_modules)),$(_files)))) \
 $(if $(_kver), \
@@ -1057,7 +1110,7 @@ $(INSTALLED_DTBOIMAGE_TARGET): $(BOARD_PREBUILT_DTBOIMAGE) $(AVBTOOL) $(BOARD_AV
 	$(AVBTOOL) add_hash_footer \
 	    --image $@ \
 	    $(call get-partition-size-argument,$(BOARD_DTBOIMG_PARTITION_SIZE)) \
-	    $(if $(RELEASE_DTBO_DETERMINISTIC_AVB_SALT), --salt $$(sha256sum $(BUILD_NUMBER_FILE) $(BUILD_DATETIME_FILE) | cut -d " " -f 1 | tr -d '\n') ) \
+	    --salt $$(sha256sum $(BUILD_NUMBER_FILE) $(BUILD_DATETIME_FILE) | cut -d " " -f 1 | tr -d '\n') \
 	    --partition_name dtbo $(INTERNAL_AVB_DTBO_SIGNING_ARGS) \
 	    $(BOARD_AVB_DTBO_ADD_HASH_FOOTER_ARGS)
 
@@ -1101,6 +1154,7 @@ ifeq ($(BOARD_RAMDISK_USE_LZ4),true)
 # -l enables the legacy format used by the Linux kernel
 COMPRESSION_COMMAND_DEPS := $(LZ4)
 COMPRESSION_COMMAND := $(LZ4) -l -12 --favor-decSpeed
+DECOMPRESSION_COMMAND := $(LZ4) -d -c
 RAMDISK_EXT := .lz4
 else ifeq ($(BOARD_RAMDISK_USE_XZ),true)
 COMPRESSION_COMMAND_DEPS := $(XZ)
@@ -1109,6 +1163,7 @@ RAMDISK_EXT := .xz
 else
 COMPRESSION_COMMAND_DEPS := $(GZIP)
 COMPRESSION_COMMAND := $(GZIP)
+DECOMPRESSION_COMMAND := $(GZIP) -d -c
 RAMDISK_EXT := .gz
 endif
 
@@ -1189,7 +1244,7 @@ $(INSTALLED_DTBOIMAGE_16KB_TARGET): $(BOARD_PREBUILT_DTBOIMAGE_16KB) $(AVBTOOL) 
 	$(AVBTOOL) add_hash_footer \
 	    --image $@ \
 	    $(call get-partition-size-argument,$(BOARD_DTBOIMG_PARTITION_SIZE)) \
-	    $(if $(RELEASE_DTBO_DETERMINISTIC_AVB_SALT), --salt $$(sha256sum $(BUILD_NUMBER_FILE) $(BUILD_DATETIME_FILE) | cut -d " " -f 1 | tr -d '\n') ) \
+	    --salt $$(sha256sum $(BUILD_NUMBER_FILE) $(BUILD_DATETIME_FILE) | cut -d " " -f 1 | tr -d '\n') \
 	    --partition_name dtbo $(INTERNAL_AVB_DTBO_SIGNING_ARGS) \
 	    $(BOARD_AVB_DTBO_ADD_HASH_FOOTER_ARGS)
 
@@ -1651,8 +1706,39 @@ $(INTERNAL_VENDOR_RAMDISK_TARGET): PRIVATE_ADDITIONAL_DIR := $(TARGET_RECOVERY_R
 endif
 endif
 
-$(INTERNAL_VENDOR_RAMDISK_TARGET): $(MKBOOTFS) $(INTERNAL_VENDOR_RAMDISK_FILES) | $(COMPRESSION_COMMAND_DEPS)
-	$(MKBOOTFS) -d $(TARGET_OUT) $(TARGET_VENDOR_RAMDISK_OUT) $(PRIVATE_ADDITIONAL_DIR) | $(COMPRESSION_COMMAND) > $@
+# If microcode update is enabled - check for right arch and ucode blobs
+ifeq ($(MICROCODE_UPDATE_ENABLED), true)
+ifneq ($(TARGET_ARCH),x86_64)
+$(error MICROCODE_UPDATE_ENABLED is set but architecture is not x86_64 (arch - $(TARGET_ARCH)).)
+endif
+
+ifeq ($(strip $(BOARD_MICROCODE_BLOBS)),)
+$(error MICROCODE_UPDATE_ENABLED is true, but BOARD_MICROCODE_BLOBS is empty. You must list the microcode files in BoardConfig.mk.)
+endif
+
+MICROCODE_GEN_CPIO := $(call intermediates-dir-for,PACKAGING,microcode_cpio)/microcode.cpio
+
+# create a microcode cpio archive from the provided blobs
+$(MICROCODE_GEN_CPIO): $(BOARD_MICROCODE_BLOBS)
+	@echo "Generating microcode CPIO from blobs..."
+	@rm -rf $(dir $@)/microcode_tmp
+	@mkdir -p $(dir $@)/microcode_tmp/kernel/x86/microcode
+	@cat $^ > $(dir $@)/microcode_tmp/kernel/x86/microcode/GenuineIntel.bin
+	@(cd $(dir $@)/microcode_tmp && find * | cpio -o -H newc) > $@
+	@rm -rf $(dir $@)/microcode_tmp
+
+endif
+
+$(INTERNAL_VENDOR_RAMDISK_TARGET): $(MKBOOTFS) $(INTERNAL_VENDOR_RAMDISK_FILES) $(if $(filter true,$(MICROCODE_UPDATE_ENABLED)),$(MICROCODE_GEN_CPIO)) | $(COMPRESSION_COMMAND_DEPS)
+	$(MKBOOTFS) -d $(TARGET_OUT) $(TARGET_VENDOR_RAMDISK_OUT) $(PRIVATE_ADDITIONAL_DIR) | $(COMPRESSION_COMMAND) > $@.tmp
+# To include microcode in the vendor boot we need to prepend the microcode cpio archive to the already compressed vendor ramdisk
+ifeq ($(MICROCODE_UPDATE_ENABLED), true)
+	@echo "Building vendor ramdisk with prepended microcode for x86_64..."
+	cat $(MICROCODE_GEN_CPIO) $@.tmp > $@
+else
+	mv $@.tmp $@
+endif
+	rm -f $@.tmp
 
 INSTALLED_VENDOR_RAMDISK_TARGET := $(PRODUCT_OUT)/vendor_ramdisk.img
 $(INSTALLED_VENDOR_RAMDISK_TARGET): $(INTERNAL_VENDOR_RAMDISK_TARGET)
@@ -2121,7 +2207,8 @@ DEFAULT_TARGET_RECOVERY_FSTYPE_MOUNT_OPTIONS := ext4=max_batch_time=0,commit=1,d
 INTERNAL_USERIMAGES_DEPS := \
     $(BUILD_IMAGE) \
     $(MKE2FS_CONF) \
-    $(MKEXTUSERIMG)
+    $(MKEXTUSERIMG) \
+    $(TUNE2FS)
 
 $(call declare-1p-target,$(MKE2FS_CONF),system/extras)
 
@@ -2140,11 +2227,6 @@ ifneq ($(filter \
     $(BOARD_SYSTEM_DLKMIMAGE_FILE_SYSTEM_TYPE) \
   ,erofs),)
 INTERNAL_USERIMAGES_DEPS += $(MKEROFS)
-ifeq ($(BOARD_EROFS_USE_LEGACY_COMPRESSION),true)
-BOARD_EROFS_COMPRESSOR ?= "lz4"
-else
-BOARD_EROFS_COMPRESSOR ?= "lz4hc,9"
-endif
 endif
 
 ifneq ($(filter \
@@ -2187,6 +2269,7 @@ $(if $(BOARD_$(_var)IMAGE_EROFS_COMPRESSOR),$(hide) echo "$(1)_erofs_compressor=
 $(if $(BOARD_$(_var)IMAGE_EROFS_COMPRESS_HINTS),$(hide) echo "$(1)_erofs_compress_hints=$(BOARD_$(_var)IMAGE_EROFS_COMPRESS_HINTS)" >> $(2))
 $(if $(BOARD_$(_var)IMAGE_EROFS_PCLUSTER_SIZE),$(hide) echo "$(1)_erofs_pcluster_size=$(BOARD_$(_var)IMAGE_EROFS_PCLUSTER_SIZE)" >> $(2))
 $(if $(BOARD_$(_var)IMAGE_EROFS_ENABLE_DEDUPE),$(hide) echo "$(1)_erofs_enable_dedupe=$(BOARD_$(_var)IMAGE_EROFS_ENABLE_DEDUPE)" >> $(2))
+$(if $(BOARD_$(_var)IMAGE_EROFS_ENABLE_FRAGMENTS),$(hide) echo "$(1)_erofs_enable_fragments=$(BOARD_$(_var)IMAGE_EROFS_ENABLE_FRAGMENTS)" >> $(2))
 $(if $(BOARD_$(_var)IMAGE_EROFS_BLOCKSIZE),$(hide) echo "$(1)_erofs_blocksize=$(BOARD_$(_var)IMAGE_EROFS_BLOCKSIZE)" >> $(2))
 $(if $(BOARD_$(_var)IMAGE_EXTFS_INODE_COUNT),$(hide) echo "$(1)_extfs_inode_count=$(BOARD_$(_var)IMAGE_EXTFS_INODE_COUNT)" >> $(2))
 $(if $(BOARD_$(_var)IMAGE_EXTFS_RSV_PCT),$(hide) echo "$(1)_extfs_rsv_pct=$(BOARD_$(_var)IMAGE_EXTFS_RSV_PCT)" >> $(2))
@@ -2277,6 +2360,7 @@ $(if $(BOARD_EROFS_BLOCKSIZE),$(hide) echo "erofs_blocksize=$(BOARD_EROFS_BLOCKS
 $(if $(BOARD_EROFS_SHARE_DUP_BLOCKS),$(hide) echo "erofs_share_dup_blocks=$(BOARD_EROFS_SHARE_DUP_BLOCKS)" >> $(1))
 $(if $(BOARD_EROFS_USE_LEGACY_COMPRESSION),$(hide) echo "erofs_use_legacy_compression=$(BOARD_EROFS_USE_LEGACY_COMPRESSION)" >> $(1))
 $(if $(BOARD_EROFS_ENABLE_DEDUPE),$(hide) echo "erofs_enable_dedupe=$(BOARD_EROFS_ENABLE_DEDUPE)" >> $(1))
+$(if $(BOARD_EROFS_ENABLE_FRAGMENTS),$(hide) echo "erofs_enable_fragments=$(BOARD_EROFS_ENABLE_FRAGMENTS)" >> $(1))
 $(if $(BOARD_EXT4_SHARE_DUP_BLOCKS),$(hide) echo "ext4_share_dup_blocks=$(BOARD_EXT4_SHARE_DUP_BLOCKS)" >> $(1))
 $(if $(BOARD_F2FS_BLOCKSIZE),$(hide) echo "f2fs_blocksize=$(BOARD_F2FS_BLOCKSIZE)" >> $(1))
 $(if $(BOARD_F2FS_PACKED_SSA),$(hide) echo "f2fs_packed_ssa=$(BOARD_F2FS_PACKED_SSA)" >> $(1))
@@ -3134,6 +3218,12 @@ INTERNAL_TEST_HARNESS_RAMDISK_FILES := $(filter $(TARGET_TEST_HARNESS_RAMDISK_OU
 
 # -----------------------------------------------------------------
 # vendor_boot_recovery_media.img and recovery_media.img (installer bundle)
+# Console port resolution logic moved to the top of the file
+
+# Use console port from product configs
+PROVISION_CONSOLE_PORT := $(PRODUCT_PROVISION_CONSOLE_PORT)
+PROVISION_CONSOLE_BAUD := $(if $(PRODUCT_PROVISION_CONSOLE_BAUD),$(PRODUCT_PROVISION_CONSOLE_BAUD),115200n8)
+
 ifeq ($(BOARD_USES_RECOVERY_MEDIA),true)
 
 # Real path to the custom recovery media binary and rc script
@@ -3142,44 +3232,72 @@ CUSTOM_RECOVERY_MEDIA_RC := $(call intermediates-dir-for,ETC,recovery_media_init
 INTERNAL_VENDOR_RAMDISK_RECOVERY_MEDIA_TARGET := $(call intermediates-dir-for,PACKAGING,vendor_boot_recovery_media)/vendor_ramdisk.cpio$(RAMDISK_EXT)
 INSTALLED_VENDOR_BOOT_RECOVERY_MEDIA_TARGET := $(PRODUCT_OUT)/vendor_boot_recovery_media.img
 
-# Find the original recovery fragment to use as a base
-INTERNAL_VENDOR_RAMDISK_RECOVERY_BASE := $(filter %recovery.cpio$(RAMDISK_EXT),$(INTERNAL_VENDOR_RAMDISK_FRAGMENT_TARGETS))
-
 MEDIA_INSTALLER_DEPS := \
+    $(TARGET_OUT_EXECUTABLES)/dmctl \
     $(TARGET_OUT_VENDOR_EXECUTABLES)/cgpt \
     $(TARGET_OUT_VENDOR_EXECUTABLES)/partition-common.sh \
     $(TARGET_OUT_VENDOR_EXECUTABLES)/partition-script.sh \
     $(TARGET_OUT_VENDOR_EXECUTABLES)/partition-common-cgpt.sh \
 
+MEDIA_INSTALLER_LIBS := \
+    $(TARGET_OUT_SHARED_LIBRARIES)/libcrypto_utils.so \
+    $(TARGET_OUT_SHARED_LIBRARIES)/liblp.so
+
 $(INTERNAL_VENDOR_RAMDISK_RECOVERY_MEDIA_TARGET): PRIVATE_STAGING_DIR := $(call intermediates-dir-for,PACKAGING,vendor_boot_recovery_media_ramdisk)
-$(INTERNAL_VENDOR_RAMDISK_RECOVERY_MEDIA_TARGET): $(MKBOOTFS) $(CUSTOM_RECOVERY_MEDIA_BINARY) $(CUSTOM_RECOVERY_MEDIA_RC) $(INTERNAL_VENDOR_RAMDISK_RECOVERY_BASE) $(INTERNAL_VENDOR_RAMDISK_TARGET) $(INTERNAL_VENDOR_RAMDISK_FRAGMENT_TARGETS) $(MEDIA_INSTALLER_DEPS) | $(COMPRESSION_COMMAND_DEPS)
+$(INTERNAL_VENDOR_RAMDISK_RECOVERY_MEDIA_TARGET): $(MKBOOTFS) $(CUSTOM_RECOVERY_MEDIA_BINARY) $(CUSTOM_RECOVERY_MEDIA_RC) $(INTERNAL_VENDOR_RAMDISK_TARGET) $(INTERNAL_VENDOR_RAMDISK_FRAGMENT_TARGETS) $(MEDIA_INSTALLER_DEPS) $(MEDIA_INSTALLER_LIBS) $(if $(filter true,$(MICROCODE_UPDATE_ENABLED)),$(MICROCODE_GEN_CPIO)) | $(COMPRESSION_COMMAND_DEPS)
 	@echo "Target vendor ramdisk fragment (all merged for media): $@"
 	$(hide) rm -rf $(PRIVATE_STAGING_DIR) && mkdir -p $(PRIVATE_STAGING_DIR)
+ifeq ($(MICROCODE_UPDATE_ENABLED), true)
 	$(hide) if [ -n "$(INTERNAL_VENDOR_RAMDISK_TARGET)" ]; then \
-	    $(LZ4) -d -c $(INTERNAL_VENDOR_RAMDISK_TARGET) | (cd $(PRIVATE_STAGING_DIR) && cpio -i -u); \
+	    (cd $(PRIVATE_STAGING_DIR) && cpio -i -u) < $(MICROCODE_GEN_CPIO); \
+	    tail -c +$$(expr $$(stat -c %s $(MICROCODE_GEN_CPIO)) + 1) $(INTERNAL_VENDOR_RAMDISK_TARGET) | $(DECOMPRESSION_COMMAND) | (cd $(PRIVATE_STAGING_DIR) && cpio -i -u); \
 	fi
-	$(hide) if [ -n "$(INTERNAL_VENDOR_RAMDISK_RECOVERY_BASE)" ]; then \
-	    $(LZ4) -d -c $(INTERNAL_VENDOR_RAMDISK_RECOVERY_BASE) | (cd $(PRIVATE_STAGING_DIR) && cpio -i -u); \
+else
+	$(hide) if [ -n "$(INTERNAL_VENDOR_RAMDISK_TARGET)" ]; then \
+	    $(DECOMPRESSION_COMMAND) $(INTERNAL_VENDOR_RAMDISK_TARGET) | (cd $(PRIVATE_STAGING_DIR) && cpio -i -u); \
 	fi
+endif
+	$(hide) $(foreach fragment,$(INTERNAL_VENDOR_RAMDISK_FRAGMENT_TARGETS), \
+	    $(DECOMPRESSION_COMMAND) $(fragment) | (cd $(PRIVATE_STAGING_DIR) && cpio -i -u); \
+	)
+
 	# Purge large unnecessary files from the merged ramdisk to fit in 32MB
 	$(hide) rm -f $(PRIVATE_STAGING_DIR)/system/bin/adbd
 	$(hide) rm -f $(PRIVATE_STAGING_DIR)/system/bin/fastbootd
 	$(hide) rm -f $(PRIVATE_STAGING_DIR)/system/bin/strace
 	$(hide) rm -rf $(PRIVATE_STAGING_DIR)/res/images
 
-	$(hide) mkdir -p $(PRIVATE_STAGING_DIR)/system/bin $(PRIVATE_STAGING_DIR)/vendor/bin $(PRIVATE_STAGING_DIR)/system/lib64 $(PRIVATE_STAGING_DIR)/vendor/etc/init
+	$(hide) mkdir -p $(PRIVATE_STAGING_DIR)/system/bin $(PRIVATE_STAGING_DIR)/vendor/bin $(PRIVATE_STAGING_DIR)/system/lib64 $(PRIVATE_STAGING_DIR)/vendor/lib64 $(PRIVATE_STAGING_DIR)/vendor/etc/init
 	$(hide) cp -f $(CUSTOM_RECOVERY_MEDIA_BINARY) $(PRIVATE_STAGING_DIR)/system/bin/recovery
 	$(hide) cp -f $(CUSTOM_RECOVERY_MEDIA_BINARY) $(PRIVATE_STAGING_DIR)/vendor/bin/recovery_media
 	$(hide) cp -f $(CUSTOM_RECOVERY_MEDIA_RC) $(PRIVATE_STAGING_DIR)/vendor/etc/init/recovery_media.rc
 
+# Add public key for recovery_media AVB verification
+	$(if $(BOARD_AVB_KEY_PATH),,$(error BOARD_AVB_KEY_PATH is not defined))
+	$(hide) mkdir -p $(PRIVATE_STAGING_DIR)/system/etc/security/avb
+	$(hide) $(AVBTOOL) extract_public_key \
+	    --key "$(BOARD_AVB_KEY_PATH)" \
+	    --output $(PRIVATE_STAGING_DIR)/system/etc/security/avb/recovery_media_public_key.bin
+
 	$(hide) cp -f $(MEDIA_INSTALLER_DEPS) $(PRIVATE_STAGING_DIR)/system/bin/
+	$(hide) cp -f $(MEDIA_INSTALLER_LIBS) $(PRIVATE_STAGING_DIR)/system/lib64/
+	$(hide) cp -f $(MEDIA_INSTALLER_LIBS) $(PRIVATE_STAGING_DIR)/vendor/lib64/
 
 	$(hide) if [ -d $(PRIVATE_STAGING_DIR)/first_stage_ramdisk ]; then \
-	    mkdir -p $(PRIVATE_STAGING_DIR)/first_stage_ramdisk/system/bin $(PRIVATE_STAGING_DIR)/first_stage_ramdisk/vendor/bin; \
+	    mkdir -p $(PRIVATE_STAGING_DIR)/first_stage_ramdisk/system/bin $(PRIVATE_STAGING_DIR)/first_stage_ramdisk/vendor/bin $(PRIVATE_STAGING_DIR)/first_stage_ramdisk/system/lib64 $(PRIVATE_STAGING_DIR)/first_stage_ramdisk/vendor/lib64; \
 	    cp -f $(CUSTOM_RECOVERY_MEDIA_BINARY) $(PRIVATE_STAGING_DIR)/first_stage_ramdisk/system/bin/recovery; \
 	    cp -f $(CUSTOM_RECOVERY_MEDIA_BINARY) $(PRIVATE_STAGING_DIR)/first_stage_ramdisk/vendor/bin/recovery_media; \
+	    cp -f $(MEDIA_INSTALLER_LIBS) $(PRIVATE_STAGING_DIR)/first_stage_ramdisk/system/lib64/; \
+	    cp -f $(MEDIA_INSTALLER_LIBS) $(PRIVATE_STAGING_DIR)/first_stage_ramdisk/vendor/lib64/; \
 	fi
+ifeq ($(MICROCODE_UPDATE_ENABLED), true)
+	$(hide) rm -rf $(PRIVATE_STAGING_DIR)/kernel
+	$(hide) $(MKBOOTFS) $(PRIVATE_STAGING_DIR) | $(COMPRESSION_COMMAND) > $@.tmp
+	$(hide) cat $(MICROCODE_GEN_CPIO) $@.tmp > $@
+	$(hide) rm -f $@.tmp
+else
 	$(hide) $(MKBOOTFS) $(PRIVATE_STAGING_DIR) | $(COMPRESSION_COMMAND) > $@
+endif
 
 $(INSTALLED_VENDOR_BOOT_RECOVERY_MEDIA_TARGET): PRIVATE_BOOTCONFIG := androidboot.init_rc=/vendor/etc/init/recovery_media.rc
 $(INSTALLED_VENDOR_BOOT_RECOVERY_MEDIA_TARGET): $(MKBOOTIMG) $(INTERNAL_VENDOR_RAMDISK_RECOVERY_MEDIA_TARGET) $(AVBTOOL) $(INTERNAL_VENDOR_BOOTCONFIG_TARGET) $(INTERNAL_VENDOR_RAMDISK_FRAGMENT_TARGETS) $(INTERNAL_VENDOR_RAMDISK_TARGET)
@@ -3262,6 +3380,108 @@ $(call dist-for-goals,dist_files,$(INSTALLED_RECOVERY_MEDIA_TARGET))
 $(PACK_RECOVERY_IMAGE_TARGET): $(INSTALLED_RECOVERY_MEDIA_TARGET)
 
 endif # BOARD_USES_RECOVERY_MEDIA
+
+# -----------------------------------------------------------------
+# vendor_boot_provision_media.img and provision_media.img (installer bundle)
+# -----------------------------------------------------------------
+# vendor_boot_provision.img and provision.img (installer bundle)
+ifeq ($(BOARD_USES_PROVISION_IMAGE),true)
+
+# The maximum safe 32-bit signed integer value (2^31 - 1).
+# The bootloader (vboot2) explicitly requires the rollback index to fit
+# within 32 bits (it checks that the upper 32 bits are zero and casts it to
+# uint32_t). We use the maximum signed 32-bit value to prevent any signedness
+# comparison bugs in the bootloader while maximizing rollback bypass.
+AVB_MAX_ROLLBACK_INDEX := 2147483647
+
+# Developer and installer tools required during provisioning to partition
+# the storage and flash firmware.
+PROVISION_DEV_TOOLS := \
+    $(TARGET_OUT_VENDOR_EXECUTABLES)/cgpt \
+    $(TARGET_OUT_VENDOR_EXECUTABLES)/futility \
+    $(TARGET_OUT_EXECUTABLES)/curl \
+    $(TARGET_OUT_VENDOR_EXECUTABLES)/partition-common.sh \
+    $(TARGET_OUT_VENDOR_EXECUTABLES)/partition-script.sh \
+    $(TARGET_OUT_VENDOR_EXECUTABLES)/partition-common-cgpt.sh
+
+CUSTOM_PROVISION_DAEMON_BINARY := $(call intermediates-dir-for,EXECUTABLES,provision_daemon)/provision_daemon
+CUSTOM_PROVISION_DAEMON_RC := $(call intermediates-dir-for,ETC,provision_daemon_init_rc_config)/provision_daemon_init_rc_config
+CUSTOM_PROVISION_UI_BINARY := $(PRODUCT_OUT)/recovery/root/system/bin/provision_ui
+
+INTERNAL_VENDOR_RAMDISK_PROVISION_TARGET := $(call intermediates-dir-for,PACKAGING,vendor_boot_provision)/vendor_ramdisk.cpio$(RAMDISK_EXT)
+INSTALLED_VENDOR_BOOT_PROVISION_TARGET := $(PRODUCT_OUT)/vendor_boot_provision.img
+
+$(INTERNAL_VENDOR_RAMDISK_PROVISION_TARGET): PRIVATE_STAGING_DIR := $(call intermediates-dir-for,PACKAGING,vendor_boot_provision_ramdisk)
+$(INTERNAL_VENDOR_RAMDISK_PROVISION_TARGET): $(MKBOOTFS) $(CUSTOM_PROVISION_DAEMON_BINARY) $(CUSTOM_PROVISION_DAEMON_RC) $(CUSTOM_PROVISION_UI_BINARY) $(INTERNAL_VENDOR_RAMDISK_TARGET) $(INTERNAL_VENDOR_RAMDISK_FRAGMENT_TARGETS) $(PROVISION_DEV_TOOLS) $(HOST_OUT_EXECUTABLES)/make_provision_ramdisk | $(COMPRESSION_COMMAND_DEPS)
+	@echo "Target vendor ramdisk fragment (all merged for provision): $@"
+	$(hide) $(HOST_OUT_EXECUTABLES)/make_provision_ramdisk \
+	    --output $@ \
+	    --staging_dir $(PRIVATE_STAGING_DIR) \
+	    --mkbootfs $(MKBOOTFS) \
+	    --compress_cmd "$(COMPRESSION_COMMAND)" \
+	    --decompress_cmd "$(LZ4) -d -c" \
+	    $(if $(INTERNAL_VENDOR_RAMDISK_TARGET),--vendor_ramdisk $(INTERNAL_VENDOR_RAMDISK_TARGET)) \
+	    --ramdisk_fragments $(INTERNAL_VENDOR_RAMDISK_FRAGMENT_TARGETS) \
+	    --custom_provision_daemon_binary $(CUSTOM_PROVISION_DAEMON_BINARY) \
+	    --custom_provision_daemon_rc $(CUSTOM_PROVISION_DAEMON_RC) \
+	    --custom_provision_ui_binary $(CUSTOM_PROVISION_UI_BINARY) \
+	    --provision_dev_tools $(PROVISION_DEV_TOOLS) \
+	    --al_install vendor/google/desktop/provision/al-install \
+	    --provision_properties $(PRODUCT_PROVISION_PROPERTIES)
+
+
+$(INSTALLED_VENDOR_BOOT_PROVISION_TARGET): PRIVATE_BOOTCONFIG :=
+ifneq ($(PROVISION_CONSOLE_PORT),)
+  $(INSTALLED_VENDOR_BOOT_PROVISION_TARGET): PRIVATE_BOOTCONFIG += kernel.console=$(PROVISION_CONSOLE_PORT),$(PROVISION_CONSOLE_BAUD)
+endif
+
+$(INSTALLED_VENDOR_BOOT_PROVISION_TARGET): $(MKBOOTIMG) $(INTERNAL_VENDOR_RAMDISK_PROVISION_TARGET) $(AVBTOOL) $(INTERNAL_VENDOR_BOOTCONFIG_TARGET) $(INTERNAL_VENDOR_RAMDISK_FRAGMENT_TARGETS) $(INTERNAL_VENDOR_RAMDISK_TARGET) $(BUILD_NUMBER_FILE) $(BUILD_DATETIME_FILE) $(HOST_OUT_EXECUTABLES)/make_vendor_boot_provision
+	@echo "Target Provision Image: $@"
+	$(hide) $(HOST_OUT_EXECUTABLES)/make_vendor_boot_provision \
+	    --output $@ \
+	    --mkbootimg $(MKBOOTIMG) \
+	    --avbtool $(AVBTOOL) \
+	    --vendor_ramdisk $(INTERNAL_VENDOR_RAMDISK_PROVISION_TARGET) \
+	    --bootconfig $(INTERNAL_VENDOR_BOOTCONFIG_TARGET) \
+	    --bootconfig_args "$(PRIVATE_BOOTCONFIG)" \
+	    --bootimage_args '$(filter-out --vendor_bootconfig $(INTERNAL_VENDOR_BOOTCONFIG_TARGET),$(INTERNAL_VENDOR_BOOTIMAGE_ARGS))' \
+	    --console_port "$(PROVISION_CONSOLE_PORT)" \
+	    --console_baud "$(PROVISION_CONSOLE_BAUD)" \
+	    --board_mkbootimg_args "$(BOARD_MKBOOTIMG_ARGS)" \
+	    --partition_size "$(BOARD_VENDOR_BOOTIMAGE_PARTITION_SIZE)" \
+	    $(if $(filter true,$(BOARD_AVB_ENABLE)),--avb_enable) \
+	    --avb_signing_args "$(if $(BOARD_AVB_PROVISION_KEY_PATH),--key $(BOARD_AVB_PROVISION_KEY_PATH) --algorithm $(BOARD_AVB_PROVISION_ALGORITHM),$(INTERNAL_AVB_VENDOR_BOOT_SIGNING_ARGS))" \
+	    --avb_add_hash_footer_args "$(BOARD_AVB_VENDOR_BOOT_ADD_HASH_FOOTER_ARGS)" \
+	    --build_number_file "$(BUILD_NUMBER_FILE)" \
+	    --build_datetime_file "$(BUILD_DATETIME_FILE)"
+
+
+INSTALLED_PROVISION_TARGET := $(PRODUCT_OUT)/provision.img
+$(INSTALLED_PROVISION_TARGET): $(MKEROFS) $(AVBTOOL) $(INSTALLED_BOOTIMAGE_TARGET) $(INSTALLED_INIT_BOOT_IMAGE_TARGET) $(INSTALLED_PVMFWIMAGE_TARGET) $(INSTALLED_VENDOR_BOOT_PROVISION_TARGET) $(INSTALLED_DTBOIMAGE_TARGET) $(HOST_OUT_EXECUTABLES)/make_provision_image
+	@echo "Target Provision EROFS Image: $@"
+	$(hide) $(HOST_OUT_EXECUTABLES)/make_provision_image \
+	    --output $@ \
+	    --mkerofs $(MKEROFS) \
+	    --avbtool $(AVBTOOL) \
+	    --boot_img $(INSTALLED_BOOTIMAGE_TARGET) \
+	    --init_boot_img $(INSTALLED_INIT_BOOT_IMAGE_TARGET) \
+	    --vendor_boot_img $(INSTALLED_VENDOR_BOOT_PROVISION_TARGET) \
+	    --pvmfw_img "$(INSTALLED_PVMFWIMAGE_TARGET)" \
+	    --dtbo_img "$(INSTALLED_DTBOIMAGE_TARGET)" \
+	    --algorithm "$(if $(BOARD_AVB_PROVISION_ALGORITHM),$(BOARD_AVB_PROVISION_ALGORITHM),$(BOARD_AVB_ALGORITHM))" \
+	    --key "$(if $(BOARD_AVB_PROVISION_KEY_PATH),$(BOARD_AVB_PROVISION_KEY_PATH),$(BOARD_AVB_KEY_PATH))" \
+	    --rollback_index $(AVB_MAX_ROLLBACK_INDEX)
+
+$(PRODUCT_OUT)/provision-kernel: $(INSTALLED_PROVISION_TARGET)
+	$(hide) cp -f $< $@
+
+.PHONY: provision-image
+provision-image: $(INSTALLED_PROVISION_TARGET) $(PRODUCT_OUT)/provision-kernel
+
+$(call dist-for-goals,dist_files,$(INSTALLED_PROVISION_TARGET))
+
+endif # BOARD_USES_PROVISION_IMAGE
+
 
 # The order is important here. The test harness ramdisk staging directory has to
 # come last so that it can override the adb_debug.prop in the debug ramdisk
@@ -3690,6 +3910,11 @@ vendor-seapp-contexts :=
 vendor-file-contexts-patterns :=
 vendor-file-contexts :=
 
+# Build-time DEXOPT
+ifeq ($(USE_BUILD_TIME_DEXOPT),true)
+include $(BUILD_SYSTEM)/dexopt.mk
+endif
+
 # -----------------------------------------------------------------
 # system image
 
@@ -3697,6 +3922,8 @@ INSTALLED_FILES_OUTSIDE_IMAGES := $(filter-out $(TARGET_OUT)/%, $(INSTALLED_FILE
 ifdef BUILDING_SYSTEM_IMAGE
 INTERNAL_SYSTEMIMAGE_FILES := $(sort $(filter $(TARGET_OUT)/%, \
     $(ALL_DEFAULT_INSTALLED_MODULES)))
+
+$(eval $(call filter-and-merge-sysconfig,system,$(TARGET_OUT),INTERNAL_SYSTEMIMAGE_FILES))
 endif
 
 # Create symlink /system/vendor to /vendor if necessary.
@@ -3775,6 +4002,13 @@ $(call declare-license-deps,$(SYSTEM_LINKER_CONFIG),$(INTERNAL_SYSTEMIMAGE_FILES
 FULL_SYSTEMIMAGE_DEPS += $(SYSTEM_LINKER_CONFIG)
 ALL_DEFAULT_INSTALLED_MODULES += $(SYSTEM_LINKER_CONFIG)
 
+ifeq ($(USE_BUILD_TIME_DEXOPT),true)
+  modules_in_oat := $(filter %/app/%/oat/% %/priv-app/%/oat/%,$(ALL_DEFAULT_INSTALLED_MODULES))
+  ifneq ($(modules_in_oat),)
+    $(error Modules are installing to oat directories when USE_BUILD_TIME_DEXOPT is true: $(modules_in_oat))
+  endif
+endif
+
 # installed file list
 # Depending on anything that $(BUILT_SYSTEMIMAGE) depends on.
 # We put installed-files.txt ahead of image itself in the dependency graph
@@ -3783,10 +4017,19 @@ ALL_DEFAULT_INSTALLED_MODULES += $(SYSTEM_LINKER_CONFIG)
 INSTALLED_FILES_FILE := $(PRODUCT_OUT)/installed-files.txt
 INSTALLED_FILES_JSON := $(INSTALLED_FILES_FILE:.txt=.json)
 $(INSTALLED_FILES_FILE): .KATI_IMPLICIT_OUTPUTS := $(INSTALLED_FILES_JSON)
+
+ifneq ($(strip $(DEXOPT_SYSTEM_COMPILED_ZIP)),)
+$(INSTALLED_FILES_FILE): PRIVATE_DEXOPT_COMPILED_ZIP := $(DEXOPT_SYSTEM_COMPILED_ZIP)
+$(INSTALLED_FILES_FILE): $(DEXOPT_SYSTEM_COMPILED_ZIP) $(HOST_OUT_EXECUTABLES)/zipsync
+endif
 $(INSTALLED_FILES_FILE): $(FULL_SYSTEMIMAGE_DEPS) $(FILESLIST) $(FILESLIST_UTIL)
 	@echo Installed file list: $@
 	mkdir -p $(dir $@)
 	rm -f $@
+	# When using build-time dexopt, remove existing oat directories possibly from old builds
+	$(if $(filter true,$(USE_BUILD_TIME_DEXOPT)),\
+		find $(TARGET_OUT)/app $(TARGET_OUT)/priv-app -maxdepth 3 -name oat -type d -exec rm -rf {} + 2>/dev/null || true && \
+		if [ -n "$(PRIVATE_DEXOPT_COMPILED_ZIP)" ]; then $(HOST_OUT_EXECUTABLES)/zipsync -d $(TARGET_OUT) --keep-existing-files $(PRIVATE_DEXOPT_COMPILED_ZIP); fi)
 	$(FILESLIST) $(TARGET_OUT) > $(@:.txt=.json)
 	$(FILESLIST_UTIL) -c $(@:.txt=.json) > $@
 
@@ -3802,6 +4045,8 @@ BUILT_SYSTEMIMAGE :=$= $(systemimage_intermediates)/system.img
 # $(1): output file
 define build-systemimage-target
   @echo "Target system fs image: $(1)"
+  $(if $(filter true,$(USE_BUILD_TIME_DEXOPT)),\
+    if [ -n "$(PRIVATE_DEXOPT_COMPILED_ZIP)" ]; then $(HOST_OUT_EXECUTABLES)/zipsync -d $(TARGET_OUT) --keep-existing-files $(PRIVATE_DEXOPT_COMPILED_ZIP); fi)
   @mkdir -p $(dir $(1)) $(systemimage_intermediates) && rm -rf $(systemimage_intermediates)/system_image_info.txt
   $(call generate-image-prop-dictionary, $(systemimage_intermediates)/system_image_info.txt,system, \
       skip_fsck=true)
@@ -3814,7 +4059,7 @@ define build-systemimage-target
                exit 1 )
 endef
 
-$(eval $(call write-partition-file-list,$(systemimage_intermediates)/file_list.txt,$(TARGET_OUT),$(FULL_SYSTEMIMAGE_DEPS)))
+$(eval $(call write-partition-file-list,$(systemimage_intermediates)/file_list.txt,$(TARGET_OUT),$(FULL_SYSTEMIMAGE_DEPS),$(if $(filter true,$(USE_BUILD_TIME_DEXOPT)),_:$(TARGET_OUT):$(DEXOPT_SYSTEM_COMPILED_ZIP))))
 
 ifeq ($(USE_SOONG_DEFINED_SYSTEM_IMAGE),true)
 ifneq ($(PRODUCT_SOONG_DEFINED_SYSTEM_IMAGE),)
@@ -3824,6 +4069,7 @@ system_file_diff_timestamp := $(systemimage_intermediates)/file_diff.timestamp
 # This will be used as the avb_key to sign system_other.img
 PRODUCT_SOONG_DEFINED_SYSTEM_IMAGE_AVB_KEY_PATH := $(ALL_MODULES.$(PRODUCT_SOONG_DEFINED_SYSTEM_IMAGE).FILESYSTEM_AVB_KEY_PATH)
 PRODUCT_SOONG_DEFINED_SYSTEM_IMAGE_AVB_ALGORITHM := $(ALL_MODULES.$(PRODUCT_SOONG_DEFINED_SYSTEM_IMAGE).FILESYSTEM_AVB_ALGORITHM)
+PRODUCT_SOONG_DEFINED_SYSTEM_IMAGE_FILESYSTEM_EROFS_COMPRESS_HINTS := $(ALL_MODULES.$(PRODUCT_SOONG_DEFINED_SYSTEM_IMAGE).FILESYSTEM_EROFS_COMPRESS_HINTS)
 
 # The build configuration to build the REL version may have more files to allow.
 # Use allowlist_next in addition to the allowlist in this case.
@@ -3832,17 +4078,24 @@ ifeq (REL,$(PLATFORM_VERSION_CODENAME))
 system_file_diff_allowlist_next := $(ALL_MODULES.system_image_diff_allowlist_next.INSTALLED)
 $(system_file_diff_timestamp): PRIVATE_ALLOWLIST_NEXT := $(system_file_diff_allowlist_next)
 endif
+# Targets defining the soong system image for the first time may use a temporary
+# allowlist before all diffs are cleared and ready to use the soong system
+# image by defining the allowlist file in PRODUCT_TEMP_SYSTEM_DIFF_ALLOWLIST.
+# Targets must clear the allowlist for their final release.
+$(system_file_diff_timestamp): PRIVATE_ALLOWLIST_TEMP := $(PRODUCT_TEMP_SYSTEM_DIFF_ALLOWLIST)
 $(system_file_diff_timestamp): \
 	    $(systemimage_intermediates)/file_list.txt \
 	    $(ALL_MODULES.$(PRODUCT_SOONG_DEFINED_SYSTEM_IMAGE).FILESYSTEM_FILELIST) \
 	    $(ALL_MODULES.system_image_diff_allowlist.INSTALLED) \
 	    $(system_file_diff_allowlist_next) \
+	    $(PRODUCT_TEMP_SYSTEM_DIFF_ALLOWLIST) \
 	    $(file_list_diff)
 	$(file_list_diff) $(systemimage_intermediates)/file_list.txt \
 	  $(ALL_MODULES.$(PRODUCT_SOONG_DEFINED_SYSTEM_IMAGE).FILESYSTEM_FILELIST) \
 	  $(PRODUCT_SOONG_DEFINED_SYSTEM_IMAGE) \
 	  --allowlists $(ALL_MODULES.system_image_diff_allowlist.INSTALLED) \
-	  $(PRIVATE_ALLOWLIST_NEXT)
+	  $(PRIVATE_ALLOWLIST_NEXT) \
+	  $(PRIVATE_ALLOWLIST_TEMP)
 	touch $@
 
 $(BUILT_SYSTEMIMAGE): $(system_file_diff_timestamp)
@@ -3865,6 +4118,7 @@ SOONG_DEFINED_SYSTEM_IMAGE_BASE := $(dir $(ALL_MODULES.$(PRODUCT_SOONG_DEFINED_S
 $(BUILT_SYSTEMIMAGE): $(FULL_SYSTEMIMAGE_DEPS) $(INSTALLED_FILES_FILE) $(systemimage_intermediates)/file_list.txt $(SOONG_DEFINED_SYSTEM_IMAGE_PATH)
 $(eval $(call copy-one-file, $(SOONG_DEFINED_SYSTEM_IMAGE_PATH), $(BUILT_SYSTEMIMAGE)))
 else
+$(BUILT_SYSTEMIMAGE): PRIVATE_DEXOPT_COMPILED_ZIP := $(DEXOPT_SYSTEM_COMPILED_ZIP)
 $(BUILT_SYSTEMIMAGE): $(FULL_SYSTEMIMAGE_DEPS) $(INSTALLED_FILES_FILE) $(systemimage_intermediates)/file_list.txt
 	$(call build-systemimage-target,$@)
 endif
@@ -4063,11 +4317,23 @@ ifdef BUILDING_SYSTEM_OTHER_IMAGE
 ifeq ($(BOARD_USES_SYSTEM_OTHER_ODEX),true)
 # Marker file to identify that odex files are installed
 INSTALLED_SYSTEM_OTHER_ODEX_MARKER := $(TARGET_OUT_SYSTEM_OTHER)/system-other-odex-marker
-ALL_DEFAULT_INSTALLED_MODULES += $(INSTALLED_SYSTEM_OTHER_ODEX_MARKER)
+ifeq ($(USE_BUILD_TIME_DEXOPT),true)
+# When USE_BUILD_TIME_DEXOPT is true, this file is generated as an implicit output
+# of the build-systemotherimage-target below.
+else
 $(INSTALLED_SYSTEM_OTHER_ODEX_MARKER):
 	$(hide) touch $@
+ALL_DEFAULT_INSTALLED_MODULES += $(INSTALLED_SYSTEM_OTHER_ODEX_MARKER)
+endif
 
 $(call declare-0p-target,$(INSTALLED_SYSTEM_OTHER_ODEX_MARKER))
+endif
+
+ifeq ($(USE_BUILD_TIME_DEXOPT),true)
+  invalid_system_other_modules := $(filter $(TARGET_OUT_SYSTEM_OTHER)/%.odex $(TARGET_OUT_SYSTEM_OTHER)/%.vdex $(TARGET_OUT_SYSTEM_OTHER)/%.art $(TARGET_OUT_SYSTEM_OTHER)/%.oat,$(filter-out $(INSTALLED_SYSTEM_OTHER_ODEX_MARKER),$(ALL_DEFAULT_INSTALLED_MODULES)))
+  ifneq ($(invalid_system_other_modules),)
+    $(error Modules are installing to system_other when USE_BUILD_TIME_DEXOPT is true: $(invalid_system_other_modules))
+  endif
 endif
 
 INTERNAL_SYSTEMOTHERIMAGE_FILES := \
@@ -4080,10 +4346,19 @@ INTERNAL_SYSTEMOTHERIMAGE_FILES += $(INTERNAL_SYSTEMIMAGE_FILES)
 INSTALLED_FILES_FILE_SYSTEMOTHER := $(PRODUCT_OUT)/installed-files-system-other.txt
 INSTALLED_FILES_JSON_SYSTEMOTHER := $(INSTALLED_FILES_FILE_SYSTEMOTHER:.txt=.json)
 $(INSTALLED_FILES_FILE_SYSTEMOTHER): .KATI_IMPLICIT_OUTPUTS := $(INSTALLED_FILES_JSON_SYSTEMOTHER)
-$(INSTALLED_FILES_FILE_SYSTEMOTHER) : $(INTERNAL_SYSTEMOTHERIMAGE_FILES) $(FILESLIST) $(FILESLIST_UTIL)
+
+ifneq ($(strip $(DEXOPT_SYSTEM_OTHER_COMPILED_ZIPS)),)
+$(INSTALLED_FILES_FILE_SYSTEMOTHER): PRIVATE_DEXOPT_COMPILED_ZIPS := $(DEXOPT_SYSTEM_OTHER_COMPILED_ZIPS)
+$(INSTALLED_FILES_FILE_SYSTEMOTHER): $(DEXOPT_SYSTEM_OTHER_COMPILED_ZIPS) $(HOST_OUT_EXECUTABLES)/zipsync
+endif
+$(INSTALLED_FILES_FILE_SYSTEMOTHER): $(INTERNAL_SYSTEMOTHERIMAGE_FILES) $(FILESLIST) $(FILESLIST_UTIL)
 	@echo Installed file list: $@
 	mkdir -p $(dir $@)
 	rm -f $@
+	# When using build-time dexopt, remove existing oat directories possibly from old builds
+	$(if $(filter true,$(USE_BUILD_TIME_DEXOPT)),\
+		find $(TARGET_OUT_SYSTEM_OTHER) -name oat -type d -exec rm -rf {} + 2>/dev/null || true && \
+		if [ -n "$(PRIVATE_DEXOPT_COMPILED_ZIPS)" ]; then $(HOST_OUT_EXECUTABLES)/zipsync -d $(TARGET_OUT_SYSTEM_OTHER) --keep-existing-files $(PRIVATE_DEXOPT_COMPILED_ZIPS); fi)
 	$(FILESLIST) $(TARGET_OUT_SYSTEM_OTHER) > $(@:.txt=.json)
 	$(FILESLIST_UTIL) -c $(@:.txt=.json) > $@
 
@@ -4109,6 +4384,8 @@ BUILT_SYSTEMOTHERIMAGE_TARGET := $(PRODUCT_OUT)/system_other.img
 define build-systemotherimage-target
   $(call pretty,"Target system_other fs image: $(INSTALLED_SYSTEMOTHERIMAGE_TARGET)")
   @mkdir -p $(TARGET_OUT_SYSTEM_OTHER)
+  $(if $(filter true,$(USE_BUILD_TIME_DEXOPT)),\
+    if [ -n "$(PRIVATE_DEXOPT_COMPILED_ZIPS)" ]; then $(HOST_OUT_EXECUTABLES)/zipsync -d $(TARGET_OUT_SYSTEM_OTHER) --keep-existing-files $(PRIVATE_DEXOPT_COMPILED_ZIPS); fi)
   @mkdir -p $(systemotherimage_intermediates) && rm -rf $(systemotherimage_intermediates)/system_other_image_info.txt
   $(call generate-image-prop-dictionary, $(systemotherimage_intermediates)/system_other_image_info.txt,system,skip_fsck=true)
   PATH=$(INTERNAL_USERIMAGES_BINARY_PATHS):$$PATH \
@@ -4119,15 +4396,23 @@ define build-systemotherimage-target
   $(call assert-max-image-size,$(INSTALLED_SYSTEMOTHERIMAGE_TARGET),$(BOARD_SYSTEMIMAGE_PARTITION_SIZE))
 endef
 
-$(eval $(call write-partition-file-list,$(systemotherimage_intermediates)/file_list.txt,$(TARGET_OUT_SYSTEM_OTHER),$(INTERNAL_SYSTEMOTHERIMAGE_FILES)))
+$(eval $(call write-partition-file-list,$(systemotherimage_intermediates)/file_list.txt,$(TARGET_OUT_SYSTEM_OTHER),$(INTERNAL_SYSTEMOTHERIMAGE_FILES),\
+  $(if $(filter true,$(USE_BUILD_TIME_DEXOPT)),\
+    $(foreach zip,$(DEXOPT_SYSTEM_OTHER_COMPILED_ZIPS),_:$(TARGET_OUT_SYSTEM_OTHER):$(zip))\
+  )\
+))
 # Used by soong sandwich to request the staging dir be built
-$(systemotherimage_intermediates)/staging_dir.stamp: $(filter $(TARGET_OUT_SYSTEM_OTHER)/%,$(INTERNAL_SYSTEMOTHERIMAGE_FILES))
+$(systemotherimage_intermediates)/staging_dir.stamp: $(filter $(TARGET_OUT_SYSTEM_OTHER)/%,$(INTERNAL_SYSTEMOTHERIMAGE_FILES)) $(INSTALLED_SYSTEM_OTHER_ODEX_MARKER)
 	touch $@
 
 # We just build this directly to the install location.
 INSTALLED_SYSTEMOTHERIMAGE_TARGET := $(BUILT_SYSTEMOTHERIMAGE_TARGET)
 ifneq (true,$(SANITIZE_LITE))
 # Only create system_other when not building the second stage of a SANITIZE_LITE build.
+ifeq ($(USE_BUILD_TIME_DEXOPT),true)
+$(INSTALLED_SYSTEMOTHERIMAGE_TARGET): PRIVATE_DEXOPT_COMPILED_ZIPS := $(DEXOPT_SYSTEM_OTHER_COMPILED_ZIPS)
+$(INSTALLED_SYSTEMOTHERIMAGE_TARGET): .KATI_IMPLICIT_OUTPUTS := $(INSTALLED_SYSTEM_OTHER_ODEX_MARKER)
+endif
 $(INSTALLED_SYSTEMOTHERIMAGE_TARGET): $(INTERNAL_USERIMAGES_DEPS) $(INTERNAL_SYSTEMOTHERIMAGE_FILES) $(INSTALLED_FILES_FILE_SYSTEMOTHER) $(systemotherimage_intermediates)/file_list.txt
 	$(build-systemotherimage-target)
 
@@ -4138,8 +4423,17 @@ UNMOUNTED_NOTICE_DEPS += $(INSTALLED_SYSTEMOTHERIMAGE_TARGET)
 endif
 
 .PHONY: systemotherimage-nodeps
+systemotherimage-nodeps: PRIVATE_DEXOPT_COMPILED_ZIPS := $(DEXOPT_SYSTEM_OTHER_COMPILED_ZIPS)
 systemotherimage-nodeps: | $(INTERNAL_USERIMAGES_DEPS) $(systemotherimage_intermediates)/file_list.txt
 	$(build-systemotherimage-target)
+
+# add separately to avoid circular dependencies
+ifeq ($(BOARD_USES_SYSTEM_OTHER_ODEX),true)
+ifeq ($(USE_BUILD_TIME_DEXOPT),true)
+ALL_DEFAULT_INSTALLED_MODULES += $(INSTALLED_SYSTEM_OTHER_ODEX_MARKER)
+INTERNAL_SYSTEMOTHERIMAGE_FILES += $(INSTALLED_SYSTEM_OTHER_ODEX_MARKER)
+endif
+endif
 
 endif # BUILDING_SYSTEM_OTHER_IMAGE
 
@@ -4196,13 +4490,23 @@ $(call define declare-0p-target,$(vendor_linker_config_file),)
 INTERNAL_VENDORIMAGE_FILES += $(vendor_linker_config_file)
 ALL_DEFAULT_INSTALLED_MODULES += $(vendor_linker_config_file)
 
+$(eval $(call filter-and-merge-sysconfig,vendor,$(TARGET_OUT_VENDOR),INTERNAL_VENDORIMAGE_FILES))
+
 INSTALLED_FILES_FILE_VENDOR := $(PRODUCT_OUT)/installed-files-vendor.txt
 INSTALLED_FILES_JSON_VENDOR := $(INSTALLED_FILES_FILE_VENDOR:.txt=.json)
 $(INSTALLED_FILES_FILE_VENDOR): .KATI_IMPLICIT_OUTPUTS := $(INSTALLED_FILES_JSON_VENDOR)
+ifneq ($(strip $(DEXOPT_VENDOR_COMPILED_ZIP)),)
+$(INSTALLED_FILES_FILE_VENDOR): PRIVATE_DEXOPT_COMPILED_ZIP := $(DEXOPT_VENDOR_COMPILED_ZIP)
+$(INSTALLED_FILES_FILE_VENDOR): $(DEXOPT_VENDOR_COMPILED_ZIP) $(HOST_OUT_EXECUTABLES)/zipsync
+endif
 $(INSTALLED_FILES_FILE_VENDOR) : $(INTERNAL_VENDORIMAGE_FILES) $(FILESLIST) $(FILESLIST_UTIL)
 	@echo Installed file list: $@
 	mkdir -p $(dir $@)
 	rm -f $@
+	# When using build-time dexopt, remove existing oat directories possibly from old builds
+	$(if $(filter true,$(USE_BUILD_TIME_DEXOPT)),\
+		find $(TARGET_OUT_VENDOR)/app $(TARGET_OUT_VENDOR)/priv-app -maxdepth 3 -name oat -type d -exec rm -rf {} + 2>/dev/null || true && \
+		if [ -n "$(PRIVATE_DEXOPT_COMPILED_ZIP)" ]; then $(HOST_OUT_EXECUTABLES)/zipsync -d $(TARGET_OUT_VENDOR) --keep-existing-files $(PRIVATE_DEXOPT_COMPILED_ZIP); fi)
 	$(FILESLIST) $(TARGET_OUT_VENDOR) > $(@:.txt=.json)
 	$(FILESLIST_UTIL) -c $(@:.txt=.json) > $@
 
@@ -4214,6 +4518,8 @@ vendorimage_intermediates := \
 BUILT_VENDORIMAGE_TARGET := $(PRODUCT_OUT)/vendor.img
 define build-vendorimage-target
   $(call pretty,"Target vendor fs image: $(INSTALLED_VENDORIMAGE_TARGET)")
+  $(if $(filter true,$(USE_BUILD_TIME_DEXOPT)),\
+    if [ -n "$(PRIVATE_DEXOPT_COMPILED_ZIP)" ]; then $(HOST_OUT_EXECUTABLES)/zipsync -d $(TARGET_OUT_VENDOR) --keep-existing-files $(PRIVATE_DEXOPT_COMPILED_ZIP); fi)
   @mkdir -p $(TARGET_OUT_VENDOR)
   @mkdir -p $(vendorimage_intermediates) && rm -rf $(vendorimage_intermediates)/vendor_image_info.txt
   $(call generate-image-prop-dictionary, $(vendorimage_intermediates)/vendor_image_info.txt,vendor,skip_fsck=true)
@@ -4225,13 +4531,14 @@ define build-vendorimage-target
   $(call assert-max-image-size,$(INSTALLED_VENDORIMAGE_TARGET) $(RECOVERY_FROM_BOOT_PATCH),$(BOARD_VENDORIMAGE_PARTITION_SIZE))
 endef
 
-$(eval $(call write-partition-file-list,$(vendorimage_intermediates)/file_list.txt,$(TARGET_OUT_VENDOR),$(INTERNAL_VENDORIMAGE_FILES)))
+$(eval $(call write-partition-file-list,$(vendorimage_intermediates)/file_list.txt,$(TARGET_OUT_VENDOR),$(INTERNAL_VENDORIMAGE_FILES),$(if $(filter true,$(USE_BUILD_TIME_DEXOPT)),_:$(TARGET_OUT_VENDOR):$(DEXOPT_VENDOR_COMPILED_ZIP))))
 # Used by soong sandwich to request the staging dir be built
 $(vendorimage_intermediates)/staging_dir.stamp: $(filter $(TARGET_OUT_VENDOR)/%,$(INTERNAL_VENDORIMAGE_FILES))
 	touch $@
 
 # We just build this directly to the install location.
 INSTALLED_VENDORIMAGE_TARGET := $(BUILT_VENDORIMAGE_TARGET)
+$(INSTALLED_VENDORIMAGE_TARGET): PRIVATE_DEXOPT_COMPILED_ZIP := $(DEXOPT_VENDOR_COMPILED_ZIP)
 $(INSTALLED_VENDORIMAGE_TARGET): \
     $(INTERNAL_USERIMAGES_DEPS) \
     $(INTERNAL_VENDORIMAGE_FILES) \
@@ -4244,6 +4551,7 @@ $(call declare-container-license-metadata,$(INSTALLED_VENDORIMAGE_TARGET),legacy
 $(call declare-container-license-deps,$(INSTALLED_VENDORIMAGE_TARGET),$(INTERNAL_USERIMAGES_DEPS) $(INTERNAL_VENDORIMAGE_FILES) $(RECOVERY_FROM_BOOT_PATH),$(PRODUCT_OUT)/:/)
 
 .PHONY: vendorimage-nodeps vnod
+vendorimage-nodeps vnod: PRIVATE_DEXOPT_COMPILED_ZIP := $(DEXOPT_VENDOR_COMPILED_ZIP)
 vendorimage-nodeps vnod: | $(INTERNAL_USERIMAGES_DEPS) $(vendorimage_intermediates)/file_list.txt
 	$(build-vendorimage-target)
 
@@ -4281,14 +4589,23 @@ $(call define declare-1p-target,$(product_linker_config_file),)
 INTERNAL_PRODUCTIMAGE_FILES += $(product_linker_config_file)
 ALL_DEFAULT_INSTALLED_MODULES += $(product_linker_config_file)
 
+$(eval $(call filter-and-merge-sysconfig,product,$(TARGET_OUT_PRODUCT),INTERNAL_PRODUCTIMAGE_FILES))
 
 INSTALLED_FILES_FILE_PRODUCT := $(PRODUCT_OUT)/installed-files-product.txt
 INSTALLED_FILES_JSON_PRODUCT := $(INSTALLED_FILES_FILE_PRODUCT:.txt=.json)
 $(INSTALLED_FILES_FILE_PRODUCT): .KATI_IMPLICIT_OUTPUTS := $(INSTALLED_FILES_JSON_PRODUCT)
+ifneq ($(strip $(DEXOPT_PRODUCT_COMPILED_ZIP)),)
+$(INSTALLED_FILES_FILE_PRODUCT): PRIVATE_DEXOPT_COMPILED_ZIP := $(DEXOPT_PRODUCT_COMPILED_ZIP)
+$(INSTALLED_FILES_FILE_PRODUCT): $(DEXOPT_PRODUCT_COMPILED_ZIP) $(HOST_OUT_EXECUTABLES)/zipsync
+endif
 $(INSTALLED_FILES_FILE_PRODUCT) : $(INTERNAL_PRODUCTIMAGE_FILES) $(FILESLIST) $(FILESLIST_UTIL)
 	@echo Installed file list: $@
 	mkdir -p $(dir $@)
 	rm -f $@
+	# When using build-time dexopt, remove existing oat directories possibly from old builds
+	$(if $(filter true,$(USE_BUILD_TIME_DEXOPT)),\
+		find $(TARGET_OUT_PRODUCT)/app $(TARGET_OUT_PRODUCT)/priv-app -maxdepth 3 -name oat -type d -exec rm -rf {} + 2>/dev/null || true && \
+		if [ -n "$(PRIVATE_DEXOPT_COMPILED_ZIP)" ]; then $(HOST_OUT_EXECUTABLES)/zipsync -d $(TARGET_OUT_PRODUCT) --keep-existing-files $(PRIVATE_DEXOPT_COMPILED_ZIP); fi)
 	$(FILESLIST) $(TARGET_OUT_PRODUCT) > $(@:.txt=.json)
 	$(FILESLIST_UTIL) -c $(@:.txt=.json) > $@
 
@@ -4300,6 +4617,8 @@ productimage_intermediates := \
 BUILT_PRODUCTIMAGE_TARGET := $(PRODUCT_OUT)/product.img
 define build-productimage-target
   $(call pretty,"Target product fs image: $(INSTALLED_PRODUCTIMAGE_TARGET)")
+  $(if $(filter true,$(USE_BUILD_TIME_DEXOPT)),\
+    if [ -n "$(PRIVATE_DEXOPT_COMPILED_ZIP)" ]; then $(HOST_OUT_EXECUTABLES)/zipsync -d $(TARGET_OUT_PRODUCT) --keep-existing-files $(PRIVATE_DEXOPT_COMPILED_ZIP); fi)
   @mkdir -p $(TARGET_OUT_PRODUCT)
   @mkdir -p $(productimage_intermediates) && rm -rf $(productimage_intermediates)/product_image_info.txt
   $(call generate-image-prop-dictionary, $(productimage_intermediates)/product_image_info.txt,product,skip_fsck=true)
@@ -4311,13 +4630,14 @@ define build-productimage-target
   $(call assert-max-image-size,$(INSTALLED_PRODUCTIMAGE_TARGET),$(BOARD_PRODUCTIMAGE_PARTITION_SIZE))
 endef
 
-$(eval $(call write-partition-file-list,$(productimage_intermediates)/file_list.txt,$(TARGET_OUT_PRODUCT),$(INTERNAL_PRODUCTIMAGE_FILES)))
+$(eval $(call write-partition-file-list,$(productimage_intermediates)/file_list.txt,$(TARGET_OUT_PRODUCT),$(INTERNAL_PRODUCTIMAGE_FILES),$(if $(filter true,$(USE_BUILD_TIME_DEXOPT)),_:$(TARGET_OUT_PRODUCT):$(DEXOPT_PRODUCT_COMPILED_ZIP))))
 # Used by soong sandwich to request the staging dir be built
 $(productimage_intermediates)/staging_dir.stamp: $(filter $(TARGET_OUT_PRODUCT)/%,$(INTERNAL_PRODUCTIMAGE_FILES))
 	touch $@
 
 # We just build this directly to the install location.
 INSTALLED_PRODUCTIMAGE_TARGET := $(BUILT_PRODUCTIMAGE_TARGET)
+$(INSTALLED_PRODUCTIMAGE_TARGET): PRIVATE_DEXOPT_COMPILED_ZIP := $(DEXOPT_PRODUCT_COMPILED_ZIP)
 $(INSTALLED_PRODUCTIMAGE_TARGET): \
     $(INTERNAL_USERIMAGES_DEPS) \
     $(INTERNAL_PRODUCTIMAGE_FILES) \
@@ -4348,13 +4668,23 @@ INTERNAL_SYSTEM_EXTIMAGE_FILES := \
     $(filter $(TARGET_OUT_SYSTEM_EXT)/%,\
       $(ALL_DEFAULT_INSTALLED_MODULES))
 
+$(eval $(call filter-and-merge-sysconfig,system_ext,$(TARGET_OUT_SYSTEM_EXT),INTERNAL_SYSTEM_EXTIMAGE_FILES))
+
 INSTALLED_FILES_FILE_SYSTEM_EXT := $(PRODUCT_OUT)/installed-files-system_ext.txt
 INSTALLED_FILES_JSON_SYSTEM_EXT := $(INSTALLED_FILES_FILE_SYSTEM_EXT:.txt=.json)
 $(INSTALLED_FILES_FILE_SYSTEM_EXT): .KATI_IMPLICIT_OUTPUTS := $(INSTALLED_FILES_JSON_SYSTEM_EXT)
+ifneq ($(strip $(DEXOPT_SYSTEM_EXT_COMPILED_ZIP)),)
+$(INSTALLED_FILES_FILE_SYSTEM_EXT): PRIVATE_DEXOPT_COMPILED_ZIP := $(DEXOPT_SYSTEM_EXT_COMPILED_ZIP)
+$(INSTALLED_FILES_FILE_SYSTEM_EXT): $(DEXOPT_SYSTEM_EXT_COMPILED_ZIP) $(HOST_OUT_EXECUTABLES)/zipsync
+endif
 $(INSTALLED_FILES_FILE_SYSTEM_EXT) : $(INTERNAL_SYSTEM_EXTIMAGE_FILES) $(FILESLIST) $(FILESLIST_UTIL)
 	@echo Installed file list: $@
 	mkdir -p $(dir $@)
 	rm -f $@
+	# When using build-time dexopt, remove existing oat directories possibly from old builds
+	$(if $(filter true,$(USE_BUILD_TIME_DEXOPT)),\
+		find $(TARGET_OUT_SYSTEM_EXT)/app $(TARGET_OUT_SYSTEM_EXT)/priv-app -maxdepth 3 -name oat -type d -exec rm -rf {} + 2>/dev/null || true && \
+		if [ -n "$(PRIVATE_DEXOPT_COMPILED_ZIP)" ]; then $(HOST_OUT_EXECUTABLES)/zipsync -d $(TARGET_OUT_SYSTEM_EXT) --keep-existing-files $(PRIVATE_DEXOPT_COMPILED_ZIP); fi)
 	$(FILESLIST) $(TARGET_OUT_SYSTEM_EXT) > $(@:.txt=.json)
 	$(FILESLIST_UTIL) -c $(@:.txt=.json) > $@
 
@@ -4366,6 +4696,8 @@ system_extimage_intermediates := \
 BUILT_SYSTEM_EXTIMAGE_TARGET := $(PRODUCT_OUT)/system_ext.img
 define build-system_extimage-target
   $(call pretty,"Target system_ext fs image: $(INSTALLED_SYSTEM_EXTIMAGE_TARGET)")
+  $(if $(filter true,$(USE_BUILD_TIME_DEXOPT)),\
+    if [ -n "$(PRIVATE_DEXOPT_COMPILED_ZIP)" ]; then $(HOST_OUT_EXECUTABLES)/zipsync -d $(TARGET_OUT_SYSTEM_EXT) --keep-existing-files $(PRIVATE_DEXOPT_COMPILED_ZIP); fi)
   @mkdir -p $(TARGET_OUT_SYSTEM_EXT)
   @mkdir -p $(system_extimage_intermediates) && rm -rf $(system_extimage_intermediates)/system_ext_image_info.txt
   $(call generate-image-prop-dictionary, $(system_extimage_intermediates)/system_ext_image_info.txt,system_ext, skip_fsck=true)
@@ -4379,13 +4711,14 @@ define build-system_extimage-target
   $(call assert-max-image-size,$(INSTALLED_PRODUCT_SERVICESIMAGE_TARGET),$(BOARD_PRODUCT_SERVICESIMAGE_PARTITION_SIZE))
 endef
 
-$(eval $(call write-partition-file-list,$(system_extimage_intermediates)/file_list.txt,$(TARGET_OUT_SYSTEM_EXT),$(INTERNAL_SYSTEM_EXTIMAGE_FILES)))
+$(eval $(call write-partition-file-list,$(system_extimage_intermediates)/file_list.txt,$(TARGET_OUT_SYSTEM_EXT),$(INTERNAL_SYSTEM_EXTIMAGE_FILES),$(if $(filter true,$(USE_BUILD_TIME_DEXOPT)),_:$(TARGET_OUT_SYSTEM_EXT):$(DEXOPT_SYSTEM_EXT_COMPILED_ZIP))))
 # Used by soong sandwich to request the staging dir be built
 $(system_extimage_intermediates)/staging_dir.stamp: $(filter $(TARGET_OUT_SYSTEM_EXT)/%,$(INTERNAL_SYSTEM_EXTIMAGE_FILES))
 	touch $@
 
 # We just build this directly to the install location.
 INSTALLED_SYSTEM_EXTIMAGE_TARGET := $(BUILT_SYSTEM_EXTIMAGE_TARGET)
+$(INSTALLED_SYSTEM_EXTIMAGE_TARGET): PRIVATE_DEXOPT_COMPILED_ZIP := $(DEXOPT_SYSTEM_EXT_COMPILED_ZIP)
 $(INSTALLED_SYSTEM_EXTIMAGE_TARGET): \
     $(INTERNAL_USERIMAGES_DEPS) \
     $(INTERNAL_SYSTEM_EXTIMAGE_FILES) \
@@ -4397,6 +4730,7 @@ $(call declare-1p-container,$(INSTALLED_SYSTEM_EXTIMAGE_TARGET),)
 $(call declare-container-license-deps,$(INSTALLED_SYSTEM_EXTIMAGE_TARGET),$(INTERNAL_USERIMAGES_DEPS) $(INTERNAL_SYSTEM_EXTIMAGE_FILES) $(INSTALLED_FILES_FILE_SYSTEM_EXT),$(PRODUCT_OUT)/:/)
 
 .PHONY: systemextimage-nodeps senod
+systemextimage-nodeps senod: PRIVATE_DEXOPT_COMPILED_ZIP := $(DEXOPT_SYSTEM_EXT_COMPILED_ZIP)
 systemextimage-nodeps senod: | $(INTERNAL_USERIMAGES_DEPS) $(system_extimage_intermediates)/file_list.txt
 	$(build-system_extimage-target)
 
@@ -4436,13 +4770,23 @@ ifdef BOARD_USES_ODM_DLKMIMAGE
   ALL_DEFAULT_INSTALLED_MODULES += $(_odm_dlkm_lib_modules_symlink)
 endif
 
+$(eval $(call filter-and-merge-sysconfig,odm,$(TARGET_OUT_ODM),INTERNAL_ODMIMAGE_FILES))
+
 INSTALLED_FILES_FILE_ODM := $(PRODUCT_OUT)/installed-files-odm.txt
 INSTALLED_FILES_JSON_ODM := $(INSTALLED_FILES_FILE_ODM:.txt=.json)
 $(INSTALLED_FILES_FILE_ODM): .KATI_IMPLICIT_OUTPUTS := $(INSTALLED_FILES_JSON_ODM)
+ifneq ($(strip $(DEXOPT_ODM_COMPILED_ZIP)),)
+$(INSTALLED_FILES_FILE_ODM): PRIVATE_DEXOPT_COMPILED_ZIP := $(DEXOPT_ODM_COMPILED_ZIP)
+$(INSTALLED_FILES_FILE_ODM): $(DEXOPT_ODM_COMPILED_ZIP) $(HOST_OUT_EXECUTABLES)/zipsync
+endif
 $(INSTALLED_FILES_FILE_ODM) : $(INTERNAL_ODMIMAGE_FILES) $(FILESLIST) $(FILESLIST_UTIL)
 	@echo Installed file list: $@
 	mkdir -p $(dir $@)
 	rm -f $@
+	# When using build-time dexopt, remove existing oat directories possibly from old builds
+	$(if $(filter true,$(USE_BUILD_TIME_DEXOPT)),\
+		find $(TARGET_OUT_ODM)/app $(TARGET_OUT_ODM)/priv-app -maxdepth 3 -name oat -type d -exec rm -rf {} + 2>/dev/null || true && \
+		if [ -n "$(PRIVATE_DEXOPT_COMPILED_ZIP)" ]; then $(HOST_OUT_EXECUTABLES)/zipsync -d $(TARGET_OUT_ODM) --keep-existing-files $(PRIVATE_DEXOPT_COMPILED_ZIP); fi)
 	$(FILESLIST) $(TARGET_OUT_ODM) > $(@:.txt=.json)
 	$(FILESLIST_UTIL) -c $(@:.txt=.json) > $@
 
@@ -4454,6 +4798,8 @@ odmimage_intermediates := \
 BUILT_ODMIMAGE_TARGET := $(PRODUCT_OUT)/odm.img
 define build-odmimage-target
   $(call pretty,"Target odm fs image: $(INSTALLED_ODMIMAGE_TARGET)")
+  $(if $(filter true,$(USE_BUILD_TIME_DEXOPT)),\
+    if [ -n "$(PRIVATE_DEXOPT_COMPILED_ZIP)" ]; then $(HOST_OUT_EXECUTABLES)/zipsync -d $(TARGET_OUT_ODM) --keep-existing-files $(PRIVATE_DEXOPT_COMPILED_ZIP); fi)
   @mkdir -p $(TARGET_OUT_ODM)
   @mkdir -p $(odmimage_intermediates) && rm -rf $(odmimage_intermediates)/odm_image_info.txt
   $(call generate-image-prop-dictionary, $(odmimage_intermediates)/odm_image_info.txt, odm, \
@@ -4466,13 +4812,14 @@ define build-odmimage-target
   $(call assert-max-image-size,$(INSTALLED_ODMIMAGE_TARGET),$(BOARD_ODMIMAGE_PARTITION_SIZE))
 endef
 
-$(eval $(call write-partition-file-list,$(odmimage_intermediates)/file_list.txt,$(TARGET_OUT_ODM),$(INTERNAL_ODMIMAGE_FILES)))
+$(eval $(call write-partition-file-list,$(odmimage_intermediates)/file_list.txt,$(TARGET_OUT_ODM),$(INTERNAL_ODMIMAGE_FILES),$(if $(filter true,$(USE_BUILD_TIME_DEXOPT)),_:$(TARGET_OUT_ODM):$(DEXOPT_ODM_COMPILED_ZIP))))
 # Used by soong sandwich to request the staging dir be built
 $(odmimage_intermediates)/staging_dir.stamp: $(filter $(TARGET_OUT_ODM)/%,$(INTERNAL_ODMIMAGE_FILES))
 	touch $@
 
 # We just build this directly to the install location.
 INSTALLED_ODMIMAGE_TARGET := $(BUILT_ODMIMAGE_TARGET)
+$(INSTALLED_ODMIMAGE_TARGET): PRIVATE_DEXOPT_COMPILED_ZIP := $(DEXOPT_ODM_COMPILED_ZIP)
 $(INSTALLED_ODMIMAGE_TARGET): \
     $(INTERNAL_USERIMAGES_DEPS) \
     $(INTERNAL_ODMIMAGE_FILES) \
@@ -4484,6 +4831,7 @@ $(call declare-1p-container,$(INSTALLED_ODMIMAGE_TARGET),)
 $(call declare-container-license-deps,$(INSTALLED_ODMIMAGE_TARGET),$(INTERNAL_USERIMAGES_DEPS) $(INTERNAL_ODMIMAGE_FILES) $(INSTALLED_FILES_FILE_ODM),$(PRODUCT_OUT)/:/)
 
 .PHONY: odmimage-nodeps onod
+odmimage-nodeps onod: PRIVATE_DEXOPT_COMPILED_ZIP := $(DEXOPT_ODM_COMPILED_ZIP)
 odmimage-nodeps onod: | $(INTERNAL_USERIMAGES_DEPS) $(odmimage_intermediates)/file_list.txt
 	$(build-odmimage-target)
 
@@ -4794,6 +5142,41 @@ $(foreach partition,$(BOARD_AVB_CUSTOMIMAGES_PARTITION_LIST), \
 $(foreach partition,$(filter-out $(BOARD_AVB_CUSTOMIMAGES_PARTITION_LIST), $(BOARD_CUSTOMIMAGES_PARTITION_LIST)), \
   $(foreach image,$(BOARD_$(call to-upper,$(partition))_IMAGE_LIST), \
      $(eval $(call copy_custom_image,$(image),$(PRODUCT_OUT)/$(notdir $(image))))))
+endif
+
+# -----------------------------------------------------------------
+# Specialized OTA Recovery Build (Hybrid Integration)
+ifeq ($(BOARD_OTA_RECOVERY_ENABLED),true)
+  BOARD_OTA_RECOVERY_IMAGE_LIST := $(PRODUCT_OUT)/ota_recovery.img
+  BOARD_OTA_RECOVERY_VBMETA_IMAGE_LIST := $(PRODUCT_OUT)/ota_recovery_vbmeta.img
+  BOARD_OTA_RECOVERY_VENDOR_BOOT_IMAGE_LIST := $(PRODUCT_OUT)/ota_recovery_vendor_boot.img
+
+  # Register as Custom Partitions so Make copies them to IMAGES/ and target_files.zip
+  BOARD_CUSTOMIMAGES_PARTITION_LIST += ota_recovery ota_recovery_vbmeta ota_recovery_vendor_boot
+
+  INSTALLED_OTA_RECOVERY_IMAGES := \
+    $(PRODUCT_OUT)/ota_recovery.img \
+    $(PRODUCT_OUT)/ota_recovery_vendor_boot.img \
+    $(PRODUCT_OUT)/ota_recovery_ramdisk.img \
+    $(PRODUCT_OUT)/ota_recovery_dlkm.img \
+    $(PRODUCT_OUT)/ota_recovery_boot.img \
+    $(PRODUCT_OUT)/ota_recovery_init_boot.img \
+    $(PRODUCT_OUT)/ota_recovery_vbmeta.img \
+    $(PRODUCT_OUT)/ota_recovery.bootconfig
+
+  # License Declarations (Standard AOSP compliance)
+  $(foreach img,$(INSTALLED_OTA_RECOVERY_IMAGES),$(eval $(call declare-1p-container,$(img),)))
+
+  # Track the images and metadata as installed files.
+  INSTALLED_FILES_OUTSIDE_IMAGES += $(INSTALLED_OTA_RECOVERY_IMAGES)
+
+  # Ensure target-files package depends on OTA recovery images so they are built before packaging
+  INSTALLED_CUSTOMIMAGES_TARGET += $(INSTALLED_OTA_RECOVERY_IMAGES)
+
+  # Trigger Soong modules and physical images.
+  .PHONY: ota_recovery_image
+  ota_recovery_image: $(INSTALLED_OTA_RECOVERY_IMAGES)
+
 endif
 
 # -----------------------------------------------------------------
@@ -5913,7 +6296,6 @@ INTERNAL_OTATOOLS_MODULES := \
   avbtool \
   blk_alloc_to_base_fs \
   boot_signer \
-  brillo_update_payload \
   brotli \
   bsdiff \
   build_image \
@@ -6369,7 +6751,8 @@ endif
 define package_files-copy-root
   if [ -d "$(strip $(1))" -a "$$(ls -A $(1))" ]; then \
     mkdir -p $(2) && \
-    $(ACP) -rd $(strip $(1))/. $(strip $(2))/; \
+    $(ACP) -rd $(strip $(1))/. $(strip $(2))/ && \
+    find $(strip $(2))/etc/sysconfig -name "preinstalled-packages-*xml" -not -name "preinstalled-packages-merged-*xml" | xargs rm -f ; \
   fi
 endef
 
@@ -6559,6 +6942,9 @@ ifdef BUILDING_SYSTEM_IMAGE
   ifdef COPY_IMAGES_FOR_TARGET_FILES_ZIP
     $(BUILT_TARGET_FILES_DIR): $(BUILT_SYSTEMIMAGE)
   endif
+  ifeq ($(USE_BUILD_TIME_DEXOPT),true)
+    $(BUILT_TARGET_FILES_DIR): $(BUILT_SYSTEMIMAGE)
+  endif
 else
   # releasetools may need the system build.prop even when building a
   # system-image-less product.
@@ -6572,6 +6958,9 @@ endif
 ifdef BUILDING_SYSTEM_OTHER_IMAGE
   $(BUILT_TARGET_FILES_DIR): $(INTERNAL_SYSTEMOTHERIMAGE_FILES)
   ifdef COPY_IMAGES_FOR_TARGET_FILES_ZIP
+    $(BUILT_TARGET_FILES_DIR): $(BUILT_SYSTEMOTHERIMAGE_TARGET)
+  endif
+  ifeq ($(USE_BUILD_TIME_DEXOPT),true)
     $(BUILT_TARGET_FILES_DIR): $(BUILT_SYSTEMOTHERIMAGE_TARGET)
   endif
 endif
@@ -6616,6 +7005,9 @@ ifdef BUILDING_VENDOR_IMAGE
   ifdef COPY_IMAGES_FOR_TARGET_FILES_ZIP
     $(BUILT_TARGET_FILES_DIR): $(BUILT_VENDORIMAGE_TARGET)
   endif
+  ifeq ($(USE_BUILD_TIME_DEXOPT),true)
+    $(BUILT_TARGET_FILES_DIR): $(BUILT_VENDORIMAGE_TARGET)
+  endif
 else ifdef BOARD_PREBUILT_VENDORIMAGE
   $(BUILT_TARGET_FILES_DIR): $(INSTALLED_VENDORIMAGE_TARGET)
 endif
@@ -6625,6 +7017,9 @@ ifdef BUILDING_PRODUCT_IMAGE
   ifdef COPY_IMAGES_FOR_TARGET_FILES_ZIP
     $(BUILT_TARGET_FILES_DIR): $(BUILT_PRODUCTIMAGE_TARGET)
   endif
+  ifeq ($(USE_BUILD_TIME_DEXOPT),true)
+    $(BUILT_TARGET_FILES_DIR): $(BUILT_PRODUCTIMAGE_TARGET)
+  endif
 else ifdef BOARD_PREBUILT_PRODUCTIMAGE
   $(BUILT_TARGET_FILES_DIR): $(INSTALLED_PRODUCTIMAGE_TARGET)
 endif
@@ -6632,6 +7027,9 @@ endif
 ifdef BUILDING_SYSTEM_EXT_IMAGE
   $(BUILT_TARGET_FILES_DIR): $(INTERNAL_SYSTEM_EXTIMAGE_FILES)
   ifdef COPY_IMAGES_FOR_TARGET_FILES_ZIP
+    $(BUILT_TARGET_FILES_DIR): $(BUILT_SYSTEM_EXTIMAGE_TARGET)
+  endif
+  ifeq ($(USE_BUILD_TIME_DEXOPT),true)
     $(BUILT_TARGET_FILES_DIR): $(BUILT_SYSTEM_EXTIMAGE_TARGET)
   endif
 else ifdef BOARD_PREBUILT_SYSTEM_EXTIMAGE
@@ -6649,6 +7047,9 @@ endif
 ifdef BUILDING_ODM_IMAGE
   $(BUILT_TARGET_FILES_DIR): $(INTERNAL_ODMIMAGE_FILES)
   ifdef COPY_IMAGES_FOR_TARGET_FILES_ZIP
+    $(BUILT_TARGET_FILES_DIR): $(BUILT_ODMIMAGE_TARGET)
+  endif
+  ifeq ($(USE_BUILD_TIME_DEXOPT),true)
     $(BUILT_TARGET_FILES_DIR): $(BUILT_ODMIMAGE_TARGET)
   endif
 else ifdef BOARD_PREBUILT_ODMIMAGE
@@ -6951,6 +7352,7 @@ endif
 	$(hide) mkdir -p $(zip_root)/OTA
 	$(hide) cp $(INSTALLED_ANDROID_INFO_TXT_TARGET) $(zip_root)/OTA/
 	$(hide) cp $(INSTALLED_ANDROID_INFO_EXTRA_TXT_TARGET) $(zip_root)/OTA/
+	$(hide) $(foreach file,$(INSTALLED_UPDATE_PACKAGE_FILES),cp $(file) $(zip_root)/;)
 ifdef BUILDING_RAMDISK_IMAGE
 ifeq (true,$(BOARD_IMG_USE_RAMDISK))
 	@# Contents of the ramdisk image
@@ -7181,8 +7583,12 @@ ifdef BOARD_EROFS_COMPRESS_HINTS
 	$(hide) cp $(BOARD_EROFS_COMPRESS_HINTS) $(zip_root)/META/erofs_default_compress_hints.txt
 endif
 endif
+ifdef PRODUCT_SOONG_DEFINED_SYSTEM_IMAGE_FILESYSTEM_EROFS_COMPRESS_HINTS
+	$(hide) cp $(PRODUCT_SOONG_DEFINED_SYSTEM_IMAGE_FILESYSTEM_EROFS_COMPRESS_HINTS) $(zip_root)/META/system_erofs_compress_hints.txt
+else
 ifdef BOARD_SYSTEMIMAGE_EROFS_COMPRESS_HINTS
 	$(hide) cp $(BOARD_SYSTEMIMAGE_EROFS_COMPRESS_HINTS) $(zip_root)/META/system_erofs_compress_hints.txt
+endif
 endif
 ifdef BOARD_SYSTEM_EXTIMAGE_EROFS_COMPRESS_HINTS
 	$(hide) cp $(BOARD_SYSTEM_EXTIMAGE_EROFS_COMPRESS_HINTS) $(zip_root)/META/system_ext_erofs_compress_hints.txt
@@ -7689,15 +8095,30 @@ ifeq ($(words $(BOARD_SUPER_PARTITION_BLOCK_DEVICES)),1)
 
 # For real devices and for dist builds, build super image from target files to an intermediate directory.
 INTERNAL_SUPERIMAGE_DIST_TARGET := $(call intermediates-dir-for,PACKAGING,super.img)/super.img
-$(INTERNAL_SUPERIMAGE_DIST_TARGET): extracted_input_target_files := $(patsubst %.zip,%,$(BUILT_TARGET_FILES_PACKAGE))
-$(INTERNAL_SUPERIMAGE_DIST_TARGET): $(LPMAKE) $(BUILT_TARGET_FILES_DIR) $(BUILD_SUPER_IMAGE)
-	$(call pretty,"Target super fs image from target files: $@")
-	PATH=$(dir $(LPMAKE)):$$PATH \
-	    $(BUILD_SUPER_IMAGE) -v $(extracted_input_target_files) $@
+EXTRA_SUPER_DIST_OUTPUTS := $(foreach dev,$(BOARD_SUPER_PARTITION_BLOCK_DEVICES), \
+  $(if $(filter-out super,$(dev)), \
+    $(call intermediates-dir-for,PACKAGING,super.img)/super_$(dev).img))
+
+$(INTERNAL_SUPERIMAGE_DIST_TARGET) $(EXTRA_SUPER_DIST_OUTPUTS): PACKAGING_SUPER_DIR := $(call intermediates-dir-for,PACKAGING,super.img)
+$(INTERNAL_SUPERIMAGE_DIST_TARGET) $(EXTRA_SUPER_DIST_OUTPUTS): extracted_input_target_files := $(patsubst %.zip,%,$(BUILT_TARGET_FILES_PACKAGE))
+$(INTERNAL_SUPERIMAGE_DIST_TARGET) $(EXTRA_SUPER_DIST_OUTPUTS): $(LPMAKE) $(BUILT_TARGET_FILES_DIR) $(BUILD_SUPER_IMAGE)
+	$(call pretty,"Target super fs image from target files: $(INTERNAL_SUPERIMAGE_DIST_TARGET)")
+	$(if $(filter-out 1,$(words $(BOARD_SUPER_PARTITION_BLOCK_DEVICES))), \
+	    rm -rf $(PACKAGING_SUPER_DIR)/super.img_dir && mkdir -p $(PACKAGING_SUPER_DIR)/super.img_dir && \
+	    PATH=$(dir $(LPMAKE)):$$PATH $(BUILD_SUPER_IMAGE) -v $(extracted_input_target_files) $(PACKAGING_SUPER_DIR)/super.img_dir && \
+	    mv $(PACKAGING_SUPER_DIR)/super.img_dir/super_super.img $(INTERNAL_SUPERIMAGE_DIST_TARGET) && \
+	    $(foreach dev,$(BOARD_SUPER_PARTITION_BLOCK_DEVICES), \
+	      $(if $(filter-out super,$(dev)), \
+	        cp $(PACKAGING_SUPER_DIR)/super.img_dir/super_$(dev).img $(PACKAGING_SUPER_DIR)/super_$(dev).img ;)) \
+	    rm -rf $(PACKAGING_SUPER_DIR)/super.img_dir, \
+	    PATH=$(dir $(LPMAKE)):$$PATH $(BUILD_SUPER_IMAGE) -v $(extracted_input_target_files) $(INTERNAL_SUPERIMAGE_DIST_TARGET))
 
 # Skip packing it in dist package because it is in update package.
 ifneq (true,$(BOARD_SUPER_IMAGE_IN_UPDATE_PACKAGE))
 $(call dist-for-goals,dist_files,$(INTERNAL_SUPERIMAGE_DIST_TARGET))
+$(foreach dev,$(BOARD_SUPER_PARTITION_BLOCK_DEVICES), \
+  $(if $(filter-out super,$(dev)), \
+    $(eval $(call dist-for-goals,dist_files,$(call intermediates-dir-for,PACKAGING,super.img)/super_$(dev).img))))
 $(call dist-for-goals,target-files-package-soong-diff-test,$(INTERNAL_SUPERIMAGE_DIST_TARGET))
 endif
 
@@ -7727,8 +8148,15 @@ define build-superimage-target
   $(if $(BUILDING_SYSTEM_OTHER_IMAGE), $(if $(filter system,$(BOARD_SUPER_PARTITION_PARTITION_LIST)), \
     echo "system_other_image=$(INSTALLED_SYSTEMOTHERIMAGE_TARGET)" >> $(2);))
   mkdir -p $(dir $(1))
-  PATH=$(dir $(LPMAKE)):$$PATH \
-    $(BUILD_SUPER_IMAGE) -v $(2) $(1)
+  $(if $(filter-out 1,$(words $(BOARD_SUPER_PARTITION_BLOCK_DEVICES))), \
+    rm -rf $(1)_dir && mkdir -p $(1)_dir && \
+    PATH=$(dir $(LPMAKE)):$$PATH $(BUILD_SUPER_IMAGE) -v $(2) $(1)_dir && \
+    mv $(1)_dir/super_super.img $(1) && \
+    $(foreach dev,$(BOARD_SUPER_PARTITION_BLOCK_DEVICES), \
+      $(if $(filter-out super,$(dev)), \
+        cp $(1)_dir/super_$(dev).img $(PRODUCT_OUT)/super_$(dev).img ;)) \
+    rm -rf $(1)_dir, \
+    PATH=$(dir $(LPMAKE)):$$PATH $(BUILD_SUPER_IMAGE) -v $(2) $(1))
 endef
 
 INSTALLED_SUPERIMAGE_TARGET := $(PRODUCT_OUT)/super.img
@@ -7752,13 +8180,13 @@ $(INSTALLED_SUPERIMAGE_TARGET): $(INSTALLED_SUPERIMAGE_DEPENDENCIES)
 .PHONY: superimage
 superimage: $(INSTALLED_SUPERIMAGE_TARGET)
 
+droidcore-unbundled: $(INSTALLED_SUPERIMAGE_TARGET)
+
 # If BOARD_BUILD_SUPER_IMAGE_BY_DEFAULT is set, super.img is built from images in the
 # $(PRODUCT_OUT) directory, and is built to $(PRODUCT_OUT)/super.img. Also, it will
 # be built for non-dist builds. This is useful for devices that uses super.img directly, e.g.
 # virtual devices.
 ifeq (true,$(BOARD_BUILD_SUPER_IMAGE_BY_DEFAULT))
-droidcore-unbundled: $(INSTALLED_SUPERIMAGE_TARGET)
-
 $(call dist-for-goals,dist_files,$(INSTALLED_MISC_INFO_TARGET):super_misc_info.txt)
 endif # BOARD_BUILD_SUPER_IMAGE_BY_DEFAULT
 
@@ -7811,6 +8239,7 @@ $(INTERNAL_UPDATE_PACKAGE_TARGET): $(BUILT_TARGET_FILES_PACKAGE) $(IMG_FROM_TARG
 	PATH=$(INTERNAL_USERIMAGES_BINARY_PATHS):$(dir $(ZIP2ZIP)):$$PATH \
 	    $(IMG_FROM_TARGET_FILES) \
 	        --additional IMAGES/VerifiedBootParams.textproto:VerifiedBootParams.textproto \
+	        $(foreach file,$(PRODUCT_ADDITIONAL_UPDATE_PACKAGE_FILES),--additional $(notdir $(file)):$(notdir $(file))) \
 			$(foreach partition,$(BOARD_CUSTOMIMAGES_PARTITION_LIST), \
 					$(if $(BOARD_$(call to-upper,$(partition))_IMAGE_NO_FLASHALL), \
 						--exclude IMAGES/$(partition).img \
@@ -8142,6 +8571,13 @@ PACK_IMAGE_DEPS := $(PACK_IMAGE_SCRIPT) \
 	$(INSTALLED_USERDATAIMAGE_TARGET)
 UPDATE_PARTITION_SCRIPT := $(HOST_OUT_EXECUTABLES)/update-partition
 
+# --- DESKTOP OTA RECOVERY HOOK ---
+ifneq ($(BOARD_OTA_RECOVERY_CONTAINER_PATH),)
+  PACK_IMAGE_DEPS += $(BOARD_OTA_RECOVERY_CONTAINER_PATH)
+  PACK_IMAGE_ARGS += --ota-container $(BOARD_OTA_RECOVERY_CONTAINER_PATH)
+endif
+# ---------------------------------
+
 ifneq (,$(strip $(PACK_DESKTOP_ESP_IMAGE)))
   PACK_IMAGE_DEPS += $(INSTALLED_ESPIMAGE_TARGET)
 endif # PACK_DESKTOP_ESP_IMAGE
@@ -8193,8 +8629,9 @@ $(PACKED_IMAGE_ARCHIVE_TARGET): $(PACK_IMAGE_TARGET) | $(GZIP)
 
 $(call dist-for-goals,dist_files,$(PACKED_IMAGE_ARCHIVE_TARGET))
 
-.PHONY: pack-image
+.PHONY: pack-image pack-image-archive
 pack-image: $(PACK_IMAGE_TARGET)
+pack-image-archive: $(PACKED_IMAGE_ARCHIVE_TARGET)
 
 endif # PACK_DESKTOP_FILESYSTEM_IMAGES
 
@@ -8231,13 +8668,75 @@ $(PACKED_RECOVERY_IMAGE_ARCHIVE_TARGET_ZIP): $(PACK_RECOVERY_IMAGE_TARGET) $(SOO
 
 $(call dist-for-goals,dist_files,$(PACKED_RECOVERY_IMAGE_ARCHIVE_TARGET_ZIP):recovery_util/recovery.zip)
 
-.PHONY: pack-recovery-image
+.PHONY: pack-recovery-image pack-recovery-image-archive
 pack-recovery-image: $(PACK_RECOVERY_IMAGE_TARGET)
+pack-recovery-image-archive: $(PACKED_RECOVERY_IMAGE_ARCHIVE_TARGET)
 
 RECOVERY_SWAP_KERNEL_TARGET := $(PRODUCT_OUT)/recovery-kernel-swap
 
+# -----------------------------------------------------------------
+# Desktop pack insecure recovery image hook.
+ifdef BOARD_AVB_DEBUG_KEY_PATH
+PACK_INSECURE_VENDOR_BOOT_TARGET := $(PRODUCT_OUT)/vendor_boot-insecure.img
+$(PACK_INSECURE_VENDOR_BOOT_TARGET): $(INSTALLED_VENDOR_BOOTIMAGE_TARGET) $(UNPACK_BOOTIMG) $(MKBOOTIMG) $(AVBTOOL)
+	$(hide) rm -rf $(dir $@)vendor_boot_insecure_unpack
+	$(hide) mkdir -p $(dir $@)vendor_boot_insecure_unpack
+	$(hide) $(UNPACK_BOOTIMG) --boot_img $< --out $(dir $@)vendor_boot_insecure_unpack --format=mkbootimg -0 > $(dir $@)vendor_boot_insecure_unpack/mkbootimg_args
+	$(hide) sed -i -z '/^--vendor_cmdline$$/ { n; s/^/androidboot.insecure=1 / }' $(dir $@)vendor_boot_insecure_unpack/mkbootimg_args
+	$(hide) xargs -0 $(MKBOOTIMG) --vendor_boot $@ < $(dir $@)vendor_boot_insecure_unpack/mkbootimg_args
+	$(hide) $(AVBTOOL) add_hash_footer --image $@ --partition_name vendor_boot --partition_size $(BOARD_VENDOR_BOOTIMAGE_PARTITION_SIZE)
+
+PACK_INSECURE_VBMETA_TARGET := $(PRODUCT_OUT)/vbmeta-insecure.img
+$(PACK_INSECURE_VBMETA_TARGET): $(INSTALLED_VBMETAIMAGE_TARGET) $(PACK_INSECURE_VENDOR_BOOT_TARGET) $(AVBTOOL) $(BOARD_AVB_DEBUG_KEY_PATH)
+	$(hide) $(AVBTOOL) update_partition_descriptor --image $< \
+		--partition_image $(PACK_INSECURE_VENDOR_BOOT_TARGET) \
+		--output $@ \
+		--key $(BOARD_AVB_DEBUG_KEY_PATH) \
+		--algorithm $(BOARD_AVB_ALGORITHM)
+
+PACK_INSECURE_RECOVERY_IMAGE_TARGET := $(PRODUCT_OUT)/android-desktop_insecure_recovery_image.bin
+$(PACK_INSECURE_RECOVERY_IMAGE_TARGET): $(PACK_RECOVERY_IMAGE_TARGET) $(PACK_INSECURE_VENDOR_BOOT_TARGET) $(PACK_INSECURE_VBMETA_TARGET) $(UPDATE_PARTITION_SCRIPT) $(SGDISK)
+	$(hide) cp $< $@
+	$(hide) SGDISK=$(SGDISK) $(UPDATE_PARTITION_SCRIPT) vendor_boot_a $@ $(PACK_INSECURE_VENDOR_BOOT_TARGET)
+	$(hide) SGDISK=$(SGDISK) $(UPDATE_PARTITION_SCRIPT) vbmeta_a $@ $(PACK_INSECURE_VBMETA_TARGET)
+
+PACKED_INSECURE_RECOVERY_IMAGE_ARCHIVE_TARGET := $(PACK_INSECURE_RECOVERY_IMAGE_TARGET).zst
+
+$(PACKED_INSECURE_RECOVERY_IMAGE_ARCHIVE_TARGET): $(PACK_INSECURE_RECOVERY_IMAGE_TARGET) $(ZSTD)
+	$(ZSTD) -T0 -fk $(PACK_INSECURE_RECOVERY_IMAGE_TARGET)
+
+$(call dist-for-goals,dist_files,$(PACKED_INSECURE_RECOVERY_IMAGE_ARCHIVE_TARGET))
+
+.PHONY: pack-insecure-recovery-image
+pack-insecure-recovery-image: $(PACK_INSECURE_RECOVERY_IMAGE_TARGET)
+endif # BOARD_AVB_DEBUG_KEY_PATH
+
 
 endif # BOARD_USES_DESKTOP_RECOVERY_IMAGE
+
+# -----------------------------------------------------------------
+# Desktop pack provision image hook.
+ifeq ($(BOARD_USES_PROVISION_IMAGE),true)
+PACK_PROVISION_IMAGE_TARGET := $(PRODUCT_OUT)/provision.bin
+PACK_PROVISION_IMAGE_ARGS := --noarchive --provision --firmware $(DESKTOP_FIRMWARE_MODULE_RECOVERY) --partition-image $(GENERATED_PARTITION_IMAGE)
+
+$(PACK_PROVISION_IMAGE_TARGET): $(PACK_IMAGE_DEPS) $(PRODUCT_OUT)/provision-kernel $(DESKTOP_FIRMWARE_MODULE_RECOVERY) $(GENERATED_PARTITION_IMAGE)
+	$(PACK_IMAGE_SCRIPT) --out_dir $(PRODUCT_OUT) $(PACK_PROVISION_IMAGE_ARGS) $(PACK_IMAGE_ARGS)
+
+PACKED_PROVISION_IMAGE_ARCHIVE_TARGET := $(PACK_PROVISION_IMAGE_TARGET).zst
+
+$(PACKED_PROVISION_IMAGE_ARCHIVE_TARGET): $(PACK_PROVISION_IMAGE_TARGET) $(ZSTD)
+	$(ZSTD) -T0 -19 -fk $(PACK_PROVISION_IMAGE_TARGET)
+
+$(call dist-for-goals,dist_files,$(PACKED_PROVISION_IMAGE_ARCHIVE_TARGET))
+
+.PHONY: pack-provision-image
+pack-provision-image: $(PACK_PROVISION_IMAGE_TARGET)
+
+# Ensure the packing script depends on our dynamic provision image
+$(PACK_PROVISION_IMAGE_TARGET): $(INSTALLED_PROVISION_TARGET)
+
+endif # BOARD_USES_PROVISION_IMAGE
 
 PACK_MIGRATION_IMAGE_SCRIPT := $(HOST_OUT_EXECUTABLES)/pack_migration_image
 

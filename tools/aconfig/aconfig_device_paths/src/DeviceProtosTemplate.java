@@ -26,7 +26,6 @@ import java.util.Arrays;
 import java.util.List;
 
 /**
- * @hide
  *
  * Note this class does _not_ work on Ravenwood (yet). Contact g/ravenwood if you need it.
  */
@@ -55,7 +54,9 @@ public class DeviceProtos {
             try (FileInputStream inputStream = new FileInputStream(path)) {
                 parsed_flags parsedFlags = parsed_flags.parseFrom(inputStream.readAllBytes());
                 for (parsed_flag flag : parsedFlags.parsedFlag) {
-                    result.add(flag);
+                    if (isContainerMatch(flag.container, path)) {
+                        result.add(flag);
+                    }
                 }
             }
         }
@@ -63,9 +64,32 @@ public class DeviceProtos {
         return result;
     }
 
+    private static boolean isContainerMatch(String container, String path) {
+        if (container == null || container.isEmpty()) {
+            return true;
+        }
+
+        String[] parts = path.split("/");
+        if (parts.length < 2) {
+            return false;
+        }
+
+        String partition = parts[1];
+        if ("apex".equals(partition)) {
+            if (parts.length < 3) {
+                return false;
+            }
+            String apexName = parts[2];
+            // Normalize apex name: com.google.android.foo -> com.android.foo
+            String normalizedApexName = apexName.replace("com.google.", "com.");
+            return container.equals(normalizedApexName);
+        } else {
+            return container.equals(partition);
+        }
+    }
+
     /**
      * Returns the list of all on-device aconfig protos paths.
-     * @hide
      */
     public static List<String> parsedFlagsProtoPaths() {
         ArrayList<String> paths = new ArrayList(Arrays.asList(PATHS));

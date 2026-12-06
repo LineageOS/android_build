@@ -1,291 +1,271 @@
 #include "{header}.h"
 
-{{ if readwrite- }}
+{{ if readwrite -}}
 #include <unistd.h>
 #include "aconfig_storage/aconfig_storage_read_api.hpp"
 #include <android/log.h>
 #define LOG_TAG "aconfig_cpp_codegen"
 #define ALOGE(...) __android_log_print(ANDROID_LOG_ERROR, LOG_TAG, __VA_ARGS__)
 #define ALOGI(...) __android_log_print(ANDROID_LOG_INFO, LOG_TAG, __VA_ARGS__)
-{{ -endif }}
 
-{{ if is_test_mode }}
-#include <unordered_map>
-#include <string>
-{{ -else- }}
-{{ if readwrite- }}
+#if defined(__ANDROID__)
+#include <sys/system_properties.h>
+#include <cstring>
+#endif
+
 #include <atomic>
 #include <vector>
 {{ -endif }}
+{{ if has_readwrite_int -}}
+#include <cstdint>
 {{ -endif }}
 
 namespace {cpp_namespace} \{
 
-{{ if is_test_mode }}
+{{ if readwrite - }}
     class flag_provider : public flag_provider_interface \{
-    private:
-        std::unordered_map<std::string, bool> overrides_;
-
-    {{ if readwrite- }}
-        uint32_t boolean_start_index_;
-
-        std::unique_ptr<aconfig_storage::MappedStorageFile> flag_value_file_;
-
-        bool package_exists_in_storage_;
-
-        {{ if use_package_fingerprint- }}
-        bool fingerprint_matches_;
-        {{ -endif }}{#- end of use_package_fingerprint #}
-    {{ -endif }}
-
     public:
-    {{ if readwrite- }}
         flag_provider()
-            : overrides_()
-            , boolean_start_index_()
-            , flag_value_file_(nullptr)
-            {{ if use_package_fingerprint- }}
-            , package_exists_in_storage_(true)
-            , fingerprint_matches_(true) \{
-            {{ -else }}
-            , package_exists_in_storage_(true) \{
-            {{ -endif }}{#- end of use_package_fingerprint #}
-
-// Storage files are only available on Android, not on host.
-#ifndef __ANDROID__
-            package_exists_in_storage_ = false;
-            return;
-#endif
-            auto package_map_file_ret = aconfig_storage::get_mapped_file(
-                 "{container}",
-                 aconfig_storage::StorageFileType::package_map);
-
-            if (!package_map_file_ret.ok()) \{
-                ALOGE("error: failed to get package map file: %s", package_map_file_ret.error().c_str());
-                package_exists_in_storage_ = false;
-                return;
-            }
-            std::unique_ptr<aconfig_storage::MappedStorageFile> package_map_file(*package_map_file_ret);
-            auto context = aconfig_storage::get_package_read_context(
-                *package_map_file, "{package}");
-
-            if (!context.ok()) \{
-                ALOGE("error: failed to get package read context: %s", context.error().c_str());
-                package_exists_in_storage_ = false;
-                return;
-            }
-
-            if (!(context->package_exists)) \{
-                package_exists_in_storage_ = false;
-                return;
-            }
-            {{ if use_package_fingerprint- }}
-
-                if (context->fingerprint != { package_fingerprint }ULL) \{
-                    ALOGE("Fingerprint mismatch for package {package}.");
-                    fingerprint_matches_ = false;
-                    return;
-                }
-            {{ -endif }}{#- end of use_package_fingerprint #}
-
-            // cache package boolean flag start index
-            boolean_start_index_ = context->boolean_start_index;
-
-            auto flag_value_file = aconfig_storage::get_mapped_file(
-                "{container}",
-                aconfig_storage::StorageFileType::flag_val);
-            if (!flag_value_file.ok()) \{
-                ALOGE("error: failed to get flag value file: %s", flag_value_file.error().c_str());
-                package_exists_in_storage_ = false;
-                return;
-            }
-
-            // cache flag value file
-            flag_value_file_ = std::unique_ptr<aconfig_storage::MappedStorageFile>(
-                *flag_value_file);
-
-        }
-    {{ -else }}
-        flag_provider()
-            : overrides_()
+            : flag_provider("/metadata/aconfig")
         \{}
-    {{ -endif }}
 
-    {{ for item in class_elements }}
-        virtual bool {item.flag_name}() override \{
-            auto it = overrides_.find("{item.flag_name}");
-            if (it != overrides_.end()) \{
-                return it->second;
-            } else \{
-                {{ if item.readwrite- }}
-                if (!package_exists_in_storage_) \{
-                    return {item.default_value};
-                }
-                {{ if use_package_fingerprint- }}
-
-                if (!fingerprint_matches_) \{
-                    // TODO (b/480204891)
-                    // ALOGI("error: package fingerprint mismatch for package {package}, returning flag default value.");
-                    return {item.default_value};
-                }
-                {{ -endif }}{#- end of use_package_fingerprint #}
-
-                auto value = aconfig_storage::get_boolean_flag_value(
-                    *flag_value_file_,
-                    boolean_start_index_ + {item.flag_offset});
-
-                if (!value.ok()) \{
-                    ALOGE("error: failed to read flag value: %s", value.error().c_str());
-                    return {item.default_value};
-                } else \{
-                    return *value;
-                }
-                {{ -else }}
-                return {item.default_value};
-                {{ -endif }}
-            }
-        }
-
-        virtual void {item.flag_name}(bool val) override \{
-            overrides_["{item.flag_name}"] = val;
-        }
-    {{ endfor }}
-
-        virtual void reset_flags() override \{
-            overrides_.clear();
-        }
-    };
-
-{{ -else- }}
-
-    class flag_provider : public flag_provider_interface \{
-    public:
-
-        {{ if readwrite- }}
-        flag_provider()
-            : cache_({readwrite_count})
+        flag_provider(const std::string& storage_dir)
+            : flag_value_file_(nullptr)
+            {{ if has_readwrite_bool - }}
+            , boolean_cache_({readwrite_bool_count})
             , boolean_start_index_()
-            , flag_value_file_(nullptr)
-            {{ if use_package_fingerprint- }}
+            {{ -endif }}
+            {{ if has_readwrite_int - }}
+            , int64_cache_({readwrite_int_count})
+            , int_start_index_()
+            {{ endif }}
+            {{ -if group_packages -}}
+            {{ -for gp in group_packages }}
+            , {gp.package_ident}_boolean_start_index_()
+            , {gp.package_ident}_package_exists_in_storage_(true)
+            , {gp.package_ident}_fingerprint_matches_(true)
+            {{ -endfor -}}
+            {{ -endif }}
+            {{ if use_package_fingerprint - }}
             , package_exists_in_storage_(true)
             , fingerprint_matches_(true) \{
             {{ -else }}
             , package_exists_in_storage_(true) \{
             {{ -endif }}{#- end of use_package_fingerprint #}
-            for (size_t i = 0 ; i < {readwrite_count}; i++) \{
-                cache_[i] = -1;
+            {{ if has_readwrite_bool - }}
+            for (size_t i = 0; i < {readwrite_bool_count}; i++) \{
+                boolean_cache_[i] = -1;
             }
-
-// Storage files are only available on Android, not on host.
-#ifndef __ANDROID__
-            package_exists_in_storage_ = false;
-            return;
-#endif
-            auto package_map_file_ret = aconfig_storage::get_mapped_file(
-                 "{container}",
-                 aconfig_storage::StorageFileType::package_map);
-            if (!package_map_file_ret.ok()) \{
-                ALOGE("error: failed to get package map file: %s", package_map_file_ret.error().c_str());
-                package_exists_in_storage_ = false;
-                return;
+            {{ -endif }}
+            {{ if has_readwrite_int - }}
+            for (size_t i = 0; i < {readwrite_int_count}; i++) \{
+                int64_cache_[i] = INT64_MIN;
             }
-            std::unique_ptr<aconfig_storage::MappedStorageFile> package_map_file(*package_map_file_ret);
-            auto context = aconfig_storage::get_package_read_context(
-                *package_map_file, "{package}");
-            if (!context.ok()) \{
-                ALOGE("error: failed to get package read context: %s", context.error().c_str());
-                package_exists_in_storage_ = false;
-                return;
-            }
+            {{ -endif }}
 
-            if (!(context->package_exists)) \{
-                package_exists_in_storage_ = false;
-                return;
-            }
-            {{ if use_package_fingerprint- }}
-
-                if (context->fingerprint != { package_fingerprint }ULL) \{
-                    ALOGE("Fingerprint mismatch for package {package}.");
-                    fingerprint_matches_ = false;
-                    return;
-                }
-            {{ -endif }}{#- end of use_package_fingerprint #}
-
-            // cache package boolean flag start index
-            boolean_start_index_ = context->boolean_start_index;
-
-            auto flag_value_file = aconfig_storage::get_mapped_file(
-                "{container}",
-                aconfig_storage::StorageFileType::flag_val);
-            if (!flag_value_file.ok()) \{
-                ALOGE("error: failed to get flag value file: %s", flag_value_file.error().c_str());
-                package_exists_in_storage_ = false;
-                return;
-            }
-
-            // cache flag value file
-            flag_value_file_ = std::unique_ptr<aconfig_storage::MappedStorageFile>(
-                *flag_value_file);
-
+            init_storage(storage_dir);
         }
-        {{ -endif }}
+
+        virtual ~flag_provider() = default;
 
         {{ -for item in class_elements }}
-        virtual bool {item.flag_name}() override \{
+        virtual {item.type_info.cpp_type} {item.flag_name}() override \{
             {{ -if item.readwrite }}
-            if (cache_[{item.readwrite_idx}].load(std::memory_order_relaxed) == -1) \{
+            if ({item.type_info.cache_name}[{item.readwrite_idx}].load(std::memory_order_relaxed) == {item.type_info.cache_default_value}) \{
+                {{ if item.is_grouped - }}
+                if (!{item.group_package_ident}_package_exists_in_storage_) \{
+                    return {item.group_default_value};
+                }
+                if (!{item.group_package_ident}_fingerprint_matches_) \{
+                    return {item.group_default_value};
+                }
+                auto value = aconfig_storage::{item.type_info.get_value_fn}(
+                    *flag_value_file_,
+                    {item.group_package_ident}_boolean_start_index_ + {item.group_offset});
+                {{ -else - }}
                 if (!package_exists_in_storage_) \{
                     return {item.default_value};
                 }
-                {{ if use_package_fingerprint- }}
-
+                {{ if use_package_fingerprint - }}
                 if (!fingerprint_matches_) \{
-                    // TODO (b/480204891)
-                    // ALOGI("error: package fingerprint mismatch for package {package}, returning flag default value.");
                     return {item.default_value};
                 }
-                {{ -endif }}{#- end of use_package_fingerprint #}
-
-                auto value = aconfig_storage::get_boolean_flag_value(
+                {{ endif }}
+                auto value = aconfig_storage::{item.type_info.get_value_fn}(
                     *flag_value_file_,
-                    boolean_start_index_ + {item.flag_offset});
+                    {item.type_info.start_index_field} + {item.flag_offset});
+                {{ -endif }}
 
                 if (!value.ok()) \{
                     ALOGE("error: failed to read flag value: %s", value.error().c_str());
+                    {{ if item.is_grouped -}}
+                    return {item.group_default_value};
+                    {{ -else -}}
                     return {item.default_value};
+                    {{ -endif }}
                 }
 
-                cache_[{item.readwrite_idx}].store(*value, std::memory_order_relaxed);
+                {item.type_info.cache_name}[{item.readwrite_idx}].store(*value, std::memory_order_relaxed);
             }
-            return cache_[{item.readwrite_idx}].load(std::memory_order_relaxed);
+            return {item.type_info.cache_name}[{item.readwrite_idx}].load(std::memory_order_relaxed);
             {{ -else }}
             {{ -if item.is_fixed_read_only }}
             return {package_macro}_{item.flag_macro};
             {{ -else }}
-            return {item.default_value};
+            return {{ if item.is_grouped -}}{item.group_default_value}{{ -else -}}{item.default_value}{{ -endif }};
             {{ -endif }}
             {{ -endif }}
         }
         {{ -endfor }}
 
-    {{ if readwrite- }}
     private:
-        std::vector<std::atomic_int8_t> cache_;
+        void init_storage(const std::string& storage_dir) \{
+// Storage files are only available on Android, not on host.
+#ifndef __ANDROID__
+            package_exists_in_storage_ = false;
+            {{ -for gp in group_packages }}
+            {gp.package_ident}_package_exists_in_storage_ = false;
+            {{ -endfor }}
+            return;
+#endif
 
-        uint32_t boolean_start_index_;
+            std::string resolved_dir = storage_dir.empty() ? "/metadata/aconfig" : storage_dir;
 
+#if defined(__ANDROID__)
+            if (resolved_dir != "/metadata/aconfig") \{
+                char prop_val[PROP_VALUE_MAX];
+                memset(prop_val, 0, sizeof(prop_val));
+                int len = __system_property_get("ro.debuggable", prop_val);
+                bool is_debuggable = (len > 0 && strcmp(prop_val, "1") == 0);
+                if (!is_debuggable) \{
+                    ALOGE("error: custom storage directory '%s' is only allowed on debuggable builds", resolved_dir.c_str());
+                    resolved_dir = "/metadata/aconfig";
+                }
+            }
+#endif
+
+            auto package_map_file_ret = aconfig_storage::private_internal_api::get_mapped_file_impl(
+                 resolved_dir,
+                 "{container}",
+                 aconfig_storage::StorageFileType::package_map);
+            if (!package_map_file_ret.ok()) \{
+                ALOGE("error: failed to get package map file: %s", package_map_file_ret.error().c_str());
+                package_exists_in_storage_ = false;
+                {{ -for gp in group_packages }}
+                {gp.package_ident}_package_exists_in_storage_ = false;
+                {{ -endfor }}
+                return;
+            }
+            std::unique_ptr<aconfig_storage::MappedStorageFile> package_map_file(*package_map_file_ret);
+            auto context = aconfig_storage::get_package_read_context(
+                *package_map_file, "{package}");
+            if (!context.ok()) \{
+                ALOGE("error: failed to get package read context: %s", context.error().c_str());
+                package_exists_in_storage_ = false;
+            } else if (!(context->package_exists)) \{
+                package_exists_in_storage_ = false;
+            } else \{
+                {{ if use_package_fingerprint - }}
+                if (context->fingerprint != { package_fingerprint }ULL) \{
+                    ALOGE("Fingerprint mismatch for package {package}.");
+                    fingerprint_matches_ = false;
+                }
+                {{ -endif }}{#- end of use_package_fingerprint #}
+
+                {{ if has_readwrite_bool - }}
+                // cache package boolean flag start index
+                boolean_start_index_ = context->boolean_start_index;
+                {{ -endif }}
+                {{ if has_readwrite_int - }}
+                // cache package integer flag start index
+                int_start_index_ = context->int_start_index;
+                {{ -endif }}
+            }
+
+            {{ -if group_packages -}}
+            {{ -for gp in group_packages }}
+            auto {gp.package_ident}_context = aconfig_storage::get_package_read_context(
+                *package_map_file, "{gp.package}");
+            if (!{gp.package_ident}_context.ok()) \{
+                ALOGE("error: failed to get package read context for {gp.package}: %s", {gp.package_ident}_context.error().c_str());
+                {gp.package_ident}_package_exists_in_storage_ = false;
+            } else if (!({gp.package_ident}_context->package_exists)) \{
+                {gp.package_ident}_package_exists_in_storage_ = false;
+            } else \{
+                if ({gp.package_ident}_context->fingerprint != {gp.fingerprint}) \{
+                    ALOGE("Fingerprint mismatch for package {gp.package}. expected %s, got %llu", "{gp.fingerprint}", (unsigned long long){gp.package_ident}_context->fingerprint);
+                    {gp.package_ident}_fingerprint_matches_ = false;
+                }
+                {gp.package_ident}_boolean_start_index_ = {gp.package_ident}_context->boolean_start_index;
+            }
+            {{ -endfor -}}
+            {{ -endif }}
+
+            auto flag_value_file = aconfig_storage::private_internal_api::get_mapped_file_impl(
+                resolved_dir,
+                "{container}",
+                aconfig_storage::StorageFileType::flag_val);
+            if (!flag_value_file.ok()) \{
+                ALOGE("error: failed to get flag value file: %s", flag_value_file.error().c_str());
+                package_exists_in_storage_ = false;
+                {{ -for gp in group_packages }}
+                {gp.package_ident}_package_exists_in_storage_ = false;
+                {{ -endfor }}
+                return;
+            }
+
+            // cache flag value file
+            flag_value_file_ = std::unique_ptr<aconfig_storage::MappedStorageFile>(
+                *flag_value_file);
+
+        }
+
+    private:
         std::unique_ptr<aconfig_storage::MappedStorageFile> flag_value_file_;
 
+        {#- the variables names of caches need to match the names defined in CppFlagTypeInfo #}
+        {{ if has_readwrite_bool }}
+        std::vector<std::atomic_int8_t> boolean_cache_;
+        uint32_t boolean_start_index_;
+        {{ endif }}
+        {{ if has_readwrite_int }}
+        std::vector<std::atomic_int64_t> int64_cache_;
+        uint32_t int_start_index_;
+        {{ endif }}
+        {{ -if group_packages -}}
+        {{ -for gp in group_packages }}
+        uint32_t {gp.package_ident}_boolean_start_index_;
+        bool {gp.package_ident}_package_exists_in_storage_;
+        bool {gp.package_ident}_fingerprint_matches_;
+        {{ -endfor -}}
+        {{ endif }}
         bool package_exists_in_storage_;
-        {{ if use_package_fingerprint- }}
-
+        {{ if use_package_fingerprint - }}
         bool fingerprint_matches_;
         {{ -endif }}{#- end of use_package_fingerprint #}
-    {{ -endif }}
-
     };
+{{ -else }}
+    class flag_provider : public flag_provider_interface \{
+    public:
+        flag_provider() = default;
+        flag_provider(const std::string&) \{}
+        virtual ~flag_provider() = default;
 
+        {{ -for item in class_elements }}
+        virtual {item.type_info.cpp_type} {item.flag_name}() override \{
+            {{ -if item.is_fixed_read_only }}
+            return {package_macro}_{item.flag_macro};
+            {{ -else }}
+            return {{ if item.is_grouped -}}{item.group_default_value}{{ -else -}}{item.default_value}{{ -endif }};
+            {{ -endif }}
+        }
+        {{ -endfor }}
+    };
 {{ -endif }}
+
+    std::unique_ptr<flag_provider_interface> get_flag_provider_for_internal_testing(const std::string& storage_dir) \{
+        return std::make_unique<flag_provider>(storage_dir);
+    }
 
     static flag_provider_interface* get_provider_instance() \{
         static flag_provider* instance_ = new flag_provider();
@@ -295,32 +275,17 @@ namespace {cpp_namespace} \{
     std::unique_ptr<flag_provider_interface> provider_(get_provider_instance());
 }
 
-{{ for item in class_elements }}
-bool {header}_{item.flag_name}() \{
-    {{ -if is_test_mode }}
-    return {cpp_namespace}::{item.flag_name}();
-    {{ -else }}
+{{ -for item in class_elements }}
+{item.type_info.cpp_type} {header}_{item.flag_name}() \{
     {{ -if item.readwrite }}
     return {cpp_namespace}::{item.flag_name}();
     {{ -else }}
     {{ -if item.is_fixed_read_only }}
     return {package_macro}_{item.flag_macro};
     {{ -else }}
-    return {item.default_value};
-    {{ -endif }}
+    return {{ if item.is_grouped -}}{item.group_default_value}{{ -else -}}{item.default_value}{{ -endif }};
     {{ -endif }}
     {{ -endif }}
 }
 
-{{ -if is_test_mode }}
-void set_{header}_{item.flag_name}(bool val) \{
-    {cpp_namespace}::{item.flag_name}(val);
-}
-{{ -endif }}
-{{ endfor }}
-
-{{ -if is_test_mode }}
-void {header}_reset_flags() \{
-     {cpp_namespace}::reset_flags();
-}
-{{ -endif }}
+{{ -endfor }}

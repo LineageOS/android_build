@@ -16,10 +16,10 @@
 
 use aconfig_protos::{
     ParsedFlagExt, ProtoFlagMetadata, ProtoFlagPermission, ProtoFlagPurpose, ProtoFlagState,
-    ProtoFlagStorageBackend, ProtoTracepoint,
+    ProtoFlagStorageBackend, ProtoFlagType, ProtoTracepoint,
 };
 use aconfig_protos::{ProtoParsedFlag, ProtoParsedFlags};
-use anyhow::{anyhow, bail, Context, Result};
+use anyhow::{Context, Result, anyhow, bail};
 use protobuf::Message;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -97,6 +97,15 @@ fn dump_custom_format(flag: &ProtoParsedFlag, format: &str, output: &mut Vec<u8>
         format!("{:?}", metadata.storage())
     }
 
+    fn format_flag_value(flag: &ProtoParsedFlag) -> String {
+        match flag.type_() {
+            ProtoFlagType::FLAG_TYPE_INTEGER => format!("{}", flag.value_int()),
+            ProtoFlagType::FLAG_TYPE_BOOLEAN | ProtoFlagType::FLAG_TYPE_UNSPECIFIED => {
+                format!("{:?}", flag.state())
+            }
+        }
+    }
+
     let mut str = format
         // ProtoParsedFlag fields
         .replace("{package}", flag.package())
@@ -105,6 +114,8 @@ fn dump_custom_format(flag: &ProtoParsedFlag, format: &str, output: &mut Vec<u8>
         .replace("{description}", flag.description())
         .replace("{bug}", &flag.bug.join(", "))
         .replace("{state}", &format!("{:?}", flag.state()))
+        .replace("{type}", &format!("{:?}", flag.type_()))
+        .replace("{value}", &format_flag_value(flag))
         .replace("{state:bool}", &format!("{}", flag.state() == ProtoFlagState::ENABLED))
         .replace("{permission}", &format!("{:?}", flag.permission()))
         .replace("{trace}", &format_trace(&flag.trace))
@@ -169,6 +180,30 @@ fn create_filter_predicate_single(filter: &str) -> Result<Box<DumpPredicate>> {
         "bug" => {
             let expected = arg.to_owned();
             Ok(Box::new(move |flag: &ProtoParsedFlag| flag.bug.join(", ") == expected))
+        }
+        "type" => {
+            let expected = enum_from_str(
+                &[
+                    ProtoFlagType::FLAG_TYPE_BOOLEAN,
+                    ProtoFlagType::FLAG_TYPE_INTEGER,
+                    ProtoFlagType::FLAG_TYPE_UNSPECIFIED,
+                ],
+                arg,
+            )
+            .context(error_msg)?;
+            Ok(Box::new(move |flag: &ProtoParsedFlag| flag.type_() == expected))
+        }
+        "value" => {
+            let expected = arg.to_owned();
+            Ok(Box::new(move |flag: &ProtoParsedFlag| {
+                let flag_value = match flag.type_() {
+                    ProtoFlagType::FLAG_TYPE_INTEGER => format!("{}", flag.value_int()),
+                    ProtoFlagType::FLAG_TYPE_BOOLEAN | ProtoFlagType::FLAG_TYPE_UNSPECIFIED => {
+                        format!("{:?}", flag.state())
+                    }
+                };
+                flag_value == expected
+            }))
         }
         "state" => {
             let expected = enum_from_str(&[ProtoFlagState::ENABLED, ProtoFlagState::DISABLED], arg)
@@ -277,7 +312,7 @@ mod tests {
     #[test]
     fn test_dump_parsed_flags_custom_format() {
         macro_rules! assert_dump_parsed_flags_custom_format_contains {
-            ($format:expr, $expected:expr) => {
+            ($format:expr_2021, $expected:expr_2021) => {
                 let parsed_flags = parse_test_flags();
                 let bytes = dump_parsed_flags(
                     parsed_flags.parsed_flag.into_iter(),
@@ -291,15 +326,15 @@ mod tests {
 
         // custom format
         assert_dump_parsed_flags_custom_format_contains!(
-            "{fully_qualified_name}={permission} + {state}",
-            "com.android.aconfig.test.enabled_ro=READ_ONLY + ENABLED"
+            "{fully_qualified_name}={permission} + {state} + {type} + {value}",
+            "com.android.aconfig.test.enabled_ro=READ_ONLY + ENABLED + FLAG_TYPE_BOOLEAN + ENABLED"
         );
     }
 
     #[test]
     fn test_dump_custom_format() {
         macro_rules! assert_custom_format {
-            ($format:expr, $expected:expr) => {
+            ($format:expr_2021, $expected:expr_2021) => {
                 let flag = parse_enabled_ro_flag();
                 let mut bytes = vec![];
                 dump_custom_format(&flag, $format, &mut bytes);
@@ -314,9 +349,14 @@ mod tests {
         assert_custom_format!("{description}", "This flag is ENABLED + READ_ONLY\n");
         assert_custom_format!("{bug}", "abc\n");
         assert_custom_format!("{state}", "ENABLED\n");
+        assert_custom_format!("{type}", "FLAG_TYPE_BOOLEAN\n");
+        assert_custom_format!("{value}", "ENABLED\n");
         assert_custom_format!("{state:bool}", "true\n");
         assert_custom_format!("{permission}", "READ_ONLY\n");
-        assert_custom_format!("{trace}", "tests/test.aconfig: READ_WRITE + DISABLED, tests/first.values: READ_WRITE + DISABLED, tests/second.values: READ_ONLY + ENABLED\n");
+        assert_custom_format!(
+            "{trace}",
+            "tests/test.aconfig: READ_WRITE + DISABLED, tests/first.values: READ_WRITE + DISABLED, tests/second.values: READ_ONLY + ENABLED\n"
+        );
         assert_custom_format!(
             "{trace:paths}",
             "tests/test.aconfig, tests/first.values, tests/second.values\n"
@@ -334,7 +374,7 @@ mod tests {
     #[test]
     fn test_create_filter_predicate() {
         macro_rules! assert_create_filter_predicate {
-            ($filter:expr, $expected:expr) => {
+            ($filter:expr_2021, $expected:expr_2021) => {
                 let parsed_flags = parse_test_flags();
                 let predicate = create_filter_predicate($filter).unwrap();
                 let mut filtered_flags: Vec<String> = parsed_flags
@@ -360,6 +400,8 @@ mod tests {
                 "com.android.aconfig.test.enabled_ro",
                 "com.android.aconfig.test.enabled_ro_exported",
                 "com.android.aconfig.test.enabled_rw",
+                "com.android.aconfig.test.ro_int_flag",
+                "com.android.aconfig.test.rw_int_flag",
             ]
         );
         assert_create_filter_predicate!(
@@ -381,12 +423,49 @@ mod tests {
                 "com.android.aconfig.test.enabled_ro",
                 "com.android.aconfig.test.enabled_ro_exported",
                 "com.android.aconfig.test.enabled_rw",
+                "com.android.aconfig.test.ro_int_flag",
+                "com.android.aconfig.test.rw_int_flag",
             ]
         );
         // description: not supported yet
-        assert_create_filter_predicate!("bug:123", &["com.android.aconfig.test.disabled_ro",]);
+        assert_create_filter_predicate!(
+            "bug:123",
+            &[
+                "com.android.aconfig.test.disabled_ro",
+                "com.android.aconfig.test.ro_int_flag",
+                "com.android.aconfig.test.rw_int_flag",
+            ]
+        );
         assert_create_filter_predicate!(
             "state:ENABLED",
+            &[
+                "com.android.aconfig.test.enabled_fixed_ro",
+                "com.android.aconfig.test.enabled_fixed_ro_exported",
+                "com.android.aconfig.test.enabled_ro",
+                "com.android.aconfig.test.enabled_ro_exported",
+                "com.android.aconfig.test.enabled_rw",
+            ]
+        );
+        assert_create_filter_predicate!(
+            "type:FLAG_TYPE_BOOLEAN",
+            &[
+                "com.android.aconfig.test.disabled_ro",
+                "com.android.aconfig.test.disabled_rw",
+                "com.android.aconfig.test.disabled_rw_exported",
+                "com.android.aconfig.test.disabled_rw_in_other_namespace",
+                "com.android.aconfig.test.enabled_fixed_ro",
+                "com.android.aconfig.test.enabled_fixed_ro_exported",
+                "com.android.aconfig.test.enabled_ro",
+                "com.android.aconfig.test.enabled_ro_exported",
+                "com.android.aconfig.test.enabled_rw",
+            ]
+        );
+        assert_create_filter_predicate!(
+            "type:FLAG_TYPE_INTEGER",
+            &["com.android.aconfig.test.ro_int_flag", "com.android.aconfig.test.rw_int_flag",]
+        );
+        assert_create_filter_predicate!(
+            "value:ENABLED",
             &[
                 "com.android.aconfig.test.enabled_fixed_ro",
                 "com.android.aconfig.test.enabled_fixed_ro_exported",
@@ -403,6 +482,7 @@ mod tests {
                 "com.android.aconfig.test.enabled_fixed_ro_exported",
                 "com.android.aconfig.test.enabled_ro",
                 "com.android.aconfig.test.enabled_ro_exported",
+                "com.android.aconfig.test.ro_int_flag",
             ]
         );
         // trace: not supported yet
@@ -433,6 +513,8 @@ mod tests {
                 "com.android.aconfig.test.enabled_ro",
                 "com.android.aconfig.test.enabled_ro_exported",
                 "com.android.aconfig.test.enabled_rw",
+                "com.android.aconfig.test.ro_int_flag",
+                "com.android.aconfig.test.rw_int_flag",
             ]
         );
         assert_create_filter_predicate!(
@@ -446,7 +528,8 @@ mod tests {
                 "com.android.aconfig.test.enabled_fixed_ro",
                 "com.android.aconfig.test.enabled_fixed_ro_exported",
                 "com.android.aconfig.test.enabled_ro",
-                "com.android.aconfig.test.enabled_ro_exported"
+                "com.android.aconfig.test.enabled_ro_exported",
+                "com.android.aconfig.test.ro_int_flag",
             ]
         );
 

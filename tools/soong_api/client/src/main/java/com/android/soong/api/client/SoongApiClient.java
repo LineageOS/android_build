@@ -17,17 +17,54 @@
 package com.android.soong.api.client;
 
 import com.android.soong.api.proto.GetAllModulesRequest;
-import com.android.soong.api.proto.GetModuleByInstallPathRequest;
-import com.android.soong.api.proto.GetModuleRequest;
+import com.android.soong.api.proto.GetAllModulesResponse;
+import com.android.soong.api.proto.GetInstalledFilesRequest;
+import com.android.soong.api.proto.GetInstalledFilesResponse;
+import com.android.soong.api.proto.GetModulesByBuiltFilesRequest;
+import com.android.soong.api.proto.GetModulesByBuiltFilesResponse;
+import com.android.soong.api.proto.GetModulesByInstallPathsRequest;
+import com.android.soong.api.proto.GetModulesByInstallPathsResponse;
+import com.android.soong.api.proto.GetModulesByTypesRequest;
+import com.android.soong.api.proto.GetModulesByTypesResponse;
+import com.android.soong.api.proto.GetModulesByIdsRequest;
+import com.android.soong.api.proto.GetModulesByIdsResponse;
+import com.android.soong.api.proto.GetModulesRequest;
+import com.android.soong.api.proto.GetModulesResponse;
+import com.android.soong.api.proto.InstalledFile;
 import com.android.soong.api.proto.Module;
-import com.android.soong.api.proto.SoongApiServiceGrpc;
+import com.android.soong.api.proto.Config;
+import com.android.soong.api.proto.GetConfigRequest;
+import com.android.soong.api.proto.GetConfigResponse;
+import com.android.soong.api.proto.GetAconfigDependenciesRequest;
+import com.android.soong.api.proto.GetAconfigDependenciesResponse;
+import com.android.soong.api.proto.ModuleAconfigDependencies;
+import com.android.soong.api.proto.GetAconfigConsumersRequest;
+import com.android.soong.api.proto.GetAconfigConsumersResponse;
+import com.android.soong.api.proto.AconfigConsumers;
+import com.android.soong.api.proto.SnapiServiceGrpc;
 import io.grpc.ManagedChannel;
 import io.grpc.ManagedChannelBuilder;
+import io.grpc.netty.shaded.io.grpc.netty.NettyChannelBuilder;
+import io.grpc.netty.shaded.io.netty.channel.EventLoopGroup;
+import io.grpc.netty.shaded.io.netty.channel.epoll.EpollDomainSocketChannel;
+import io.grpc.netty.shaded.io.netty.channel.epoll.EpollEventLoopGroup;
+import io.grpc.netty.shaded.io.netty.channel.unix.DomainSocketAddress;
+import java.io.File;
 import java.io.IOException;
+import java.net.Inet4Address;
+import java.net.InetAddress;
+import java.net.NetworkInterface;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
-import java.util.Iterator;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
+import java.util.Enumeration;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import java.util.concurrent.TimeUnit;
 
 /**
@@ -36,8 +73,10 @@ import java.util.concurrent.TimeUnit;
  * <p>This client handles the lifecycle of the local gRPC server automatically.
  * On initialization, it checks for the existence of {@code soong_api.db}. By default,
  * it triggers a build using the Android build system to ensure data freshness.
- * The server is started on an ephemeral port, and the port is communicated
- * back to the client via a token-based temporary file.
+ * The server can listen on Unix Domain Socket (UDS) or TCP port depending on configuration.
+ *
+ * <p>The startup timeout can be configured using the environment variable
+ * {@code SOONG_API_CLIENT_TIMEOUT} (in seconds). Defaults to 60 seconds.
  *
  * <p>Implements {@link AutoCloseable} to ensure the server process is terminated
  * when the client is closed.
@@ -48,22 +87,28 @@ public class SoongApiClient implements AutoCloseable {
     // Default relative paths if environment variables are not set.
     private static final String DEFAULT_HOST_OUT_REL = "out/host/linux-x86";
     private static final String DEFAULT_OUT_DIR_REL = "out";
+    private static final int MAX_MESSAGE_SIZE = Integer.MAX_VALUE;
 
     private final Path androidTop;
     private final Path serverBinary;
     private final Path databasePath;
     private final boolean isCustomDb;
+    private final boolean useUds;
+    private final File timestampFile;
+    private final File socketFile;
 
     private Process serverProcess;
     private ManagedChannel channel;
-    private SoongApiServiceGrpc.SoongApiServiceBlockingStub blockingStub;
+    private EventLoopGroup eventLoopGroup;
+    private SnapiServiceGrpc.SnapiServiceBlockingStub blockingStub;
     private int port;
+    private boolean verbose;
 
     /**
      * Standard constructor using environment build paths and enabling rebuild by default.
      */
     public SoongApiClient() throws IOException, InterruptedException {
-        this(null, true);
+        this(null, true, true, false);
     }
 
     /**
@@ -73,6 +118,16 @@ public class SoongApiClient implements AutoCloseable {
      * @param rebuild Whether to trigger 'm soong_api.db' when using standard paths.
      */
     public SoongApiClient(String customDbPath, boolean rebuild) throws IOException, InterruptedException {
+        this(customDbPath, rebuild, true, false);
+    }
+
+    public SoongApiClient(String customDbPath, boolean rebuild, boolean verbose) throws IOException, InterruptedException {
+        this(customDbPath, rebuild, verbose, false);
+    }
+
+    public SoongApiClient(String customDbPath, boolean rebuild, boolean verbose, boolean useUds) throws IOException, InterruptedException {
+        this.verbose = verbose;
+        this.useUds = useUds;
         checkOs();
         this.androidTop = findAndroidTop();
         this.serverBinary = resolveServerBinary();
@@ -85,8 +140,21 @@ public class SoongApiClient implements AutoCloseable {
             this.isCustomDb = false;
         }
 
+        String timestamp = LocalDateTime.now(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("yyyyMMdd'T'HHmmss"));
+        String pid = String.valueOf(ProcessHandle.current().pid());
+        String tempDirPath = System.getProperty("java.io.tmpdir");
+        this.timestampFile = new File(tempDirPath, "SoongApiServer-" + pid + "-" + timestamp);
+        this.socketFile = this.useUds ? new File(tempDirPath, "snapi-" + pid + "-"  + timestamp + ".sock") : null;
+
         ensureBuildArtifacts(rebuild);
         startServer();
+    }
+
+    /**
+     * Returns the socket file if connected via UDS.
+     */
+    public File getSocketFile() {
+        return this.socketFile;
     }
 
     /**
@@ -96,42 +164,173 @@ public class SoongApiClient implements AutoCloseable {
         return this.port;
     }
 
+    private void log(String message) {
+        if (verbose) {
+            System.out.println(message);
+        }
+    }
+
     // --- Public API Methods ---
 
     /**
-     * Returns a stream of all modules defined in the build system.
+     * Returns a list of all modules defined in the build system.
      */
-    public Iterator<Module> getAllModules() {
-        return blockingStub.getAllModules(GetAllModulesRequest.getDefaultInstance());
+    public List<Module> getAllModules() {
+        return blockingStub.getAllModules(GetAllModulesRequest.getDefaultInstance()).getModulesList();
     }
 
     /**
-     * Convenience method to get modules by name, hiding the Request builder.
+     * Query modules by a list of names.
      *
-     * @param name The name of the module (e.g., "libc", "Settings").
-     * @return A stream of modules matching the name.
+     * @param names A list of module names (e.g., ["libc", "Settings"]).
+     * @return A list of modules matching the names.
      */
-    public Iterator<Module> getModule(String name) {
-        GetModuleRequest request = GetModuleRequest.newBuilder().setName(name).build();
-        return blockingStub.getModule(request);
+    public List<Module> getModules(List<String> names) {
+        GetModulesRequest request = GetModulesRequest.newBuilder().addAllNames(names).build();
+        return blockingStub.getModules(request).getModulesList();
     }
 
     /**
-     * Convenience method to get modules by install path, hiding the Request builder.
+     * Query modules by their installation paths.
      *
-     * @param installPath The absolute installation path (e.g., "/system/lib64/libc.so").
-     * @return A stream of modules contributing to that path.
+     * @param installPaths A list of installation paths.
+     * @return A list of modules contributing to those paths.
      */
-    public Iterator<Module> getModuleByInstallPath(String installPath) {
-        GetModuleByInstallPathRequest request =
-                GetModuleByInstallPathRequest.newBuilder().setInstallPath(installPath).build();
-        return blockingStub.getModuleByInstallPath(request);
+    public List<Module> getModulesByInstallPaths(List<String> installPaths) {
+        GetModulesByInstallPathsRequest request =
+                GetModulesByInstallPathsRequest.newBuilder().addAllInstallPaths(installPaths).build();
+        return blockingStub.getModulesByInstallPaths(request).getModulesList();
+    }
+
+    /**
+     * Query modules by their built files.
+     *
+     * @param builtFiles A list of built files.
+     * @return A list of modules matching the built files.
+     */
+    public List<Module> getModulesByBuiltFiles(List<String> builtFiles) {
+        GetModulesByBuiltFilesRequest request =
+                GetModulesByBuiltFilesRequest.newBuilder().addAllBuiltFiles(builtFiles).build();
+        return blockingStub.getModulesByBuiltFiles(request).getModulesList();
+    }
+
+    /**
+     * Query modules by a list of types.
+     *
+     * @param types A list of module types.
+     * @return A list of modules matching the types.
+     */
+    public List<Module> getModulesByTypes(List<String> types) {
+        GetModulesByTypesRequest request =
+                GetModulesByTypesRequest.newBuilder().addAllModuleTypes(types).build();
+        return blockingStub.getModulesByTypes(request).getModulesList();
+    }
+
+    /**
+     * Query modules by a list of database IDs.
+     *
+     * @param ids A list of database IDs.
+     * @return A list of modules matching the IDs.
+     */
+    public List<Module> getModulesByIds(List<String> ids) {
+        GetModulesByIdsRequest request =
+                GetModulesByIdsRequest.newBuilder().addAllIds(ids).build();
+        return blockingStub.getModulesByIds(request).getModulesList();
+    }
+
+    /**
+     * Query the build configuration.
+     *
+     * @return The Config proto.
+     */
+    public Config getConfig() {
+        GetConfigResponse response =
+                blockingStub.getConfig(GetConfigRequest.getDefaultInstance());
+        return response.getConfig();
+    }
+
+    public List<InstalledFile> getInstalledFiles() {
+        return getInstalledFiles(false);
+    }
+
+    public List<InstalledFile> getInstalledFiles(boolean module_id_only) {
+        GetInstalledFilesResponse response =
+            blockingStub.getInstalledFiles(
+                GetInstalledFilesRequest.newBuilder().setModuleIdOnly(module_id_only).build());
+        return response.getInstalledFilesList();
+    }
+
+    /**
+     * Query aconfig dependencies for the specified starting modules.
+     *
+     * @param moduleFqns A list of module names or FQNs.
+     * @return A list of resolved module dependencies.
+     */
+    public List<ModuleAconfigDependencies> getAconfigDependencies(List<String> moduleFqns) {
+        GetAconfigDependenciesRequest request =
+            GetAconfigDependenciesRequest.newBuilder().addAllModuleFqns(moduleFqns).build();
+        return blockingStub.getAconfigDependencies(request).getDependenciesList();
+    }
+
+    /**
+     * Query downstream aconfig consumers for the specified aconfig package(s).
+     *
+     * @param aconfigPackages A list of aconfig package names.
+     * @return A list of consumer results.
+     */
+    public List<AconfigConsumers> getAconfigConsumers(List<String> aconfigPackages) {
+        GetAconfigConsumersRequest.Builder builder = GetAconfigConsumersRequest.newBuilder();
+        if (aconfigPackages != null) {
+            builder.addAllAconfigPackages(aconfigPackages);
+        }
+        return blockingStub.getAconfigConsumers(builder.build()).getAconfigConsumersList();
     }
 
     // --- Lifecycle and Internal Management Methods ---
 
+    /**
+     * Gets the IPv4 address of the loopback interface ('lo').
+     * Tries standard resolution first, falling back to direct kernel interface inspection
+     * for isolated sandbox environments (e.g. NSJail) where /etc/hosts may be missing.
+     */
+    private static String getLoopbackIp() {
+        try {
+            // Try standard method first, usually "127.0.0.1".
+            return InetAddress.getByName("localhost").getHostAddress();
+        } catch (Exception ignored) {
+            // Fallback to interface enumeration, returning the first 127.* IPv4 address.
+            try {
+                NetworkInterface lo = NetworkInterface.getByName("lo");
+                if (lo != null) {
+                    Enumeration<InetAddress> addrs = lo.getInetAddresses();
+                    while (addrs.hasMoreElements()) {
+                        InetAddress addr = addrs.nextElement();
+                        if (addr instanceof Inet4Address) {
+                            return addr.getHostAddress();
+                        }
+                    }
+                }
+                Enumeration<NetworkInterface> interfaces = NetworkInterface.getNetworkInterfaces();
+                while (interfaces.hasMoreElements()) {
+                    NetworkInterface iface = interfaces.nextElement();
+                    Enumeration<InetAddress> addrs = iface.getInetAddresses();
+                    while (addrs.hasMoreElements()) {
+                        InetAddress addr = addrs.nextElement();
+                        String ip = addr.getHostAddress();
+                        if (ip.startsWith("127.")) {
+                            return ip;
+                        }
+                    }
+                }
+            } catch (Exception e) {
+                // Ignore fallback exceptions
+            }
+            return "127.0.0.1";
+        }
+    }
+
     private void checkOs() {
-        String os = System.getProperty("os.name").toLowerCase();
+        String os = System.getProperty("os.name").toLowerCase(Locale.US);
         if (!os.contains("linux")) {
             throw new UnsupportedOperationException("SoongApiClient currently supports Linux only.");
         }
@@ -195,7 +394,7 @@ public class SoongApiClient implements AutoCloseable {
         // Ideal Case: Lunch exists, ensure freshness
         if (targetProduct != null && !targetProduct.isEmpty()) {
             if (rebuild || !artifactsExist) {
-                System.out.println("Ensuring Soong API artifacts are up-to-date...");
+                log("Ensuring Soong API artifacts are up-to-date...");
                 runBuild();
             }
             return;
@@ -203,7 +402,7 @@ public class SoongApiClient implements AutoCloseable {
 
         // Fallback Case: No lunch, use existing if available
         if (artifactsExist) {
-            System.out.println("Warning: Build environment not detected. Using existing database.");
+            log("Warning: Build environment not detected. Using existing database.");
             return;
         }
 
@@ -226,38 +425,64 @@ public class SoongApiClient implements AutoCloseable {
     }
 
     private void startServer() throws IOException {
-        String timestamp = String.valueOf(System.currentTimeMillis());
-        System.out.println("Starting soong_api_server...");
+        log("Starting soong_api_server...");
 
-        ProcessBuilder pb = new ProcessBuilder(
-                serverBinary.toString(),
-                "--db_path", databasePath.toString(),
-                "--timestamp", timestamp);
+        List<String> cmd = new ArrayList<>(List.of(
+            serverBinary.toString(),
+            "--db_path", databasePath.toString(),
+            "--timestamp_file", timestampFile.toString()
+        ));
+        if (this.useUds) {
+            cmd.addAll(List.of("--socket", socketFile.toString()));
+        }
 
+        ProcessBuilder pb = new ProcessBuilder(cmd);
         pb.redirectErrorStream(true);
         serverProcess = pb.start();
 
-        // Wait for the server to write its bound port to the temporary file
-        this.port = waitForPortFile(timestamp);
-        System.out.println("Server detected on port " + port + ".");
-        createChannel(port);
+        // Wait for the server to write its transport content to the temporary file
+        int readyResult = waitForReadyFile(timestampFile);
+        createChannel(readyResult);
     }
 
-    private int waitForPortFile(String token) throws IOException {
-        String tmpDir = System.getProperty("java.io.tmpdir");
-        Path portFile = Paths.get(tmpDir).resolve("SoongApiServer-" + token + ".txt");
+    private int waitForReadyFile(File timestampFile) throws IOException {
         long start = System.currentTimeMillis();
-        long timeoutMs = 10000; // 10 seconds
+        long timeoutMs = 60000; // Default 60 seconds
+
+        String envTimeout = System.getenv("SOONG_API_CLIENT_TIMEOUT");
+        if (envTimeout != null && !envTimeout.isEmpty()) {
+            try {
+                timeoutMs = Long.parseLong(envTimeout) * 1000;
+            } catch (NumberFormatException e) {
+                // Keep the default timeout if parsing fails
+            }
+        }
 
         while (System.currentTimeMillis() - start < timeoutMs) {
             if (!serverProcess.isAlive()) {
-                throw new IOException("Server process died unexpectedly during startup.");
-            }
-            if (Files.exists(portFile)) {
+                StringBuilder msg = new StringBuilder("Server process exited prematurely.");
+                if (this.socketFile != null) {
+                    msg.append(" Socket path: ").append(this.socketFile.getAbsolutePath())
+                       .append(" (length=").append(this.socketFile.getAbsolutePath().length()).append(" chars).");
+                }
                 try {
-                    String content = Files.readString(portFile).trim();
+                    String output = new String(serverProcess.getInputStream().readAllBytes()).trim();
+                    if (!output.isEmpty()) {
+                        msg.append("\nOutput:\n").append(output);
+                    }
+                } catch (IOException ignored) {
+                }
+                throw new IOException(msg.toString());
+            }
+            if (timestampFile.exists()) {
+                try {
+                    String content = Files.readString(timestampFile.toPath()).trim();
                     if (!content.isEmpty()) {
-                        return Integer.parseInt(content);
+                        if (!this.useUds) {
+                            return Integer.parseInt(content);
+                        } else {
+                            return content.length();
+                        }
                     }
                 } catch (NumberFormatException ignored) {
                     // File might be in the middle of being written
@@ -267,17 +492,34 @@ public class SoongApiClient implements AutoCloseable {
                 TimeUnit.MILLISECONDS.sleep(100);
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
-                throw new IOException("Interrupted while waiting for server port file.", e);
+                throw new IOException("Interrupted while waiting for server ready file.", e);
             }
         }
-        throw new IOException("Timed out waiting for port file: " + portFile);
+        throw new IOException(
+                "Timed out waiting for server ready file: " + timestampFile + ". "
+                + "If the server takes too long to start, try increasing the timeout "
+                + "by setting the SOONG_API_CLIENT_TIMEOUT environment variable (in seconds)."
+        );
     }
 
-    private void createChannel(int port) {
-        this.channel = ManagedChannelBuilder.forAddress("localhost", port)
+    private void createChannel(int readyResult) {
+        if (this.useUds) {
+            String sockPathStr = this.socketFile.getAbsolutePath();
+            this.eventLoopGroup = new EpollEventLoopGroup();
+            this.channel = NettyChannelBuilder.forAddress(new DomainSocketAddress(sockPathStr))
+                .channelType(EpollDomainSocketChannel.class)
+                .eventLoopGroup(eventLoopGroup)
                 .usePlaintext()
+                .maxInboundMessageSize(MAX_MESSAGE_SIZE)
                 .build();
-        this.blockingStub = SoongApiServiceGrpc.newBlockingStub(channel);
+        } else {
+            this.port = readyResult;
+            this.channel = ManagedChannelBuilder.forAddress(getLoopbackIp(), this.port)
+                .usePlaintext()
+                .maxInboundMessageSize(MAX_MESSAGE_SIZE)
+                .build();
+        }
+        this.blockingStub = SnapiServiceGrpc.newBlockingStub(channel);
     }
 
     @Override
@@ -293,8 +535,21 @@ public class SoongApiClient implements AutoCloseable {
             }
         }
 
+        if (this.useUds) {
+            if (eventLoopGroup != null) {
+                try {
+                    eventLoopGroup.shutdownGracefully().sync();
+                } catch (InterruptedException e) {
+                    e.printStackTrace();
+                }
+            }
+            if (socketFile.exists()) {
+                socketFile.delete();
+            }
+        }
+
         if (serverProcess != null) {
-            System.out.println("Shutting down soong_api_server...");
+            log("Shutting down soong_api_server...");
             serverProcess.destroy();
             try {
                 if (!serverProcess.waitFor(2, TimeUnit.SECONDS)) {

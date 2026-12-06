@@ -18,16 +18,19 @@
 MAJOR=37
 
 # The minor part of the next $MAJOR.$MINOR SDK version to finalize
-MINOR=0
+MINOR=2
 
 # The SDK extension version to finalize (as part of the platform)
-SDK_EXT_VERSION=22
+SDK_EXT_VERSION=24
 
 # The next Android "marketing version", e.g. Android 16 for Baklava
 MARKETING_VERSION=17
 
 # The bug used to track the finalization
-BUG=480974361
+BUG=511977987
+
+# The release config in which to perform finalization
+RELEASE_CONFIG=cp4a
 
 # The topic branch to perform the work on
-BRANCH="finalize-$MAJOR.$MINOR"
+BRANCH="finalization"

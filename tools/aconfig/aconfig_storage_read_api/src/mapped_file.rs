@@ -68,7 +68,7 @@ pub unsafe fn get_mapped_file(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use rand::Rng;
+    use rand::prelude::*;
     use std::fs;
     use std::io::Read;
 
@@ -84,8 +84,8 @@ mod tests {
 
     #[test]
     fn test_mapped_file_contents() {
-        let mut rng = rand::thread_rng();
-        let number: u32 = rng.gen();
+        let mut rng = rand::rng();
+        let number: u32 = rng.random();
         let storage_dir = String::from("/tmp/") + &number.to_string();
         if std::fs::metadata(&storage_dir).is_ok() {
             fs::remove_dir_all(&storage_dir).unwrap();

@@ -1,0 +1,71 @@
+#pragma once
+
+
+// Avoid destruction for thread safety.
+// Only enable this with clang.
+#if defined(__clang__)
+#ifndef ACONFIG_NO_DESTROY
+#define ACONFIG_NO_DESTROY [[clang::no_destroy]]
+#endif
+#else
+#warning "not built with clang disable no_destroy"
+#ifndef ACONFIG_NO_DESTROY
+#define ACONFIG_NO_DESTROY
+#endif
+#endif
+
+
+
+#ifdef __cplusplus
+
+#include <memory>
+#include <string>
+
+
+
+namespace com::android::aconfig::test {
+
+class flag_provider_interface {
+public:
+    virtual ~flag_provider_interface() = default;
+    virtual bool member_flag() = 0;
+    virtual bool non_grouped_flag() = 0;
+};
+
+ACONFIG_NO_DESTROY extern std::unique_ptr<flag_provider_interface> provider_;
+
+/**
+ * Creates a flag provider instance for internal testing purposes.
+ *
+ * This allows test suites and integration harnesses to instantiate a provider
+ * configured with a custom storage directory rather than the default system storage.
+ *
+ * Safety & Security Note:
+ * On Android devices, specifying a custom storage directory (different from "/metadata/aconfig")
+ * is strictly restricted to debuggable builds (ro.debuggable=1). On non-debuggable user builds,
+ * custom directory requests will log an error and fall back to "/metadata/aconfig".
+ *
+ * @param storage_dir The custom storage root path, or empty to use the default.
+ * @return A unique_ptr to the newly instantiated flag_provider_interface.
+ */
+std::unique_ptr<flag_provider_interface> get_flag_provider_for_internal_testing(const std::string& storage_dir = "");
+
+
+inline bool member_flag() {
+    return provider_->member_flag();
+}
+inline bool non_grouped_flag() {
+    return provider_->non_grouped_flag();
+}
+
+}
+
+extern "C" {
+#endif // __cplusplus
+bool com_android_aconfig_test_member_flag();
+bool com_android_aconfig_test_non_grouped_flag();
+
+#ifdef __cplusplus
+} // extern "C"
+#endif
+

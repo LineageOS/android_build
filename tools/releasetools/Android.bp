@@ -43,6 +43,7 @@ python_defaults {
         "care_map_generator",
         "mkbootimg",
         "mkf2fsuserimg",
+        "tune2fs",
     ],
 }
 
@@ -169,7 +170,7 @@ python_defaults {
     ],
     required: [
         "apexd_host",
-        "brillo_update_payload",
+        "delta_generator",
         "checkvintf",
         "lz4",
         "toybox",
@@ -178,7 +179,7 @@ python_defaults {
     ],
     target: {
         darwin: {
-            // required module "brillo_update_payload" is disabled on darwin
+            // required module "delta_generator" is disabled on darwin
             enabled: false,
         },
     },
@@ -495,6 +496,10 @@ python_binary_host {
     required: [
         "delta_generator",
     ],
+    runtime_host_tool_deps: [
+        "openssl",
+        "signapk",
+    ],
     libs: [
         "ota_metadata_proto",
         "releasetools_common",
@@ -602,6 +607,7 @@ python_defaults {
         "ota_package_parser.py",
         "sign_apex.py",
         "sign_target_files_apks.py",
+        "ota_from_raw_img.py",
         "validate_target_files.py",
         "merge_ota.py",
         ":releasetools_merge_sources",
@@ -627,6 +633,7 @@ python_defaults {
     ],
     device_common_data: [
         ":com.android.apex.compressed.v1",
+        ":com.android.apex.compressed.v1{.apex}",
         ":com.android.apex.vendor.foo.with_vintf",
     ],
     target: {
@@ -638,6 +645,16 @@ python_defaults {
     required: [
         "apexd_host",
         "deapexer",
+        "care_map_generator",
+        "checkvintf",
+        "delta_generator",
+        "mkuserimg_mke2fs",
+        "img2simg",
+        "simg2img",
+        "tune2fs",
+        "e2fsck",
+        "mkbootimg",
+        "boot_signer",
     ],
 }
 
@@ -648,6 +665,7 @@ python_test_host {
     // Don't use embedded_launcher, atest will try (but may fail) to load libc++.so from
     // host, because the test executable won't be able to find the needed libs via its
     // runpath.
+    embedded_launcher: false,
     test_options: {
         unit_test: true,
     },

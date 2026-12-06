@@ -22,7 +22,11 @@
 
 $(call inherit-product, build/make/target/product/hsum_common.mk)
 
+# Include the base overlay and preinstalled package allowlist.
 PRODUCT_PACKAGES += \
     HsuAsLoginConfigOverlay \
     preinstalled-packages-platform-hsu-as-login.xml
+
+# Include the AOSP Login app.
+PRODUCT_PACKAGES += AospLogin
 

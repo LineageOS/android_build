@@ -4,15 +4,8 @@ package {
 }
 
 cc_library_host_static {
-
-    srcs: ["CopyFile.c"],
-
-    cflags: [
-        "-Werror",
-        "-Wall",
-    ],
-
     name: "libhost",
+    srcs: ["CopyFile.c"],
     target: {
         windows: {
             cflags: ["-Wno-unused-parameter"],
@@ -22,5 +15,4 @@ cc_library_host_static {
     local_include_dirs: ["include"],
     export_include_dirs: ["include"],
     stl: "none",
-
 }

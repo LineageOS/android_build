@@ -53,5 +53,8 @@
         <option name="java-flags" value="--add-opens=jdk.compiler/com.sun.tools.javac.api=ALL-UNNAMED"/>
         <option name="java-flags" value="--add-opens=jdk.compiler/com.sun.tools.javac.main=ALL-UNNAMED"/>
         <option name="java-flags" value="--add-opens=jdk.compiler/com.sun.tools.javac.util=ALL-UNNAMED"/>
+
+        <!-- b/513205567 -->
+        <option name="java-flags" value="-Dnet.bytebuddy.experimental=true"/>
     </test>
 </configuration>

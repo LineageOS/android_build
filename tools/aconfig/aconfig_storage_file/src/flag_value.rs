@@ -17,8 +17,10 @@
 //! flag value module defines the flag value file format and methods for serialization
 //! and deserialization
 
-use crate::{read_i64_from_bytes, read_str_from_bytes, read_u32_from_bytes, read_u8_from_bytes};
-use crate::{AconfigStorageError, StorageFileType, MAX_SUPPORTED_FILE_VERSION};
+use crate::{
+    AconfigStorageError, MAX_SUPPORTED_FILE_VERSION, StorageFileType, check_int_flag_support,
+};
+use crate::{read_i64_from_bytes, read_str_from_bytes, read_u8_from_bytes, read_u32_from_bytes};
 use anyhow::anyhow;
 use serde::{Deserialize, Serialize};
 use std::fmt;
@@ -52,13 +54,11 @@ impl fmt::Debug for FlagValueHeader {
             "Num of Boolean Flags: {}, Boolean Value Offset:{}",
             self.num_boolean_flags, self.boolean_value_offset
         )?;
-        if self.num_int_flags > 0 {
-            writeln!(
-                f,
-                "Num of Int Flags: {}, Int Value Offset: {}",
-                self.num_int_flags, self.int_value_offset
-            )?;
-        }
+        writeln!(
+            f,
+            "Num of Int Flags: {}, Int Value Offset: {}",
+            self.num_int_flags, self.int_value_offset
+        )?;
         Ok(())
     }
 }
@@ -118,7 +118,7 @@ impl FlagValueHeader {
                     "Cannot read storage file with a higher version of {} with lib version {}",
                     version_from_bytes,
                     MAX_SUPPORTED_FILE_VERSION
-                )))
+                )));
             }
         }?;
 
@@ -196,23 +196,14 @@ impl FlagValueHeader {
                     "Cannot read storage file with a higher version of {} with lib version {}",
                     self.version,
                     MAX_SUPPORTED_FILE_VERSION
-                )))
+                )));
             }
         }
         Ok(offset)
     }
 
     pub fn get_offset_for_int_flag(&self, flag_index: u32) -> Result<usize, AconfigStorageError> {
-        if self.version < 4 {
-            return Err(AconfigStorageError::HigherStorageFileVersion(anyhow!(
-                "Don't support ints before version 4"
-            )));
-        }
-        if self.version == 4 && !cfg!(enable_parse_v4) {
-            return Err(AconfigStorageError::HigherStorageFileVersion(anyhow!(
-                "Version 4 is not supported in this build"
-            )));
-        }
+        check_int_flag_support(self.version)?;
 
         let offset = (self.int_value_offset + (flag_index * 8)) as usize;
 
@@ -299,7 +290,7 @@ impl FlagValueList {
                 return Err(AconfigStorageError::BytesParseFail(anyhow!(
                     "Binary file is an unsupported version: {}",
                     header.version
-                )))
+                )));
             }
         }?;
         Ok(list)
@@ -333,7 +324,7 @@ impl FlagValueList {
 mod tests {
     use super::*;
     use crate::{
-        test_utils::create_test_flag_value_list, DEFAULT_FILE_VERSION, MAX_SUPPORTED_FILE_VERSION,
+        DEFAULT_FILE_VERSION, MAX_SUPPORTED_FILE_VERSION, test_utils::create_test_flag_value_list,
     };
 
     #[test]
@@ -372,8 +363,10 @@ mod tests {
         let mut flag_value_list = create_test_flag_value_list(DEFAULT_FILE_VERSION);
         flag_value_list.header.file_type = 123u8;
         let error = FlagValueList::from_bytes(&flag_value_list.into_bytes()).unwrap_err();
-        assert!(format!("{:?}", error)
-            .starts_with("BytesParseFail(binary file is not a flag value file"));
+        assert!(
+            format!("{:?}", error)
+                .starts_with("BytesParseFail(binary file is not a flag value file")
+        );
     }
 
     #[test]
@@ -413,8 +406,10 @@ mod tests {
         // See test_utils for these values.
         // Int offset is 43 + 3 * 8 = 67.
         assert_eq!(offset, 67usize);
-        // 3rd-index int is 3.
-        assert_eq!(flag_value_list.ints[3], 3);
+        // 3rd-index int is 12345.
+        assert_eq!(flag_value_list.ints[3], 12345);
+        // 2nd-index int is -100.
+        assert_eq!(flag_value_list.ints[2], -100);
     }
 
     #[test]
@@ -438,7 +433,8 @@ mod tests {
 
         let err = header.get_offset_for_int_flag(3);
 
-        assert!(format!("{:?}", err)
-            .starts_with("Err(HigherStorageFileVersion(Version 4 is not supported in this build"));
+        assert!(format!("{:?}", err).starts_with(
+            "Err(HigherStorageFileVersion(enable_parse_v4 flag is not enabled in this build"
+        ));
     }
 }

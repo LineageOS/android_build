@@ -1,0 +1,609 @@
+// Copyright 2025 The Android Open Source Project
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//      http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+syntax = "proto3";
+
+package android.soong.api;
+
+option java_multiple_files = true;
+option java_package = "com.android.soong.api.proto";
+option java_outer_classname = "ModuleProto";
+
+// Represents the structured metadata of a build module.
+message Module {
+  // 1. Core Identity
+
+  // The unique name of the module.
+  // E.g. "libandroid_log_sys", "CtsScopedStorageHostTest"
+  string name = 1;
+
+  // The type of the module.
+  // E.g. "cc_library_shared", "rust_library"
+  string type = 2;
+
+  // The relative path to the module's directory from the source root.
+  // E.g. "system/core/libcutils", "build/soong/cc"
+  string path = 3;
+
+  // The namespace the module belongs to.
+  // E.g. ""vendor/unbundled_google/packages/PlayVideos/4.20.6"
+  string soong_namespace = 20;
+
+  // The unique identifier of the variant of the module in a build.
+  // The same variant of a module might have different IDs in different builds.
+  string id = 4;
+
+  // A list of files that this module installs to the device partitions.
+  // E.g.
+  // "out/target/product/vsoc_x86_64/system/lib64/libandroid_log_sys.dylib.so"
+  repeated string install_files = 5;
+
+  // A list of files built by this module.
+  repeated string built_files = 23;
+
+  // A message containing info about different types of source files.
+  SourceInfo source_info = 25;
+
+  // 2. Extended Identity & Status
+
+  // Underlying module type if a module is defined with
+  // soong_config_module_type. E.g. "cc_library", "filegroup"
+  string base_type = 6;
+
+  // Relationship details for overridden or overriding modules.
+  OverrideInfo override_info = 21;
+
+  // True if the module is disabled in the build.
+  bool disabled = 7;
+
+  // True if the module is strictly for testing purposes.
+  bool test_only = 8;
+
+  // True if this is a top-level testing target.
+  bool top_level_target = 9;
+
+  // 3. Build Variant Info
+  // Applicable to most compiled modules.
+  VariantInfo variant_info = 10;
+
+  // The team (defined by the owner/vendor) who owns the module.
+  string team = 15;
+
+  // The licenses declared on the module
+  repeated string licenses = 16;
+
+  // True if the module is a legacy Make module.
+  bool is_make_module = 24;
+
+  // True if the module is a prebuilt module.
+  bool is_prebuilt = 26;
+
+  // For make modules only, paths of LICENSE/NOTICE files.
+  repeated string notice_files = 27;
+
+  // Info specific to aconfig codegen library modules (e.g.,
+  // java_aconfig_library, cc_aconfig_library).
+  //
+  // Note: This field is deliberately kept OUTSIDE of the `extended_info`
+  // oneof because codegen libraries overlap with standard language
+  // modules. For instance, a java_aconfig_library is both a Java
+  // library (populating java_info) and an aconfig codegen library
+  // (populating this field).
+  AconfigLibraryInfo aconfig_library_info = 30;
+
+  // 4. Module-Specific Extended Info
+  // Utilizing `oneof` to enforce strict boundaries between mutually exclusive
+  // module properties (e.g. language-specific properties vs test configs).
+  oneof extended_info {
+    CcInfo cc_info = 11;
+    JavaInfo java_info = 12;
+    RustInfo rust_info = 13;
+    TestConfig test_config = 14;
+    LicenseInfo license_info = 17;
+    PackageInfo package_info = 18;
+    TeamInfo team_info = 19;
+    CipdPackageInfo cipd_package_info = 22;
+    TestOwnershipInfo test_ownership_info = 28;
+    AconfigDeclarationsInfo aconfig_declarations_info = 29;
+    DeviceInfo device_info = 31;
+    FilesystemInfo filesystem_info = 32;
+    SuperPartitionInfo super_partition_info = 33;
+    // Next ID: 34
+  }
+}
+
+// ==========================================
+// Orthogonal Traits (Cross-cutting)
+// ==========================================
+
+// Build variant information for compiled modules.
+message VariantInfo {
+  // E.g. "android", "linux_glibc", "common_os"
+  string os = 1;
+
+  // E.g. "x86_64", "x86_silvermont", "common"
+  string arch = 2;
+
+  // E.g. "android_product_x86_64_silvermont_dylib"
+  string variant = 3;
+}
+
+// Override relationship information for modules.
+message OverrideInfo {
+  // Name of the base module overridden by this override module.
+  // E.g., "Browser2" for "BrowserGoogle".
+  string overrides_module = 1;
+
+  // Name of the override module overriding this base module variant.
+  // E.g., "BrowserGoogle" for "Browser2".
+  string overridden_by = 2;
+}
+
+// ==========================================
+// Language-Specific Info
+// ==========================================
+
+message CcInfo {
+  // Shared libraries.
+  // E.g. "libc", "libdl"
+  repeated string libs = 1;
+
+  // Paths to shared library files.
+  // E.g. "out/.../libc.so"
+  repeated string lib_files = 2;
+
+  // Static libraries.
+  // E.g. "libgtest"
+  repeated string static_libs = 3;
+
+  // Paths to static library files.
+  // E.g. "out/.../libgtest.a"
+  repeated string static_lib_files = 4;
+
+  // Whole static libraries.
+  // E.g. "libbase"
+  repeated string whole_static_libs = 5;
+
+  repeated string whole_static_lib_files = 6;
+
+  // Header-only libraries.
+  // E.g. "liblog_headers"
+  repeated string header_libs = 7;
+
+  // C runtime libraries.
+  // E.g. "crtbegin_so"
+  repeated string crt_libs = 8;
+
+  repeated string crt_lib_files = 9;
+}
+
+message JavaInfo {
+  // Runtime dependencies / Java libraries.
+  // E.g. "core-libart"
+  repeated string libs = 1;
+
+  // Paths to runtime jar files.
+  repeated string lib_files = 2;
+
+  // Static dependencies.
+  // E.g. "junit"
+  repeated string static_libs = 3;
+
+  // Paths to static jar files.
+  repeated string static_lib_files = 4;
+}
+
+message RustInfo {
+  // Rlib and static dependencies.
+  // E.g. "libstd"
+  repeated string static_libs = 1;
+
+  repeated string static_lib_files = 2;
+
+  // Whole static libraries.
+  repeated string whole_static_libs = 3;
+
+  repeated string whole_static_lib_files = 4;
+
+  string crate_root = 5;
+}
+
+// Metadata of a package module, defining package-wide defaults.
+message PackageInfo {
+  // The list of default licenses applicable to the package. (e.g.
+  // "Android-Apache-2.0)
+  repeated string default_applicable_licenses = 1;
+}
+
+// Details of a license module, containing metadata about a specific license.
+message LicenseInfo {
+  // The license kind or SPDX license identifier (e.g.,
+  // "SPDX-license-identifier-Apache-2.0").
+  repeated string license_kinds = 1;
+
+  // Paths to the license text files (e.g., "build/soong/LICENSE").
+  repeated string license_texts = 2;
+}
+
+// Details of a team module.
+message TeamInfo {
+  // Trendy Team ID of the team module.
+  string trendy_team_id = 1;
+}
+
+// Details of a cipd_package module.
+message CipdPackageInfo {
+  // The version tag of the package.
+  string version = 1;
+
+  // the full name of the CIPD package
+  string package_name = 2;
+}
+
+// Details of a test_ownership module.
+message TestOwnershipInfo {
+  // The test module name.
+  string test_module = 1;
+
+  // The Buganizer component ID.
+  int64 component_id = 2;
+
+  // The team name/ID.
+  string team = 3;
+
+  // Granular class-level ownership routing rules.
+  repeated ClassOwner class_owners = 4;
+}
+
+// Details of a class-level test owner routing rule.
+message ClassOwner {
+  // Pattern to match test classes (e.g. "com.android.cts.verifier.admin.*").
+  string class_pattern = 1;
+
+  // The team name/ID.
+  string team = 2;
+
+  // The Buganizer component ID.
+  int64 component_id = 3;
+}
+
+// Details about the source files and source dependencies of the module.
+message SourceInfo {
+  // The list of source files directly compiled by this module.
+  // E.g., ["src/Foo.java", "src/Bar.kt"] or ["foo.cc", "bar.cc"].
+  repeated string src_files = 1;
+
+  // The list of module references (e.g., ":filegroup_name") that this module
+  // depends on to supply its source files.
+  repeated string src_module_deps = 2;
+
+  // The list of Kotlin common source files, typically used in Kotlin
+  // Multiplatform (KMP) modules.
+  repeated string kotlin_common_src_files = 3;
+}
+
+// Details of android_device modules
+message DeviceInfo {
+  // True if a module is the main device in a build.
+  bool main_device = 1;
+
+  // Names of filesystem modules built for the device.
+  repeated string filesystems = 2;
+
+  // Name of the super partition filesystem module.
+  string super_partition_name = 3;
+}
+
+// Details of super_image modules
+message SuperPartitionInfo {
+  // Names of filesystem modules.
+  repeated string filesystems = 1;
+}
+
+// Details of android_filesystem modules
+message FilesystemInfo {
+  // List of installed files info
+  repeated InstallPair install_pairs = 1;
+
+  // List of installed files path.
+  // Some installed files are generated by the build system or tools in the
+  // build process, so track them as "generated by the platform".
+  // Example, aconfig files like aconfig_flags.pb, flag.map, etc.
+  repeated string platform_generated_files = 2;
+}
+
+// Details of an installed file
+message InstallPair {
+  // Path of a file that will be installed to the path of "installed_file"
+  // It is usually an output of a module and looks like
+  // out/soong/.intermediates/....
+  string source = 1;
+
+  // Path of an installed file, which looks like:
+  // out/target/product/<device>/<partition>/....
+  string installed_file = 2;
+
+  // An installed file might be a symlink to another file on device,
+  // this field is the path of the target of a symlink file.
+  // It can be relative path or absolute path.
+  string symlink_target = 3;
+
+  // True if the installed file is a directory.
+  bool is_directory = 4;
+}
+
+// Configurations of a build.
+message Config {
+  // Some groups of properties
+  map<string, Properties> groups = 1;
+
+  // A named group of properties
+  message Properties {
+    // Map of property name -> value.
+    map<string, Value> properties = 1;
+  }
+
+  // Value of a property
+  message Value {
+    oneof type {
+      string single_value = 1;
+      ListValue list_value = 2;
+    }
+  }
+
+  message ListValue {
+    repeated string values = 1;
+  }
+}
+
+// Information of an installed file on devices
+message InstalledFile {
+  // File path, $PRODUCT_OUT/<on_device_path>
+  // Example: out/target/product/<product>/system/bin/awk
+  string path = 1;
+  // Where it is from
+  Origin origin = 2;
+}
+
+// Information of where an installed file is from
+message Origin {
+  // Type of Origin
+  enum Type {
+    // Default value
+    UNKNOWN = 0;
+    // Soong API could not decide the origin with the existing metadata.
+    // This usually happens when there are multiple modules which can install to the same file
+    // but Soong API can not figure out which module is the right one.
+    // When this is set, possible_modules is populated with all the possible modules.
+    UNCERTAIN = 1;
+    // An installed file is built and installed by a module.
+    MODULE = 2;
+    // A file is installed because it is configured in PRODUCT_COPY_FILES
+    PRODUCT_COPY_FILES = 3;
+    // A file is installed with a "src:dest" pair in the packaging process in Make
+    COPIED_FILE = 4;
+    // A file is built and installed in the build process by the build system
+    GENERATED_BY_PLATFORM = 5;
+  }
+
+  // A source to destination pair in PRODUCT_COPY_FILES
+  // The raw_value format is "src:dest:owner"
+  // Examples: https://cs.android.com/search?q=content:%22PRODUCT_COPY_FILES%20%2B%3D%22%20case:y%20f:%5C.mk$
+  message ProductCopyFile {
+    // Path of file that is copied from
+    // Example: frameworks/native/data/etc/android.hardware.audio.output.xml
+    string source = 1;
+    // Path of file that is copied to
+    // Example: vendor/etc/permissions/android.hardware.audio.output.xml
+    string dest = 2;
+    // Owner
+    // Example: google
+    string owner = 3;
+    // Raw value used in PRODUCT_COPY_FILES
+    // Example: frameworks/native/data/etc/android.hardware.audio.output.xml:vendor/etc/permissions/android.hardware.audio.output.xml:google
+    string raw_value = 4;
+  }
+
+  // A pair used in the packaging process in Make to copy a file to an installed file
+  message CopiedFile {
+    // Path of file that is copied from
+    string source = 1;
+    // Path of file that is copied to
+    string dest = 2;
+    // Raw value used in the packaging process in Make
+    string raw_value = 3;
+  }
+
+  // Used when type is UNCERTAIN for providing all modules where an installed file is from
+  message PossibleModules {
+    // Modules
+    repeated Module modules = 1;
+  }
+
+  // The type of Origin
+  Type type = 1;
+
+  oneof value {
+    // When requested, module_id is returned instead of module so the payload is smaller
+    // It is set when type is MODULE
+    string module_id = 2;
+    // The module that installs the file, it is set when type is MODULE
+    Module module_msg = 3;
+    // It is set when type is PRODUCT_COPY_FILES
+    ProductCopyFile product_copy_file = 4;
+    // It is set when type is COPIED_FILE
+    CopiedFile copied_file = 5;
+    // It is set when type is UNCERTAIN
+    PossibleModules possible_modules = 6;
+  }
+}
+
+// Details of an aconfig_declarations module.
+message AconfigDeclarationsInfo {
+  // The aconfig package name (e.g. "com.android.settings.flags").
+  string package_name = 1;
+
+  // The container defined (e.g. "system").
+  string container = 2;
+}
+
+// Details of an aconfig codegen library module (e.g. cc_aconfig_library, java_aconfig_library).
+message AconfigLibraryInfo {
+  // Name of the source aconfig_declarations module.
+  string aconfig_declarations = 1;
+}
+
+// A resolved set of aconfig dependencies for a target module.
+message ModuleAconfigDependencies {
+  // Fully Qualified Name of the starting module.
+  string module_fqn = 1;
+
+  // List of resolved aconfig_declarations modules.
+  repeated Module aconfig_declarations = 2;
+}
+
+// A resolved set of downstream consumers for an aconfig package.
+message AconfigConsumers {
+  // The queried aconfig package name (e.g. "com.android.settings.flags").
+  string package_name = 1;
+
+  // The unique resolved aconfig_declarations module for this package.
+  Module aconfig_declaration = 2;
+
+  // List of downstream consumer modules that transitively depend on this aconfig package.
+  repeated Module consumers = 3;
+}
+
+// ==========================================
+// Test Configuration Properties
+// ==========================================
+
+// Aggregated testing configuration used specifically by orchestrator modules.
+// Depending on the module type (e.g., test_trigger vs test_workflow), only the
+// corresponding configuration block will be populated.
+message TestConfig {
+  oneof config {
+    TestTrigger trigger = 1;
+    TestWorkflow workflow = 2;
+    TestExecutionPlan execution_plan = 3;
+    TestSchedulingPlan scheduling_plan = 4;
+  }
+}
+
+// Details a testing workflow that should be run upon a modified file matching
+// its file_patterns. In addition, once triggered, other test triggers found
+// by its imports should also be triggered.
+message TestTrigger {
+  // Paths of other test_trigger modules which should be imported and
+  // triggered alongside this test_trigger.
+  // E.g. "build/soong/testconfigs"
+  repeated string import_paths = 1;
+
+  // Patterns of files that should trigger this test_trigger.
+  // E.g. "src/**/*.java"
+  repeated string file_patterns = 2;
+
+  // A trigger either references existing workflows or defines an inline
+  // workflow.
+  oneof workflows {
+    WorkflowReferences workflow_references = 3;
+    InlineWorkflow inline_workflow = 4;
+  }
+
+  // Names of TestWorkflows.
+  message WorkflowReferences {
+    // Workflows queued by this trigger.
+    // E.g. "wf_desktop_postsubmit_host"
+    repeated string workflow_names = 1;
+  }
+
+  // Represents inline properties defined within a `test_trigger`.
+  message InlineWorkflow {
+    TestWorkflow.InlineSchedulingPlan scheduling_plan = 1;
+    repeated TestModulePlan tests = 2;
+    // The self-reported code under test. Purposed for coverage reporting.
+    repeated string code_under_test = 3;
+  }
+}
+
+// Bundles a scheduling plan with an execution plan for explicit pairings to
+// test.
+message TestWorkflow {
+  InlineExecutionPlan execution_plan = 1;
+  InlineSchedulingPlan scheduling_plan = 2;
+
+  // Used within workflows to reference or define an execution plan.
+  message InlineExecutionPlan {
+    // The unique name of the execution plan (or the reference name).
+    string name = 1;
+    // The actual execution plan properties.
+    TestExecutionPlan plan = 2;
+  }
+
+  // Used within workflows to reference or define a scheduling plan.
+  message InlineSchedulingPlan {
+    // The unique name of the scheduling plan (or the reference name).
+    string name = 1;
+    // The actual scheduling plan properties.
+    TestSchedulingPlan plan = 2;
+  }
+}
+
+// Details the tests and arguments to be ran as part of its configuration.
+message TestExecutionPlan {
+  // Test modules to be ran by this execution plan.
+  repeated TestModulePlan tests = 1;
+
+  // Global test arguments to be ran with the test modules as part of this
+  // execution plan. E.g. "global-arg=val"
+  repeated string args = 2;
+
+  // The self-reported code under test. Purposed for coverage reporting.
+  // E.g. "frameworks/base/core/java"
+  repeated string code_under_test = 3;
+}
+
+// Details the scheduling information related to the test configuration to be
+// ran.
+message TestSchedulingPlan {
+  // Test Scheduling Plans that relate to this plan and form a grouping.
+  // Restricted to "presubmit" and "postsubmit" test_scheduling_plan modules
+  // and not generally available for regular usage.
+  // E.g. "presubmit", "postsubmit"
+  repeated string related_plans = 1;
+}
+
+// Defines a test module and how it should be scoped for inclusion and exclusion
+// of specific test classes and cases. Also contains module level arguments to
+// be ran.
+message TestModulePlan {
+  // Name of the specific test module to be executed.
+  // E.g. "CtsScopedStorageHostTest", "CborJavaTestCases"
+  string test_module = 1;
+
+  // Inclusion filter of the test module's test class or case.
+  // E.g. "android.gpu.cts.EGL14Test", "@org.junit.Test"
+  repeated string includes = 2;
+
+  // Exclusion filter of the test module's test class or case.
+  // E.g. "@androidx.test.filters.FlakyTest",
+  // "@com.android.testutils.SkipPresubmit"
+  repeated string excludes = 3;
+
+  // Test arguments specific to this individual test module.
+  // E.g. "native-test-timeout=900000"
+  repeated string module_args = 4;
+}
+
+

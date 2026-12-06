@@ -1,5 +1,4 @@
 package com.android.aconfig.test;
-
 /**
  * @deprecated Use {@link ExportedFlags} instead.
  */
@@ -7,6 +6,9 @@ package com.android.aconfig.test;
 public interface FeatureFlags {
 
     boolean disabledRwExported();
+
     boolean enabledFixedRoExported();
+
     boolean enabledRoExported();
+
 }

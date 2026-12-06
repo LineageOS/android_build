@@ -1,0 +1,15 @@
+flag_value {
+    package: "com.android.aconfig.storage.test_int"
+    name: "ro_int"
+    state: DISABLED
+    permission: READ_ONLY
+    value_int: -100
+}
+
+flag_value {
+    package: "com.android.aconfig.storage.test_int"
+    name: "rw_int"
+    state: DISABLED
+    permission: READ_WRITE
+    value_int: 12345
+}

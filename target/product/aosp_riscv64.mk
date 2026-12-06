@@ -72,3 +72,5 @@ PRODUCT_NAME := aosp_riscv64
 PRODUCT_DEVICE := generic_riscv64
 PRODUCT_BRAND := Android
 PRODUCT_MODEL := AOSP on Riscv64
+
+PRODUCT_ENABLE_UFFD_GC := true

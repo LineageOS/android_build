@@ -46,7 +46,8 @@ def main():
 
   doc = sbom_data.Document(name='<name>',
                            namespace='<namespace>',
-                           creators=['Organization: <organization>'],
+                           creators=['Organization: <organization>',
+                                     'Tool: Android Build Systems generate-sbom-framework_res'],
                            created='<created>')
 
   filename = 'data/framework_res.jar'

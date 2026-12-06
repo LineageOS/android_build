@@ -15,6 +15,7 @@
 package {
     default_applicable_licenses: ["Android-Apache-2.0"],
     default_team: "trendy_team_build",
+    default_visibility: ["//build/make/tools/soong_api:__subpackages__"],
 }
 
 // Soong API Python Client Library
@@ -28,6 +29,10 @@ python_library_host {
     libs: [
         "libprotobuf-python",
         "py-grpcio",
+    ],
+    visibility: [
+        "//build/make/tools/soong_api:__subpackages__",
+        "//build/make/tools/sbom",
     ],
 }
 
@@ -51,6 +56,8 @@ java_library_host {
         "src/main/java/com/android/soong/api/client/SoongApiClient.java",
     ],
     static_libs: [
+        "soong_api_module_proto",
+        "soong_api_proto",
         "soong_api_grpc_proto",
         "grpc-java",
         "grpc-java-netty-shaded",

@@ -1,0 +1,172 @@
+//! codegenerated rust flag lib
+use aconfig_storage_read_api::{Mmap, AconfigStorageError, StorageFileType, PackageReadContext, get_boolean_flag_value, get_int64_flag_value, get_package_read_context};
+use aconfig_storage_read_api::mapped_file::get_mapped_file;
+use std::collections::BTreeMap;
+use std::path::Path;
+use std::io::Write;
+use std::sync::{LazyLock, Mutex, OnceLock};
+use log::{log, LevelFilter, Level};
+
+/// flag provider
+pub struct FlagProvider {
+    bool_overrides: BTreeMap<&'static str, bool>,
+    i64_overrides: BTreeMap<&'static str, i64>,
+    pub storage_dir: String,
+    flag_val_map: OnceLock<Result<Mmap, AconfigStorageError>>,
+    package_context: OnceLock<Result<Option<PackageReadContext>, AconfigStorageError>>,
+    COM_ANDROID_ACONFIG_TEST_GROUP_A_package_context: OnceLock<Result<Option<PackageReadContext>, AconfigStorageError>>,
+    COM_ANDROID_ACONFIG_TEST_GROUP_B_package_context: OnceLock<Result<Option<PackageReadContext>, AconfigStorageError>>,
+    cache_member_flag_1: OnceLock<bool>,
+    cache_member_flag_2: OnceLock<bool>,
+}
+
+impl FlagProvider {
+    /// create flag provider
+    pub fn new() -> Self {
+        Self::new_with_storage_dir("/metadata/aconfig")
+    }
+
+    /// create flag provider with custom storage directory for internal testing
+    pub fn new_with_storage_dir(storage_dir: &str) -> Self {
+        Self {
+            bool_overrides: BTreeMap::new(),
+            i64_overrides: BTreeMap::new(),
+            storage_dir: storage_dir.to_string(),
+            flag_val_map: OnceLock::new(),
+            package_context: OnceLock::new(),
+            COM_ANDROID_ACONFIG_TEST_GROUP_A_package_context: OnceLock::new(),
+            COM_ANDROID_ACONFIG_TEST_GROUP_B_package_context: OnceLock::new(),
+            cache_member_flag_1: OnceLock::new(),
+            cache_member_flag_2: OnceLock::new(),
+        }
+    }
+
+
+    /// query flag member_flag_1
+    pub fn member_flag_1(&self) -> bool {
+        if let Some(val) = self.bool_overrides.get("member_flag_1").copied() {
+            return val;
+        }
+        *self.cache_member_flag_1.get_or_init(|| {
+            unsafe {
+                let package_context = self.COM_ANDROID_ACONFIG_TEST_GROUP_A_package_context.get_or_init(|| {
+                    let package_map = get_mapped_file(&self.storage_dir, "system", StorageFileType::PackageMap)?;
+                    get_package_read_context(&package_map, "com.android.aconfig.test.group_a")
+                });
+
+                let flag_val_map = match self.flag_val_map.get_or_init(|| {
+                    get_mapped_file(&self.storage_dir, "system", StorageFileType::FlagVal)
+                }) {
+                    Ok(m) => m,
+                    Err(err) => {
+                        log!(Level::Error, "aconfig_rust_codegen: error: {err}");
+                        return true;
+                    }
+                };
+
+                let context = match package_context {
+                    Ok(Some(c)) => c,
+                    _ => {
+                        log!(Level::Error, "no context found for package com.android.aconfig.test.group_a");
+                        return true;
+                    }
+                };
+
+                get_boolean_flag_value(flag_val_map, context.boolean_start_index + 0)
+                    .unwrap_or(true)
+            }
+        })
+    }
+
+    /// set flag member_flag_1
+    pub fn set_member_flag_1(&mut self, val: bool) {
+        self.bool_overrides.insert("member_flag_1", val);
+    }
+
+    /// query flag member_flag_2
+    pub fn member_flag_2(&self) -> bool {
+        if let Some(val) = self.bool_overrides.get("member_flag_2").copied() {
+            return val;
+        }
+        *self.cache_member_flag_2.get_or_init(|| {
+            unsafe {
+                let package_context = self.COM_ANDROID_ACONFIG_TEST_GROUP_B_package_context.get_or_init(|| {
+                    let package_map = get_mapped_file(&self.storage_dir, "system", StorageFileType::PackageMap)?;
+                    get_package_read_context(&package_map, "com.android.aconfig.test.group_b")
+                });
+
+                let flag_val_map = match self.flag_val_map.get_or_init(|| {
+                    get_mapped_file(&self.storage_dir, "system", StorageFileType::FlagVal)
+                }) {
+                    Ok(m) => m,
+                    Err(err) => {
+                        log!(Level::Error, "aconfig_rust_codegen: error: {err}");
+                        return true;
+                    }
+                };
+
+                let context = match package_context {
+                    Ok(Some(c)) => c,
+                    _ => {
+                        log!(Level::Error, "no context found for package com.android.aconfig.test.group_b");
+                        return true;
+                    }
+                };
+
+                get_boolean_flag_value(flag_val_map, context.boolean_start_index + 0)
+                    .unwrap_or(true)
+            }
+        })
+    }
+
+    /// set flag member_flag_2
+    pub fn set_member_flag_2(&mut self, val: bool) {
+        self.bool_overrides.insert("member_flag_2", val);
+    }
+
+
+    /// clear all flag overrides
+    pub fn reset_flags(&mut self) {
+        self.bool_overrides.clear();
+        self.i64_overrides.clear();
+    }
+}
+
+/// flag provider
+pub static PROVIDER: LazyLock<Mutex<FlagProvider>> = LazyLock::new(|| Mutex::new(FlagProvider::new()));
+
+/// internal testing factory
+pub fn get_flag_provider_for_internal_testing(storage_dir: &str) -> FlagProvider {
+    FlagProvider::new_with_storage_dir(storage_dir)
+}
+
+
+/// query flag member_flag_1
+#[inline(always)]
+pub fn member_flag_1() -> bool {
+    PROVIDER.lock().unwrap().member_flag_1()
+}
+
+/// set flag member_flag_1
+#[inline(always)]
+pub fn set_member_flag_1(val: bool) {
+    PROVIDER.lock().unwrap().set_member_flag_1(val);
+}
+
+/// query flag member_flag_2
+#[inline(always)]
+pub fn member_flag_2() -> bool {
+    PROVIDER.lock().unwrap().member_flag_2()
+}
+
+/// set flag member_flag_2
+#[inline(always)]
+pub fn set_member_flag_2(val: bool) {
+    PROVIDER.lock().unwrap().set_member_flag_2(val);
+}
+
+
+/// clear all flag override
+pub fn reset_flags() {
+    PROVIDER.lock().unwrap().reset_flags()
+}

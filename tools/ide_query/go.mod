@@ -1,6 +1,6 @@
 module ide_query
 
-go 1.21
+go 1.25
 
 require (
   	google.golang.org/protobuf v0.0.0

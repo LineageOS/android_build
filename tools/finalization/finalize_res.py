@@ -76,7 +76,8 @@ def finalize_item(comment_and_item):
         # Don't assign an id in public-final.xml
         return ("", comment_and_item, "")
 
-    comment = re.search(' *<!--.+?-->\n', comment_and_item, flags=re.DOTALL).group(0)
+    comment_match = re.search(' *<!--.+?-->\n', comment_and_item, flags=re.DOTALL)
+    comment = comment_match.group(0) if comment_match else ""
 
     match = re.search(r'<!-- @FlaggedApi\((.+?)\)', comment, flags=re.DOTALL)
     if match:
@@ -128,7 +129,7 @@ def finalize_group(raw):
     _type_ids[_type] = _type_ids.get(_type, id)
 
 
-    all = re.findall(' *<!--.*?<public name=".+?" */>\n', raw.group(3), flags=re.DOTALL)
+    all = re.findall(r'(?: *<!--.*?-->\n)? *<public name=".+?" */>\n', raw.group(3), flags=re.DOTALL)
     res = ""
     group_matches = ""
     for match in all:

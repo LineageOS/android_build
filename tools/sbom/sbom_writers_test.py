@@ -23,6 +23,7 @@ import sbom_writers
 BUILD_FINGER_PRINT = 'build_finger_print'
 SUPPLIER_GOOGLE = 'Organization: Google'
 SUPPLIER_UPSTREAM = 'Organization: upstream'
+CREATOR_TOOL = 'Tool: Android Build Systems generate-sbom'
 
 SPDXID_PREBUILT_PACKAGE1 = 'SPDXRef-PREBUILT-package1'
 SPDXID_SOURCE_PACKAGE1 = 'SPDXRef-SOURCE-package1'
@@ -48,7 +49,7 @@ class SBOMWritersTest(unittest.TestCase):
     # SBOM of a product
     self.sbom_doc = sbom_data.Document(name='test doc',
                                        namespace='http://www.google.com/sbom/spdx/android',
-                                       creators=[SUPPLIER_GOOGLE],
+                                       creators=[SUPPLIER_GOOGLE, CREATOR_TOOL],
                                        created='2023-03-31T22:17:58Z',
                                        describes=sbom_data.SPDXID_PRODUCT)
     self.sbom_doc.add_external_ref(
@@ -140,7 +141,7 @@ class SBOMWritersTest(unittest.TestCase):
     # SBOM fragment of a APK
     self.unbundled_sbom_doc = sbom_data.Document(name='test doc',
                                                  namespace='http://www.google.com/sbom/spdx/android',
-                                                 creators=[SUPPLIER_GOOGLE],
+                                                 creators=[SUPPLIER_GOOGLE, CREATOR_TOOL],
                                                  created='2023-03-31T22:17:58Z',
                                                  describes=SPDXID_FILE1)
 

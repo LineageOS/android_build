@@ -24,6 +24,13 @@
 using namespace android::base;
 using namespace aconfig_storage;
 
+#ifdef RELEASE_ACONFIG_PARSE_V4
+constexpr bool parse_v4_enabled = true;
+#else
+constexpr bool parse_v4_enabled = false;
+#endif
+
+
 void verify_value(const FlagValueSummary& flag, const std::string& package_name,
                   const std::string& flag_name, const std::string& flag_val,
                   const std::string& value_type) {
@@ -72,7 +79,7 @@ Result<std::vector<FlagValueAndInfoSummary>> get_flag_list_result_with_info(
 
 TEST(AconfigStorageFileTest, test_list_flag) {
   auto flag_list_result = get_flag_list_result("1");
-  ASSERT_TRUE(flag_list_result.ok());
+  ASSERT_TRUE(flag_list_result.has_value());
 
   auto const& flag_list = *flag_list_result;
   ASSERT_EQ(flag_list.size(), 8);
@@ -97,7 +104,7 @@ TEST(AconfigStorageFileTest, test_list_flag) {
 // TODO: b/376256472 - Use parameterized tests.
 TEST(AconfigStorageFileTest, test_list_flag_v2) {
   auto flag_list_result = get_flag_list_result("2");
-  ASSERT_TRUE(flag_list_result.ok());
+  ASSERT_TRUE(flag_list_result.has_value());
 
   auto const& flag_list = *flag_list_result;
   ASSERT_EQ(flag_list.size(), 8);
@@ -122,7 +129,7 @@ TEST(AconfigStorageFileTest, test_list_flag_v2) {
 // TODO: b/376256472 - Use parameterized tests.
 TEST(AconfigStorageFileTest, test_list_flag_v3) {
   auto flag_list_result = get_flag_list_result("3");
-  ASSERT_TRUE(flag_list_result.ok());
+  ASSERT_TRUE(flag_list_result.has_value());
 
   auto const& flag_list = *flag_list_result;
   ASSERT_EQ(flag_list.size(), 8);
@@ -146,7 +153,7 @@ TEST(AconfigStorageFileTest, test_list_flag_v3) {
 
 TEST(AconfigStorageFileTest, test_list_flag_with_info) {
   auto flag_list_result = get_flag_list_result_with_info("1");
-  ASSERT_TRUE(flag_list_result.ok());
+  ASSERT_TRUE(flag_list_result.has_value());
 
   auto const& flag_list = *flag_list_result;
   ASSERT_EQ(flag_list.size(), 8);
@@ -178,7 +185,7 @@ TEST(AconfigStorageFileTest, test_list_flag_with_info) {
 
 TEST(AconfigStorageFileTest, test_list_flag_with_info_v2) {
   auto flag_list_result = get_flag_list_result_with_info("2");
-  ASSERT_TRUE(flag_list_result.ok());
+  ASSERT_TRUE(flag_list_result.has_value());
 
   auto const& flag_list = *flag_list_result;
   ASSERT_EQ(flag_list.size(), 8);
@@ -210,7 +217,7 @@ TEST(AconfigStorageFileTest, test_list_flag_with_info_v2) {
 
 TEST(AconfigStorageFileTest, test_list_flag_with_info_v3) {
   auto flag_list_result = get_flag_list_result_with_info("3");
-  ASSERT_TRUE(flag_list_result.ok());
+  ASSERT_TRUE(flag_list_result.has_value());
 
   auto const& flag_list = *flag_list_result;
   ASSERT_EQ(flag_list.size(), 8);
@@ -239,3 +246,86 @@ TEST(AconfigStorageFileTest, test_list_flag_with_info_v3) {
                     "enabled_rw", "true", "ReadWriteBoolean", true, false,
                     false);
 }
+
+TEST(AconfigStorageFileTest, test_list_flag_v4) {
+  auto flag_list_result = get_flag_list_result("4");
+  if (parse_v4_enabled) {
+    ASSERT_TRUE(flag_list_result.ok());
+    auto const& flag_list = *flag_list_result;
+    ASSERT_EQ(flag_list.size(), 12);
+    verify_value(flag_list[0], "com.android.aconfig.storage.test_1",
+                 "disabled_rw", "false", "ReadWriteBoolean");
+    verify_value(flag_list[1], "com.android.aconfig.storage.test_1", "enabled_ro",
+                 "true", "ReadOnlyBoolean");
+    verify_value(flag_list[2], "com.android.aconfig.storage.test_1", "enabled_rw",
+                 "true", "ReadWriteBoolean");
+    verify_value(flag_list[3], "com.android.aconfig.storage.test_2",
+                 "disabled_rw", "false", "ReadWriteBoolean");
+    verify_value(flag_list[4], "com.android.aconfig.storage.test_2",
+                 "enabled_fixed_ro", "true", "FixedReadOnlyBoolean");
+    verify_value(flag_list[5], "com.android.aconfig.storage.test_2", "enabled_ro",
+                 "true", "ReadOnlyBoolean");
+    verify_value(flag_list[6], "com.android.aconfig.storage.test_2", "rw_int",
+                 "42", "ReadWriteInt64");
+    verify_value(flag_list[7], "com.android.aconfig.storage.test_4",
+                 "enabled_fixed_ro", "true", "FixedReadOnlyBoolean");
+    verify_value(flag_list[8], "com.android.aconfig.storage.test_4", "enabled_rw",
+                 "true", "ReadWriteBoolean");
+    verify_value(flag_list[9], "com.android.aconfig.storage.test_4", "fixed_ro_int",
+                 "0", "FixedReadOnlyInt64");
+    verify_value(flag_list[10], "com.android.aconfig.storage.test_int", "ro_int",
+                 "-100", "ReadOnlyInt64");
+    verify_value(flag_list[11], "com.android.aconfig.storage.test_int", "rw_int",
+                 "12345", "ReadWriteInt64");
+  } else {
+    ASSERT_FALSE(flag_list_result.ok());
+    // When flag RELEASE_ACONFIG_PARSE_V4 is off, v4 files return BytesParseFail.
+    ASSERT_NE(flag_list_result.error().message().find("BytesParseFail"), std::string::npos);
+  }
+}
+
+TEST(AconfigStorageFileTest, test_list_flag_with_info_v4) {
+  auto flag_list_result = get_flag_list_result_with_info("4");
+  if (parse_v4_enabled) {
+    ASSERT_TRUE(flag_list_result.ok());
+    auto const& flag_list = *flag_list_result;
+    ASSERT_EQ(flag_list.size(), 12);
+    verify_value_info(flag_list[0], "com.android.aconfig.storage.test_1",
+                      "disabled_rw", "false", "ReadWriteBoolean", true, false,
+                      false);
+    verify_value_info(flag_list[1], "com.android.aconfig.storage.test_1",
+                      "enabled_ro", "true", "ReadOnlyBoolean", false, false,
+                      false);
+    verify_value_info(flag_list[2], "com.android.aconfig.storage.test_1",
+                      "enabled_rw", "true", "ReadWriteBoolean", true, false,
+                      false);
+    verify_value_info(flag_list[3], "com.android.aconfig.storage.test_2",
+                      "disabled_rw", "false", "ReadWriteBoolean", true, false,
+                      false);
+    verify_value_info(flag_list[4], "com.android.aconfig.storage.test_2",
+                      "enabled_fixed_ro", "true", "FixedReadOnlyBoolean", false,
+                      false, false);
+    verify_value_info(flag_list[5], "com.android.aconfig.storage.test_2",
+                      "enabled_ro", "true", "ReadOnlyBoolean", false, false,
+                      false);
+    verify_value_info(flag_list[6], "com.android.aconfig.storage.test_2", "rw_int",
+                      "42", "ReadWriteInt64", true, false, false);
+    verify_value_info(flag_list[7], "com.android.aconfig.storage.test_4",
+                      "enabled_fixed_ro", "true", "FixedReadOnlyBoolean", false,
+                      false, false);
+    verify_value_info(flag_list[8], "com.android.aconfig.storage.test_4",
+                      "enabled_rw", "true", "ReadWriteBoolean", true, false,
+                      false);
+    verify_value_info(flag_list[9], "com.android.aconfig.storage.test_4", "fixed_ro_int",
+                      "0", "FixedReadOnlyInt64", false, false, false);
+    verify_value_info(flag_list[10], "com.android.aconfig.storage.test_int", "ro_int",
+                      "-100", "ReadOnlyInt64", false, false, false);
+    verify_value_info(flag_list[11], "com.android.aconfig.storage.test_int", "rw_int",
+                      "12345", "ReadWriteInt64", true, false, false);
+  } else {
+    ASSERT_FALSE(flag_list_result.ok());
+    // When flag RELEASE_ACONFIG_PARSE_V4 is off, v4 files return BytesParseFail.
+    ASSERT_NE(flag_list_result.error().message().find("BytesParseFail"), std::string::npos);
+  }
+}
+

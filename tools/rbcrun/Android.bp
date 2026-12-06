@@ -34,6 +34,10 @@ bootstrap_go_package {
     testSrcs: [
         "host_test.go",
     ],
+    testData: [
+        "../../../../external/starlark-go/starlarktest/assert.star",
+        "testdata/**/*",
+    ],
     pkgPath: "rbcrun",
     deps: [
         "go-starlark-resolve",

@@ -2,10 +2,11 @@ package com.android.aconfig.test;
 
 import java.util.HashMap;
 import java.util.Map;
+import java.util.function.Function;
 import java.util.function.Predicate;
-/** @hide */
+@android.annotation.Hide
 public class FakeFeatureFlagsImpl extends CustomFeatureFlags {
-    private final Map<String, Boolean> mFlagMap = new HashMap<>();
+    private final Map<String, Object> mFlagMap = new HashMap<>();
     private final FeatureFlags mDefaults;
     private final boolean IS_EXPORTED = true;
 
@@ -24,9 +25,9 @@ public class FakeFeatureFlagsImpl extends CustomFeatureFlags {
 
     @Override
     protected boolean getValue(String flagName, Predicate<FeatureFlags> getter) {
-        Boolean value = this.mFlagMap.get(flagName);
+        Object value = this.mFlagMap.get(flagName);
         if (value != null) {
-            return value;
+            return (Boolean) value;
         }
         if (mDefaults != null) {
             return getter.test(mDefaults);
@@ -34,7 +35,28 @@ public class FakeFeatureFlagsImpl extends CustomFeatureFlags {
         throw new IllegalArgumentException(flagName + " is not set");
     }
 
+    @Override
+    @SuppressWarnings("unchecked")
+    protected <T> T getGenericValue(String flagName, Function<FeatureFlags, T> getter) {
+        Object value = this.mFlagMap.get(flagName);
+        if (value != null) {
+            return (T) value;
+        }
+        if (mDefaults != null) {
+            return getter.apply(mDefaults);
+        }
+        throw new IllegalArgumentException(flagName + " is not set");
+    }
+
     public void setFlag(String flagName, boolean value) {
+        setFlagInternal(flagName, value);
+    }
+
+    public void setFlag(String flagName, long value) {
+        setFlagInternal(flagName, value);
+    }
+
+    private void setFlagInternal(String flagName, Object value) {
         if (!this.mFlagMap.containsKey(flagName) && !IS_EXPORTED) {
             throw new IllegalArgumentException("no such flag " + flagName);
         }
@@ -42,7 +64,7 @@ public class FakeFeatureFlagsImpl extends CustomFeatureFlags {
     }
 
     public void resetAll() {
-        for (Map.Entry entry : mFlagMap.entrySet()) {
+        for (Map.Entry<String, Object> entry : mFlagMap.entrySet()) {
             entry.setValue(null);
         }
     }

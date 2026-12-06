@@ -50,6 +50,12 @@ prebuilt_etc {
 }
 
 prebuilt_etc {
+    name: "preinstalled-packages-platform-desktop-system.xml",
+    sub_dir: "sysconfig",
+    src: "preinstalled-packages-platform-desktop-system.xml",
+}
+
+prebuilt_etc {
     name: "preinstalled-packages-platform-handheld-product.xml",
     product_specific: true,
     sub_dir: "sysconfig",

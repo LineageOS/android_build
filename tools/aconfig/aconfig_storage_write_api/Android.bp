@@ -7,7 +7,9 @@ rust_defaults {
     name: "aconfig_storage_write_api.defaults",
     edition: "2021",
     lints: "none",
-    srcs: ["src/lib.rs"],
+    crate_root: "src/lib.rs",
+    srcs: ["src/**/*.rs"],
+    use_expansive_default_srcs: false,
     rustlibs: [
         "libanyhow",
         "libmemmap2",

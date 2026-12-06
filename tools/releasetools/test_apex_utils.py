@@ -169,7 +169,7 @@ class ApexUtilsTest(test_utils.ReleaseToolsTestCase):
       match = re.search(r"^package:.* name='([\w|\.]+)'", line, re.IGNORECASE)
       if match:
         package_name = match.group(1)
-    self.assertEquals('com.google.android.wifi', package_name)
+    self.assertEqual('com.google.android.wifi', package_name)
 
   @test_utils.SkipIfExternalToolsUnavailable()
   def test_ApexApkSigner_noAssetDir(self):

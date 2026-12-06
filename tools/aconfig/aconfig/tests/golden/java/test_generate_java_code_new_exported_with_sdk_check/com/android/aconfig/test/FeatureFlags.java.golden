@@ -1,6 +1,5 @@
 package com.android.aconfig.test;
-
-/** @hide */
+@android.annotation.Hide
 public interface FeatureFlags {
 
     boolean disabledRwExported();

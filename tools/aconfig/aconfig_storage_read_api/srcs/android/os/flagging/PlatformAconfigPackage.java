@@ -48,8 +48,8 @@ import java.util.Set;
  * will cache information related to one package. To read flags from a different package, a new
  * instance of this class should be {@link #load loaded}.
  *
- * @hide
  */
+@android.ravenwood.annotation.RavenwoodKeepWholeClass
 public class PlatformAconfigPackage {
     private static final String TAG = "PlatformAconfigPackage";
     private static final String MAP_PATH = "/metadata/aconfig/maps/";
@@ -63,10 +63,8 @@ public class PlatformAconfigPackage {
 
     private PlatformAconfigPackage() {}
 
-    /** @hide */
     static final Map<String, StorageFilesBundle> sStorageFilesCache = new HashMap<>();
 
-    /** @hide */
     @UnsupportedAppUsage
     public static final Set<String> PLATFORM_PACKAGE_MAP_FILES =
             Set.of(
@@ -88,10 +86,14 @@ public class PlatformAconfigPackage {
                 for (String packageName : pTable.getPackageList()) {
                     sStorageFilesCache.put(packageName, files);
                 }
-            } catch (Exception e) {
-                AconfigStatsLog.write(ACONFIG_ERROR_OCCURRED,
-                    ACONFIG_ERROR_OCCURRED__OPERATION__ACONFIG_OPERATION_LOAD_PLATFORM_PACKAGE_MAP,
-                    ACONFIG_ERROR_OCCURRED__ERROR__ACONFIG_ERROR_UNSPECIFIED);
+            } catch (Throwable e) {
+                try {
+                    AconfigStatsLog.write(ACONFIG_ERROR_OCCURRED,
+                        ACONFIG_ERROR_OCCURRED__OPERATION__ACONFIG_OPERATION_LOAD_PLATFORM_PACKAGE_MAP,
+                        ACONFIG_ERROR_OCCURRED__ERROR__ACONFIG_ERROR_UNSPECIFIED);
+                } catch (Throwable t) {
+                    // ignore statslog failure (e.g. on host)
+                }
                 // pass
                 Log.w(TAG, e.toString());
             }
@@ -109,7 +111,6 @@ public class PlatformAconfigPackage {
      * @throws AconfigStorageReadException if there is an error reading from Aconfig Storage, such
      *     as if the storage system is not found, or there is an error reading the storage file. The
      *     specific error code can be got using {@link AconfigStorageReadException#getErrorCode()}.
-     * @hide
      */
     @UnsupportedAppUsage
     public static PlatformAconfigPackage load(String packageName) {
@@ -146,7 +147,6 @@ public class PlatformAconfigPackage {
      * @param flagName The name of the flag (excluding any package name prefix).
      * @param defaultValue The value to return if the flag is not found.
      * @return The boolean value of the flag, or `defaultValue` if the flag is not found.
-     * @hide
      */
     @UnsupportedAppUsage
     public boolean getBooleanFlagValue(String flagName, boolean defaultValue) {

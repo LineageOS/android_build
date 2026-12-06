@@ -69,7 +69,7 @@ impl<'de> Deserialize<'de> for MajorMinorVersion {
 pub struct Api {
     #[serde(rename = "version")]
     pub version: String,
-    #[serde(rename = "sdk")]
+    #[serde(rename = "sdk", default)]
     pub sdks: Vec<Sdk>,
     #[serde(rename = "class", deserialize_with = "to_map_using_name")]
     pub classes: BTreeMap<String, Class>,
@@ -87,7 +87,7 @@ pub struct Class {
     #[serde(rename = "sdks")]
     pub sdks: Option<String>,
     #[serde(rename = "module")]
-    pub modelue_text: Option<String>,
+    pub module_text: Option<String>,
     #[serde(default)]
     pub extends: Vec<Extends>,
     #[serde(rename = "method", deserialize_with = "to_map_using_name", default)]

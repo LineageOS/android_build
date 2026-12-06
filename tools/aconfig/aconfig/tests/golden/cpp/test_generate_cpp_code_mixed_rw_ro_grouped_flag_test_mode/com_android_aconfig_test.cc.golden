@@ -1,0 +1,220 @@
+#include "com_android_aconfig_test.h"
+
+#include <unistd.h>
+#include "aconfig_storage/aconfig_storage_read_api.hpp"
+#include <android/log.h>
+#define LOG_TAG "aconfig_cpp_codegen"
+#define ALOGE(...) __android_log_print(ANDROID_LOG_ERROR, LOG_TAG, __VA_ARGS__)
+#define ALOGI(...) __android_log_print(ANDROID_LOG_INFO, LOG_TAG, __VA_ARGS__)
+
+#if defined(__ANDROID__)
+#include <sys/system_properties.h>
+#include <cstring>
+#endif
+
+#include <unordered_map>
+#include <string>
+
+
+namespace com::android::aconfig::test {
+
+class flag_provider : public flag_provider_interface {
+    public:
+        flag_provider()
+            : flag_provider("/metadata/aconfig")
+        {}
+
+        flag_provider(const std::string& storage_dir)
+            : bool_overrides_()
+            , i64_overrides_()
+            
+            , boolean_start_index_()
+            
+            
+            , com_android_aconfig_test_group_boolean_start_index_()
+            , com_android_aconfig_test_group_package_exists_in_storage_(true)
+            , com_android_aconfig_test_group_fingerprint_matches_(true)
+            , flag_value_file_(nullptr)
+            
+            , package_exists_in_storage_(true) {
+
+            init_storage(storage_dir);
+        }
+
+        virtual ~flag_provider() = default;
+
+        
+        virtual bool ro_grouped_flag() override {
+            auto it = bool_overrides_.find("ro_grouped_flag");
+            if (it != bool_overrides_.end()) {
+                return it->second;
+            } else {
+                return true;
+            }
+        }
+
+        virtual void ro_grouped_flag(bool val) override {
+            bool_overrides_["ro_grouped_flag"] = val;
+        }
+        
+        virtual bool rw_grouped_flag() override {
+            auto it = bool_overrides_.find("rw_grouped_flag");
+            if (it != bool_overrides_.end()) {
+                return it->second;
+            } else {
+                if (!com_android_aconfig_test_group_package_exists_in_storage_) {
+                        return true;
+                    }
+                    if (!com_android_aconfig_test_group_fingerprint_matches_) {
+                        return true;
+                    }
+                    auto value = aconfig_storage::get_boolean_flag_value(
+                        *flag_value_file_,
+                        com_android_aconfig_test_group_boolean_start_index_ + 0);
+
+                    if (!value.ok()) {
+                        ALOGE("error: failed to read flag value: %s", value.error().c_str());
+                        return true;
+                    } else {
+                        return *value;
+                    }
+            }
+        }
+
+        virtual void rw_grouped_flag(bool val) override {
+            bool_overrides_["rw_grouped_flag"] = val;
+        }
+        
+
+        virtual void reset_flags() override {
+            bool_overrides_.clear();
+            i64_overrides_.clear();
+        }
+
+    private:
+        void init_storage(const std::string& storage_dir) {
+            // Storage files are only available on Android, not on host.
+#ifndef __ANDROID__
+            package_exists_in_storage_ = false;
+            com_android_aconfig_test_group_package_exists_in_storage_ = false;
+            return;
+#endif
+
+            std::string resolved_dir = storage_dir.empty() ? "/metadata/aconfig" : storage_dir;
+
+#if defined(__ANDROID__)
+            if (resolved_dir != "/metadata/aconfig") {
+                char prop_val[PROP_VALUE_MAX];
+                memset(prop_val, 0, sizeof(prop_val));
+                int len = __system_property_get("ro.debuggable", prop_val);
+                bool is_debuggable = (len > 0 && strcmp(prop_val, "1") == 0);
+                if (!is_debuggable) {
+                    ALOGE("error: custom storage directory '%s' is only allowed on debuggable builds", resolved_dir.c_str());
+                    resolved_dir = "/metadata/aconfig";
+                }
+            }
+#endif
+
+            auto package_map_file_ret = aconfig_storage::private_internal_api::get_mapped_file_impl(
+                 resolved_dir,
+                 "system",
+                 aconfig_storage::StorageFileType::package_map);
+
+            if (!package_map_file_ret.ok()) {
+                ALOGE("error: failed to get package map file: %s", package_map_file_ret.error().c_str());
+                package_exists_in_storage_ = false;
+                com_android_aconfig_test_group_package_exists_in_storage_ = false;
+                return;
+            }
+            std::unique_ptr<aconfig_storage::MappedStorageFile> package_map_file(*package_map_file_ret);
+            auto context = aconfig_storage::get_package_read_context(
+                *package_map_file, "com.android.aconfig.test");
+
+            if (!context.ok()) {
+                ALOGE("error: failed to get package read context: %s", context.error().c_str());
+                package_exists_in_storage_ = false;
+            } else if (!(context->package_exists)) {
+                package_exists_in_storage_ = false;
+            } else {
+                
+
+                // cache package boolean flag start index
+                boolean_start_index_ = context->boolean_start_index;
+                
+            }
+            auto com_android_aconfig_test_group_context = aconfig_storage::get_package_read_context(
+                *package_map_file, "com.android.aconfig.test.group");
+            if (!com_android_aconfig_test_group_context.ok()) {
+                ALOGE("error: failed to get package read context for com.android.aconfig.test.group: %s", com_android_aconfig_test_group_context.error().c_str());
+                com_android_aconfig_test_group_package_exists_in_storage_ = false;
+            } else if (!(com_android_aconfig_test_group_context->package_exists)) {
+                com_android_aconfig_test_group_package_exists_in_storage_ = false;
+            } else {
+                if (com_android_aconfig_test_group_context->fingerprint != 0x4A0932E12EB24BE1ULL) {
+                    ALOGE("Fingerprint mismatch for package com.android.aconfig.test.group. expected %s, got %llu", "0x4A0932E12EB24BE1ULL", (unsigned long long)com_android_aconfig_test_group_context->fingerprint);
+                    com_android_aconfig_test_group_fingerprint_matches_ = false;
+                }
+                com_android_aconfig_test_group_boolean_start_index_ = com_android_aconfig_test_group_context->boolean_start_index;
+            }
+
+            auto flag_value_file = aconfig_storage::private_internal_api::get_mapped_file_impl(
+                resolved_dir,
+                "system",
+                aconfig_storage::StorageFileType::flag_val);
+            if (!flag_value_file.ok()) {
+                ALOGE("error: failed to get flag value file: %s", flag_value_file.error().c_str());
+                package_exists_in_storage_ = false;
+                com_android_aconfig_test_group_package_exists_in_storage_ = false;
+                return;
+            }
+
+            // cache flag value file
+            flag_value_file_ = std::unique_ptr<aconfig_storage::MappedStorageFile>(
+                *flag_value_file);
+
+        }
+
+    private:
+        std::unordered_map<std::string, bool> bool_overrides_;
+        std::unordered_map<std::string, int64_t> i64_overrides_;
+        
+        uint32_t boolean_start_index_;
+        
+        
+        uint32_t com_android_aconfig_test_group_boolean_start_index_;
+        bool com_android_aconfig_test_group_package_exists_in_storage_;
+        bool com_android_aconfig_test_group_fingerprint_matches_;
+        std::unique_ptr<aconfig_storage::MappedStorageFile> flag_value_file_;
+        bool package_exists_in_storage_;
+        
+    };
+
+    std::unique_ptr<flag_provider_interface> get_flag_provider_for_internal_testing(const std::string& storage_dir) {
+        return std::make_unique<flag_provider>(storage_dir);
+    }
+
+    static flag_provider_interface* get_provider_instance() {
+        static flag_provider* instance_ = new flag_provider();
+        return instance_;
+    }
+
+    std::unique_ptr<flag_provider_interface> provider_(get_provider_instance());
+}
+bool com_android_aconfig_test_ro_grouped_flag() {
+    return com::android::aconfig::test::ro_grouped_flag();
+}
+
+void set_com_android_aconfig_test_ro_grouped_flag(bool val) {
+    com::android::aconfig::test::ro_grouped_flag(val);
+}
+bool com_android_aconfig_test_rw_grouped_flag() {
+    return com::android::aconfig::test::rw_grouped_flag();
+}
+
+void set_com_android_aconfig_test_rw_grouped_flag(bool val) {
+    com::android::aconfig::test::rw_grouped_flag(val);
+}
+
+void com_android_aconfig_test_reset_flags() {
+     com::android::aconfig::test::reset_flags();
+}

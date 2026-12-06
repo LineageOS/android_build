@@ -30,8 +30,6 @@
 // ---- When building with the Android tool-chain ----
 #[cfg(not(feature = "cargo"))]
 mod auto_generated {
-    pub use aconfig_rust_proto::aconfig::flag_metadata::Flag_purpose as ProtoFlagPurpose;
-    pub use aconfig_rust_proto::aconfig::flag_metadata::Flag_storage_backend as ProtoFlagStorageBackend;
     pub use aconfig_rust_proto::aconfig::Flag_declaration as ProtoFlagDeclaration;
     pub use aconfig_rust_proto::aconfig::Flag_declarations as ProtoFlagDeclarations;
     pub use aconfig_rust_proto::aconfig::Flag_metadata as ProtoFlagMetadata;
@@ -40,9 +38,13 @@ mod auto_generated {
     pub use aconfig_rust_proto::aconfig::Flag_type as ProtoFlagType;
     pub use aconfig_rust_proto::aconfig::Flag_value as ProtoFlagValue;
     pub use aconfig_rust_proto::aconfig::Flag_values as ProtoFlagValues;
+    pub use aconfig_rust_proto::aconfig::FlagReference as ProtoFlagReference;
+    pub use aconfig_rust_proto::aconfig::Group_info as ProtoGroupInfo;
     pub use aconfig_rust_proto::aconfig::Parsed_flag as ProtoParsedFlag;
     pub use aconfig_rust_proto::aconfig::Parsed_flags as ProtoParsedFlags;
     pub use aconfig_rust_proto::aconfig::Tracepoint as ProtoTracepoint;
+    pub use aconfig_rust_proto::aconfig::flag_metadata::Flag_purpose as ProtoFlagPurpose;
+    pub use aconfig_rust_proto::aconfig::flag_metadata::Flag_storage_backend as ProtoFlagStorageBackend;
 }
 
 // ---- When building with cargo ----
@@ -52,8 +54,6 @@ mod auto_generated {
     // because this is only used during local development, and only if using cargo instead of the
     // Android tool-chain, we allow it
     include!(concat!(env!("OUT_DIR"), "/aconfig_proto/mod.rs"));
-    pub use aconfig::flag_metadata::Flag_purpose as ProtoFlagPurpose;
-    pub use aconfig::flag_metadata::Flag_storage_backend as ProtoFlagStorageBackend;
     pub use aconfig::Flag_declaration as ProtoFlagDeclaration;
     pub use aconfig::Flag_declarations as ProtoFlagDeclarations;
     pub use aconfig::Flag_metadata as ProtoFlagMetadata;
@@ -62,15 +62,19 @@ mod auto_generated {
     pub use aconfig::Flag_type as ProtoFlagType;
     pub use aconfig::Flag_value as ProtoFlagValue;
     pub use aconfig::Flag_values as ProtoFlagValues;
+    pub use aconfig::FlagReference as ProtoFlagReference;
+    pub use aconfig::Group_info as ProtoGroupInfo;
     pub use aconfig::Parsed_flag as ProtoParsedFlag;
     pub use aconfig::Parsed_flags as ProtoParsedFlags;
     pub use aconfig::Tracepoint as ProtoTracepoint;
+    pub use aconfig::flag_metadata::Flag_purpose as ProtoFlagPurpose;
+    pub use aconfig::flag_metadata::Flag_storage_backend as ProtoFlagStorageBackend;
 }
 
 // ---- Common for both the Android tool-chain and cargo ----
 pub use auto_generated::*;
 
-use anyhow::Result;
+use anyhow::{Result, ensure};
 use paste::paste;
 
 /// Path to proto file
@@ -105,6 +109,15 @@ pub fn is_valid_container_ident(s: &str) -> bool {
     s.split('.').all(|s| is_valid_name_ident(&s.to_lowercase()))
 }
 
+/// Check if the fully qualified flag name is valid (package.flag)
+pub fn is_valid_fully_qualified_name(s: &str) -> bool {
+    let parts: Vec<&str> = s.split('.').collect();
+    if parts.len() < 3 {
+        return false;
+    }
+    parts.iter().all(|&part| is_valid_name_ident(part))
+}
+
 fn try_from_text_proto<T>(s: &str) -> Result<T>
 where
     T: protobuf::MessageFull,
@@ -113,13 +126,33 @@ where
 }
 
 macro_rules! ensure_required_fields {
-    ($type:expr, $struct:expr, $($field:expr),+) => {
+    ($type:expr_2021, $struct:expr_2021, $($field:expr_2021),+) => {
         $(
         paste! {
             ensure!($struct.[<has_ $field>](), "bad {}: missing {}", $type, $field);
         }
         )+
     };
+}
+
+/// Ensure the flag reference is valid by checking its fields
+pub fn verify_flag_reference(fr: &ProtoFlagReference, error_prefix: &str) -> Result<()> {
+    ensure_required_fields!(error_prefix, fr, "package", "name");
+    ensure!(
+        is_valid_package_ident(fr.package()),
+        "bad {}: bad package {} expected snake_case strings delimited by dots; \
+         see {ACONFIG_PROTO_PATH} for details",
+        error_prefix,
+        fr.package()
+    );
+    ensure!(
+        is_valid_name_ident(fr.name()),
+        "bad {}: bad name {} expected snake_case string; \
+         see {ACONFIG_PROTO_PATH} for details",
+        error_prefix,
+        fr.name()
+    );
+    Ok(())
 }
 
 /// Utility module for flag_declaration proto
@@ -151,11 +184,8 @@ pub mod flag_declaration {
             "bad flag declaration: storage in metadata should not be explicitly selected"
         );
 
-        if cfg!(not(enable_int_flag)) {
-            ensure!(
-                pdf.type_() != ProtoFlagType::FLAG_TYPE_INTEGER,
-                "bad flag declaration: int flag usage is not enabled"
-            );
+        if let Some(group) = pdf.group.as_ref() {
+            verify_flag_reference(group, "flag declaration")?;
         }
 
         Ok(())
@@ -203,7 +233,7 @@ pub mod flag_value {
 
     /// Ensure the proto instance is valid by checking its fields
     pub fn verify_fields(fv: &ProtoFlagValue) -> Result<()> {
-        ensure_required_fields!("flag value", fv, "package", "name", "state", "permission");
+        ensure_required_fields!("flag value", fv, "package", "name");
 
         ensure!(
             is_valid_package_ident(fv.package()),
@@ -217,6 +247,36 @@ pub mod flag_value {
         see {ACONFIG_PROTO_PATH} for details",
             fv.name()
         );
+
+        if fv.grouped_by.is_some() {
+            ensure!(
+                !fv.has_state(),
+                "bad flag value: state should not be set for grouped flag value"
+            );
+            ensure!(
+                !fv.has_permission(),
+                "bad flag value: permission should not be set for grouped flag value"
+            );
+            ensure!(
+                !fv.has_value_int(),
+                "bad flag value: value_int should not be set for grouped flag value"
+            );
+        } else {
+            ensure!(fv.has_state(), "bad flag value: missing state");
+        }
+
+        let values_check = [fv.state() == ProtoFlagState::ENABLED, fv.has_value_int()];
+
+        let active_count = values_check.into_iter().filter(|&c| c).count();
+
+        ensure!(
+            active_count <= 1,
+            "bad flag value: too many fields set, expected at most one of (ENABLED state, value_int)"
+        );
+
+        if let Some(grouped_by) = fv.grouped_by.as_ref() {
+            verify_flag_reference(grouped_by, "flag value")?;
+        }
 
         Ok(())
     }
@@ -271,11 +331,26 @@ pub mod tracepoint {
     use anyhow::ensure;
 
     /// Ensure the proto instance is valid by checking its fields
-    pub fn verify_fields(tp: &ProtoTracepoint) -> Result<()> {
+    pub fn verify_fields(tp: &ProtoTracepoint, flag_type: ProtoFlagType) -> Result<()> {
         ensure_required_fields!("tracepoint", tp, "source", "state", "permission");
 
         ensure!(!tp.source().is_empty(), "bad tracepoint: empty source");
 
+        match flag_type {
+            ProtoFlagType::FLAG_TYPE_INTEGER => {
+                ensure!(tp.has_value_int(), "bad tracepoint: missing value_int for integer flag");
+                ensure!(
+                    tp.state() == ProtoFlagState::DISABLED,
+                    "bad tracepoint: state should not be ENABLED for integer flag"
+                );
+            }
+            ProtoFlagType::FLAG_TYPE_BOOLEAN | ProtoFlagType::FLAG_TYPE_UNSPECIFIED => {
+                ensure!(
+                    !tp.has_value_int(),
+                    "bad tracepoint: value_int should not be set for boolean flag"
+                );
+            }
+        }
         Ok(())
     }
 }
@@ -323,7 +398,7 @@ pub mod parsed_flag {
         ensure!(!pf.description().is_empty(), "bad parsed flag: empty description");
         ensure!(!pf.trace.is_empty(), "bad parsed flag: empty trace");
         for tp in pf.trace.iter() {
-            super::tracepoint::verify_fields(tp)?;
+            super::tracepoint::verify_fields(tp, pf.type_())?;
         }
         ensure!(pf.bug.len() == 1, "bad flag declaration: exactly one bug required");
         if pf.is_fixed_read_only() {
@@ -332,8 +407,9 @@ pub mod parsed_flag {
                 "bad parsed flag: flag is is_fixed_read_only but permission is not READ_ONLY"
             );
             for tp in pf.trace.iter() {
-                ensure!(tp.permission() == ProtoFlagPermission::READ_ONLY,
-                "bad parsed flag: flag is is_fixed_read_only but a tracepoint's permission is not READ_ONLY"
+                ensure!(
+                    tp.permission() == ProtoFlagPermission::READ_ONLY,
+                    "bad parsed flag: flag is is_fixed_read_only but a tracepoint's permission is not READ_ONLY"
                 );
             }
         }
@@ -349,6 +425,46 @@ pub mod parsed_flag {
                     pf.metadata.storage() != ProtoFlagStorageBackend::UNSPECIFIED,
                     "bad parsed flag: storage backend cannot be UNSPECIFIED"
                 )
+            }
+        }
+
+        match pf.type_() {
+            ProtoFlagType::FLAG_TYPE_INTEGER => {
+                ensure!(pf.has_value_int(), "bad parsed flag: missing value_int for integer flag");
+                ensure!(
+                    pf.state() == ProtoFlagState::DISABLED,
+                    "bad parsed flag: state should not be ENABLED for integer flag"
+                );
+            }
+            ProtoFlagType::FLAG_TYPE_BOOLEAN | ProtoFlagType::FLAG_TYPE_UNSPECIFIED => {
+                ensure!(
+                    !pf.has_value_int(),
+                    "bad parsed flag: value_int should not be set for boolean flag"
+                );
+            }
+        }
+
+        if let Some(gi) = pf.group_info.as_ref() {
+            if let Some(group) = gi.group.as_ref() {
+                verify_flag_reference(group, "parsed flag")?;
+            }
+            if gi.is_group_activated() {
+                ensure!(
+                    gi.group.is_some(),
+                    "bad parsed flag: flag {} has is_group_activated true, but has no group declared",
+                    pf.fully_qualified_name()
+                );
+                ensure!(
+                    pf.type_() == ProtoFlagType::FLAG_TYPE_BOOLEAN,
+                    "bad parsed flag: grouped flag must be boolean flag"
+                );
+            }
+            if pf.metadata.purpose() == ProtoFlagPurpose::PURPOSE_FLAG_GROUP {
+                ensure!(
+                    !gi.is_group_activated(),
+                    "bad parsed flag: flag {} is a group flag, so it cannot be grouped by another flag",
+                    pf.fully_qualified_name()
+                );
             }
         }
 
@@ -414,6 +530,56 @@ pub mod parsed_flags {
             super::parsed_flag::verify_fields(parsed_flag)?;
             previous = Some(parsed_flag);
         }
+
+        Ok(())
+    }
+
+    /// Verify group flags
+    pub fn verify_group_flags(pf: &ProtoParsedFlags) -> Result<()> {
+        for parsed_flag in pf.parsed_flag.iter() {
+            if let Some(gi) = parsed_flag.group_info.as_ref() {
+                if gi.is_group_activated() {
+                    let Some(group) = gi.group.as_ref() else {
+                        continue;
+                    };
+                    let group_flag = pf.parsed_flag.iter().find(|other| {
+                        other.package() == group.package() && other.name() == group.name()
+                    });
+                    let group_fqn = format!("{}.{}", group.package(), group.name());
+                    let Some(group_flag) = group_flag else {
+                        bail!(
+                            "bad parsed flags: grouped flag {} is grouped by {}, but {} does not exist",
+                            parsed_flag.fully_qualified_name(),
+                            group_fqn,
+                            group_fqn
+                        );
+                    };
+                    ensure!(
+                        group_flag.metadata.purpose() == ProtoFlagPurpose::PURPOSE_FLAG_GROUP,
+                        "bad parsed flags: grouped flag {} is grouped by {}, but {} is not a group flag",
+                        parsed_flag.fully_qualified_name(),
+                        group_fqn,
+                        group_fqn
+                    );
+                    ensure!(
+                        group_flag.container() == parsed_flag.container(),
+                        "bad parsed flags: grouped flag {} [{}] is grouped by {} [{}], but they belong to different containers",
+                        parsed_flag.fully_qualified_name(),
+                        parsed_flag.container(),
+                        group_fqn,
+                        group_flag.container()
+                    );
+                    ensure!(
+                        group_flag.is_fixed_read_only() == parsed_flag.is_fixed_read_only(),
+                        "bad parsed flags: grouped flag {} [is_fixed_read_only={}] is grouped by {} [is_fixed_read_only={}], but their fixed read-only statuses differ",
+                        parsed_flag.fully_qualified_name(),
+                        parsed_flag.is_fixed_read_only(),
+                        group_fqn,
+                        group_flag.is_fixed_read_only()
+                    );
+                }
+            }
+        }
         Ok(())
     }
 
@@ -451,6 +617,18 @@ pub trait ParsedFlagExt {
 }
 
 impl ParsedFlagExt for ProtoParsedFlag {
+    fn fully_qualified_name(&self) -> String {
+        format!("{}.{}", self.package(), self.name())
+    }
+}
+
+/// FlagReferenceExt trait
+pub trait FlagReferenceExt {
+    /// Return the fully qualified name
+    fn fully_qualified_name(&self) -> String;
+}
+
+impl FlagReferenceExt for ProtoFlagReference {
     fn fully_qualified_name(&self) -> String {
         format!("{}.{}", self.package(), self.name())
     }
@@ -668,15 +846,32 @@ flag {
             "bad flag declaration: storage in metadata should not be explicitly selected"
         ));
 
+        // bad input: bad group name in flag declaration
+        let error = flag_declarations::try_from_text_proto(
+            r#"
+package: "com.foo.bar"
+container: "system"
+flag {
+    name: "first"
+    namespace: "first_ns"
+    description: "This is the description of the first flag."
+    bug: "123"
+    group {
+        package: "bad_group_no_dots"
+        name: "my_group"
+    }
+}
+"#,
+        )
+        .unwrap_err();
+        assert!(format!("{error:?}").contains("bad flag declaration: bad package"));
+
         // TODO(b/312769710): Verify error when container is missing.
     }
 
     #[test]
-    #[cfg(not(enable_int_flag))]
-    // this test tests when int flag is not enabled.
-    fn test_flag_declarations_try_from_text_proto_int_flag_disabled() {
-        // bad input: use flag int when disabled
-        let error = flag_declarations::try_from_text_proto(
+    fn test_flag_declarations_try_from_text_proto_int_flag() {
+        let flag_declarations = flag_declarations::try_from_text_proto(
             r#"
 package: "com.foo.bar"
 container: "system"
@@ -690,31 +885,8 @@ flag {
 }
 "#,
         )
-        .unwrap_err();
-        assert!(
-            format!("{error:?}").contains("bad flag declaration: int flag usage is not enabled")
-        );
-    }
-
-    #[test]
-    #[cfg(enable_int_flag)]
-    // this test tests when int type flag can be specified when flag to guard it is enabled.
-    fn test_flag_declarations_try_from_text_proto_int_flag_enabled() {
-        // valid input: int type flag when flag to guard it is enabled
-        let flag_declarations = flag_declarations::try_from_text_proto(
-            r#"
-flag {
-    name: "int_flag"
-    namespace: "int_flag_ns"
-    description: "This is the description of the int flag."
-    bug: "123"
-    is_exported: true
-    type: FLAG_TYPE_INTEGER
-}
-"#,
-        )
         .unwrap();
-        let flag_declaration = flag_declarations.flag.iter()[0].unwrap();
+        let flag_declaration = flag_declarations.flag.first().unwrap();
         assert_eq!(flag_declaration.type_(), ProtoFlagType::FLAG_TYPE_INTEGER);
     }
 
@@ -791,8 +963,8 @@ flag_value {
         assert_eq!(error.to_string(), "bad flag value: missing state");
         assert!(format!("{error:?}").contains("bad flag value: missing state"));
 
-        // bad input: missing permission in flag value
-        let error = flag_values::try_from_text_proto(
+        // valid input: missing permission in flag value (inherits build default permission)
+        let flag_values = flag_values::try_from_text_proto(
             r#"
 flag_value {
     package: "com.first"
@@ -801,9 +973,151 @@ flag_value {
 }
 "#,
         )
+        .unwrap();
+        assert_eq!(flag_values.flag_value.len(), 1);
+
+        // valid input: valid flag values of all types.
+        let flag_values = flag_values::try_from_text_proto(
+            r#"
+flag_value {
+    package: "com.first"
+    name: "first"
+    permission: READ_ONLY
+    state: DISABLED
+    value_int: 123
+}
+flag_value {
+    package: "com.second"
+    name: "second"
+    state: ENABLED
+    permission: READ_ONLY
+}
+"#,
+        )
+        .unwrap();
+        let first = flag_values.flag_value.iter().find(|fv| fv.name() == "first").unwrap();
+        assert_eq!(first.value_int(), 123);
+        assert_eq!(first.state(), ProtoFlagState::DISABLED);
+
+        let second = flag_values.flag_value.iter().find(|fv| fv.name() == "second").unwrap();
+        assert_eq!(second.state(), ProtoFlagState::ENABLED);
+        assert!(!second.has_value_int());
+
+        // wrong input: integer flag value with enabled state
+        let error = flag_values::try_from_text_proto(
+            r#"flag_value {
+    package: "com.first"
+    name: "first"
+    state: ENABLED
+    permission: READ_ONLY
+    value_int: 123
+}
+"#,
+        )
         .unwrap_err();
-        assert_eq!(error.to_string(), "bad flag value: missing permission");
-        assert!(format!("{error:?}").contains("bad flag value: missing permission"));
+        assert_eq!(
+            error.to_string(),
+            "bad flag value: too many fields set, expected at most one of (ENABLED state, value_int)"
+        );
+        assert!(format!("{error:?}")
+            .contains("bad flag value: too many fields set, expected at most one of (ENABLED state, value_int)"
+));
+
+        // valid input: flag value with grouped_by
+        let flag_values = flag_values::try_from_text_proto(
+            r#"
+flag_value {
+    package: "com.first"
+    name: "first"
+    grouped_by {
+        package: "com.android.settings"
+        name: "my_group"
+    }
+}
+"#,
+        )
+        .unwrap();
+        let first = flag_values.flag_value.iter().find(|fv| fv.name() == "first").unwrap();
+        assert_eq!(
+            first.grouped_by.as_ref().unwrap().fully_qualified_name(),
+            "com.android.settings.my_group"
+        );
+
+        // bad input: bad grouped_by name in flag value
+        let error = flag_values::try_from_text_proto(
+            r#"
+flag_value {
+    package: "com.first"
+    name: "first"
+    grouped_by {
+        package: "bad_group_no_dots"
+        name: "my_group"
+    }
+}
+"#,
+        )
+        .unwrap_err();
+        assert!(format!("{error:?}").contains("bad flag value: bad package"));
+
+        // bad input: flag value with grouped_by and state set
+        let error = flag_values::try_from_text_proto(
+            r#"
+flag_value {
+    package: "com.first"
+    name: "first"
+    state: DISABLED
+    grouped_by {
+        package: "com.android.settings"
+        name: "my_group"
+    }
+}
+"#,
+        )
+        .unwrap_err();
+        assert!(
+            format!("{error:?}")
+                .contains("bad flag value: state should not be set for grouped flag value")
+        );
+
+        // bad input: flag value with grouped_by and permission set
+        let error = flag_values::try_from_text_proto(
+            r#"
+flag_value {
+    package: "com.first"
+    name: "first"
+    permission: READ_ONLY
+    grouped_by {
+        package: "com.android.settings"
+        name: "my_group"
+    }
+}
+"#,
+        )
+        .unwrap_err();
+        assert!(
+            format!("{error:?}")
+                .contains("bad flag value: permission should not be set for grouped flag value")
+        );
+
+        // bad input: flag value with grouped_by and value_int set
+        let error = flag_values::try_from_text_proto(
+            r#"
+flag_value {
+    package: "com.first"
+    name: "first"
+    value_int: 123
+    grouped_by {
+        package: "com.android.settings"
+        name: "my_group"
+    }
+}
+"#,
+        )
+        .unwrap_err();
+        assert!(
+            format!("{error:?}")
+                .contains("bad flag value: value_int should not be set for grouped flag value")
+        );
     }
 
     fn try_from_binary_proto_from_text_proto(text_proto: &str) -> Result<ProtoParsedFlags> {
@@ -965,8 +1279,11 @@ parsed_flag {
             error.to_string(),
             "bad parsed flags: not sorted: bbb.bbb.first comes before aaa.aaa.second"
         );
-        assert!(format!("{error:?}")
-            .contains("bad parsed flags: not sorted: bbb.bbb.first comes before aaa.aaa.second"));
+        assert!(
+            format!("{error:?}").contains(
+                "bad parsed flags: not sorted: bbb.bbb.first comes before aaa.aaa.second"
+            )
+        );
 
         // bad input: parsed_flag not sorted by name
         let text_proto = r#"
@@ -1012,8 +1329,10 @@ parsed_flag {
             error.to_string(),
             "bad parsed flags: not sorted: com.foo.bbb comes before com.foo.aaa"
         );
-        assert!(format!("{error:?}")
-            .contains("bad parsed flags: not sorted: com.foo.bbb comes before com.foo.aaa"));
+        assert!(
+            format!("{error:?}")
+                .contains("bad parsed flags: not sorted: com.foo.bbb comes before com.foo.aaa")
+        );
 
         // bad input: duplicate flags
         let text_proto = r#"
@@ -1055,7 +1374,10 @@ parsed_flag {
 }
 "#;
         let error = try_from_binary_proto_from_text_proto(text_proto).unwrap_err();
-        assert_eq!(error.to_string(), "bad parsed flags: duplicate flag com.foo.bar (defined in flags.declarations and flags.declarations)");
+        assert_eq!(
+            error.to_string(),
+            "bad parsed flags: duplicate flag com.foo.bar (defined in flags.declarations and flags.declarations)"
+        );
         assert!(format!("{error:?}").contains("bad parsed flags: duplicate flag com.foo.bar (defined in flags.declarations and flags.declarations)"));
 
         // bad input: wrong storage backend: not NONE
@@ -1084,8 +1406,10 @@ parsed_flag {
             error.to_string(),
             "bad parsed flag: storage backend is not NONE for a read only flag"
         );
-        assert!(format!("{error:?}")
-            .contains("bad parsed flag: storage backend is not NONE for a read only flag"));
+        assert!(
+            format!("{error:?}")
+                .contains("bad parsed flag: storage backend is not NONE for a read only flag")
+        );
 
         // bad input: wrong storage backend UNSPECIFIED
         let text_proto = r#"
@@ -1113,6 +1437,655 @@ parsed_flag {
         assert!(
             format!("{error:?}").contains("bad parsed flag: storage backend cannot be UNSPECIFIED")
         );
+
+        // valid input: integer flag
+        let text_proto = r#"
+parsed_flag {
+    package: "com.first"
+    name: "first_int"
+    namespace: "first_int_ns"
+    description: "This is the description of the first int flag."
+    bug: "b/12345678"
+    state: DISABLED
+    permission: READ_ONLY
+    trace {
+        source: "flags.declarations"
+        state: DISABLED
+        permission: READ_ONLY
+        value_int: 123
+    }
+    container: "system"
+    metadata {
+        storage: NONE
+    }
+    type: FLAG_TYPE_INTEGER
+    value_int: 123
+}
+"#;
+        let parsed_flags = try_from_binary_proto_from_text_proto(text_proto).unwrap();
+        assert_eq!(parsed_flags.parsed_flag[0].value_int(), 123);
+
+        // valid input: unspecified boolean flag
+        let text_proto = r#"
+parsed_flag {
+    package: "com.first"
+    name: "first_unspecified"
+    namespace: "first_unspecified_ns"
+    description: "This is the description of the first unspecified flag."
+    bug: "b/12345678"
+    state: DISABLED
+    permission: READ_ONLY
+    trace {
+        source: "flags.declarations"
+        state: DISABLED
+        permission: READ_ONLY
+    }
+    container: "system"
+    metadata {
+        storage: NONE
+    }
+}
+"#;
+        let parsed_flags = try_from_binary_proto_from_text_proto(text_proto).unwrap();
+        assert_eq!(parsed_flags.parsed_flag[0].state(), ProtoFlagState::DISABLED);
+        assert_eq!(parsed_flags.parsed_flag[0].type_(), ProtoFlagType::FLAG_TYPE_UNSPECIFIED);
+
+        // bad input: integer flag without int value
+        let text_proto = r#"
+parsed_flag {
+    package: "com.second"
+    name: "second_int"
+    namespace: "second_int_ns"
+    description: "This is the description of the second int flag."
+    bug: "b/12345678"
+    permission: READ_ONLY
+    trace {
+        source: "flags.declarations"
+        permission: READ_ONLY
+        value_int: 123
+    }
+    container: "system"
+    metadata {
+        storage: NONE
+    }
+    type: FLAG_TYPE_INTEGER
+}
+"#;
+        let error = try_from_binary_proto_from_text_proto(text_proto).unwrap_err();
+        assert!(format!("{error:?}").contains("bad parsed flag: missing state"));
+
+        // bad input: integer flag with enabled state
+        let text_proto = r#"
+parsed_flag {
+    package: "com.third"
+    name: "third_int"
+    namespace: "third_int_ns"
+    description: "This is the description of the third int flag."
+    bug: "b/12345678"
+    state: ENABLED
+    permission: READ_ONLY
+    trace {
+        source: "flags.declarations"
+        state: DISABLED
+        permission: READ_ONLY
+        value_int: 123
+    }
+    container: "system"
+    metadata {
+        storage: NONE
+    }
+    type: FLAG_TYPE_INTEGER
+    value_int: 123
+}
+"#;
+        let error = try_from_binary_proto_from_text_proto(text_proto).unwrap_err();
+        assert!(
+            format!("{error:?}")
+                .contains("bad parsed flag: state should not be ENABLED for integer flag")
+        );
+
+        // bad input: boolean flag with int value
+        let text_proto = r#"
+parsed_flag {
+    package: "com.first"
+    name: "first_bool"
+    namespace: "first_bool_ns"
+    description: "This is the description of the first bool flag."
+    bug: "b/12345678"
+    state: DISABLED
+    permission: READ_ONLY
+    trace {
+        source: "flags.declarations"
+        state: DISABLED
+        permission: READ_ONLY
+    }
+    container: "system"
+    metadata {
+        storage: NONE
+    }
+    type: FLAG_TYPE_BOOLEAN
+    value_int: 123
+}
+"#;
+        let error = try_from_binary_proto_from_text_proto(text_proto).unwrap_err();
+        assert!(
+            format!("{error:?}")
+                .contains("bad parsed flag: value_int should not be set for boolean flag")
+        );
+
+        // valid input
+        let text_proto = r#"
+parsed_flag {
+    package: "com.first"
+    name: "first"
+    namespace: "first_ns"
+    description: "This is the description of the first flag."
+    bug: "SOME_BUG"
+    state: DISABLED
+    type: FLAG_TYPE_INTEGER
+    permission: READ_ONLY
+    value_int: 000
+    trace {
+        source: "flags.declarations"
+        state: DISABLED
+        permission: READ_ONLY
+        value_int: 123
+    }
+    container: "system"
+    metadata {
+        storage: NONE
+    }
+}
+"#;
+        let parsed_flags = try_from_binary_proto_from_text_proto(text_proto).unwrap();
+        assert_eq!(parsed_flags.parsed_flag.len(), 1);
+        let first = parsed_flags.parsed_flag.iter().find(|fv| fv.name() == "first").unwrap();
+        assert_eq!(first.state(), ProtoFlagState::DISABLED);
+        assert_eq!(first.type_(), ProtoFlagType::FLAG_TYPE_INTEGER);
+        assert_eq!(first.value_int(), 000);
+        assert_eq!(1, first.trace.len());
+        assert_eq!(first.trace[0].state(), ProtoFlagState::DISABLED);
+        assert_eq!(first.trace[0].value_int(), 123);
+
+        // bad input: boolean flag tracepoint with value_int
+        let text_proto = r#"
+parsed_flag {
+    package: "com.first"
+    name: "first"
+    namespace: "first_ns"
+    description: "This is the description of the first flag."
+    state: DISABLED
+    permission: READ_ONLY
+    trace {
+        source: "flags.declarations"
+        state: DISABLED
+        permission: READ_ONLY
+        value_int: 123
+    }
+    container: "system"
+}
+"#;
+        let error = try_from_binary_proto_from_text_proto(text_proto).unwrap_err();
+        assert_eq!(
+            error.to_string(),
+            "bad tracepoint: value_int should not be set for boolean flag"
+        );
+        assert!(
+            format!("{error:?}")
+                .contains("bad tracepoint: value_int should not be set for boolean flag")
+        );
+
+        // bad input: integer tracepoint with ENABLED state
+        let text_proto = r#"
+parsed_flag {
+    package: "com.first"
+    name: "first"
+    namespace: "first_ns"
+    description: "This is the description of the first flag."
+    state: DISABLED
+    permission: READ_ONLY
+    trace {
+        source: "flags.declarations"
+        state: ENABLED
+        permission: READ_ONLY
+        value_int: 123
+    }
+    container: "system"
+    type: FLAG_TYPE_INTEGER
+    value_int: 123
+}
+"#;
+        let error = try_from_binary_proto_from_text_proto(text_proto).unwrap_err();
+        assert_eq!(
+            error.to_string(),
+            "bad tracepoint: state should not be ENABLED for integer flag"
+        );
+        assert!(
+            format!("{error:?}")
+                .contains("bad tracepoint: state should not be ENABLED for integer flag")
+        );
+
+        // valid input: parsed_flag with grouped_by
+        let text_proto = r#"
+parsed_flag {
+    package: "com.android.settings"
+    name: "my_group"
+    namespace: "settings_ns"
+    description: "This is a group flag."
+    bug: "SOME_BUG"
+    state: DISABLED
+    permission: READ_ONLY
+    trace {
+        source: "flags.declarations"
+        state: DISABLED
+        permission: READ_ONLY
+    }
+    container: "system"
+    metadata {
+        storage: NONE
+        purpose: PURPOSE_FLAG_GROUP
+    }
+    type: FLAG_TYPE_BOOLEAN
+}
+parsed_flag {
+    package: "com.first"
+    name: "first"
+    namespace: "first_ns"
+    description: "This is the description of the first flag."
+    bug: "SOME_BUG"
+    state: DISABLED
+    permission: READ_ONLY
+    trace {
+        source: "flags.declarations"
+        state: DISABLED
+        permission: READ_ONLY
+    }
+    container: "system"
+    metadata {
+        storage: NONE
+    }
+    type: FLAG_TYPE_BOOLEAN
+    group_info {
+        group {
+            package: "com.android.settings"
+            name: "my_group"
+        }
+        is_group_activated: true
+    }
+}
+"#;
+        let parsed_flags = try_from_binary_proto_from_text_proto(text_proto).unwrap();
+        assert_eq!(
+            parsed_flags.parsed_flag[1]
+                .group_info
+                .as_ref()
+                .unwrap()
+                .group
+                .as_ref()
+                .unwrap()
+                .fully_qualified_name(),
+            "com.android.settings.my_group"
+        );
+        assert!(parsed_flags.parsed_flag[1].group_info.as_ref().unwrap().is_group_activated());
+
+        // bad input: is_group_activated true but no group declared
+        let text_proto = r#"
+parsed_flag {
+    package: "com.first"
+    name: "first"
+    namespace: "first_ns"
+    description: "This is the description of the first flag."
+    bug: "SOME_BUG"
+    state: DISABLED
+    permission: READ_ONLY
+    trace {
+        source: "flags.declarations"
+        state: DISABLED
+        permission: READ_ONLY
+    }
+    container: "system"
+    metadata {
+        storage: NONE
+    }
+    type: FLAG_TYPE_BOOLEAN
+    group_info {
+        is_group_activated: true
+    }
+}
+"#;
+        let error = try_from_binary_proto_from_text_proto(text_proto).unwrap_err();
+        assert!(format!("{error:?}").contains("bad parsed flag: flag com.first.first has is_group_activated true, but has no group declared"));
+
+        // bad input: group flag with is_group_activated set to true
+        let text_proto = r#"
+parsed_flag {
+    package: "com.first"
+    name: "first"
+    namespace: "first_ns"
+    description: "This is the description of the first flag."
+    bug: "SOME_BUG"
+    state: DISABLED
+    permission: READ_ONLY
+    trace {
+        source: "flags.declarations"
+        state: DISABLED
+        permission: READ_ONLY
+    }
+    container: "system"
+    metadata {
+        storage: NONE
+        purpose: PURPOSE_FLAG_GROUP
+    }
+    type: FLAG_TYPE_BOOLEAN
+    group_info {
+        group {
+            package: "com.android.settings"
+            name: "my_group"
+        }
+        is_group_activated: true
+    }
+}
+"#;
+        let error = try_from_binary_proto_from_text_proto(text_proto).unwrap_err();
+        assert!(
+            format!("{error:?}")
+                .contains("is a group flag, so it cannot be grouped by another flag")
+        );
+
+        // bad input: parsed flag with is_group_activated and FLAG_TYPE_INTEGER
+        let text_proto = r#"
+parsed_flag {
+    package: "com.first"
+    name: "first"
+    namespace: "first_ns"
+    description: "This is the description of the first flag."
+    bug: "SOME_BUG"
+    state: DISABLED
+    permission: READ_ONLY
+    trace {
+        source: "flags.declarations"
+        state: DISABLED
+        permission: READ_ONLY
+        value_int: 123
+    }
+    container: "system"
+    metadata {
+        storage: NONE
+    }
+    type: FLAG_TYPE_INTEGER
+    value_int: 123
+    group_info {
+        group {
+            package: "com.android.settings"
+            name: "my_group"
+        }
+        is_group_activated: true
+    }
+}
+"#;
+        let error = try_from_binary_proto_from_text_proto(text_proto).unwrap_err();
+        assert!(
+            format!("{error:?}").contains("bad parsed flag: grouped flag must be boolean flag")
+        );
+    }
+
+    #[test]
+    fn test_parsed_flags_verify_group_flags() {
+        // bad input: parsed flag with is_group_activated, but the group flag does not exist
+        let text_proto = r#"
+parsed_flag {
+    package: "com.first"
+    name: "first"
+    namespace: "first_ns"
+    description: "This is the description of the first flag."
+    bug: "SOME_BUG"
+    state: DISABLED
+    permission: READ_ONLY
+    trace {
+        source: "flags.declarations"
+        state: DISABLED
+        permission: READ_ONLY
+    }
+    container: "system"
+    metadata {
+        storage: NONE
+    }
+    type: FLAG_TYPE_BOOLEAN
+    group_info {
+        group {
+            package: "com.android.settings"
+            name: "my_group"
+        }
+        is_group_activated: true
+    }
+}
+"#;
+        let parsed_flags: ProtoParsedFlags = try_from_text_proto(text_proto).unwrap();
+        let error = parsed_flags::verify_group_flags(&parsed_flags).unwrap_err();
+        assert!(
+            format!("{error:?}")
+                .contains("grouped flag com.first.first is grouped by com.android.settings.my_group, but com.android.settings.my_group does not exist")
+        );
+
+        // bad input: parsed flag with is_group_activated, but the referenced group flag is not actually a group flag
+        let text_proto = r#"
+parsed_flag {
+    package: "com.android.settings"
+    name: "my_group"
+    namespace: "settings_ns"
+    description: "This is a regular flag, not a group flag."
+    bug: "SOME_BUG"
+    state: DISABLED
+    permission: READ_ONLY
+    trace {
+        source: "flags.declarations"
+        state: DISABLED
+        permission: READ_ONLY
+    }
+    container: "system"
+    metadata {
+        storage: NONE
+    }
+    type: FLAG_TYPE_BOOLEAN
+}
+parsed_flag {
+    package: "com.first"
+    name: "first"
+    namespace: "first_ns"
+    description: "This is the description of the first flag."
+    bug: "SOME_BUG"
+    state: DISABLED
+    permission: READ_ONLY
+    trace {
+        source: "flags.declarations"
+        state: DISABLED
+        permission: READ_ONLY
+    }
+    container: "system"
+    metadata {
+        storage: NONE
+    }
+    type: FLAG_TYPE_BOOLEAN
+    group_info {
+        group {
+            package: "com.android.settings"
+            name: "my_group"
+        }
+        is_group_activated: true
+    }
+}
+"#;
+        let parsed_flags: ProtoParsedFlags = try_from_text_proto(text_proto).unwrap();
+        let error = parsed_flags::verify_group_flags(&parsed_flags).unwrap_err();
+        assert!(
+            format!("{error:?}")
+                .contains("grouped flag com.first.first is grouped by com.android.settings.my_group, but com.android.settings.my_group is not a group flag")
+        );
+
+        // bad input: parsed flag with is_group_activated, but the group flag belongs to a different container
+        let text_proto = r#"
+parsed_flag {
+    package: "com.android.settings"
+    name: "my_group"
+    namespace: "settings_ns"
+    description: "This is a group flag."
+    bug: "SOME_BUG"
+    state: DISABLED
+    permission: READ_ONLY
+    trace {
+        source: "flags.declarations"
+        state: DISABLED
+        permission: READ_ONLY
+    }
+    container: "system"
+    metadata {
+        storage: NONE
+        purpose: PURPOSE_FLAG_GROUP
+    }
+    type: FLAG_TYPE_BOOLEAN
+}
+parsed_flag {
+    package: "com.first"
+    name: "first"
+    namespace: "first_ns"
+    description: "This is the description of the first flag."
+    bug: "SOME_BUG"
+    state: DISABLED
+    permission: READ_ONLY
+    trace {
+        source: "flags.declarations"
+        state: DISABLED
+        permission: READ_ONLY
+    }
+    container: "vendor"
+    metadata {
+        storage: NONE
+    }
+    type: FLAG_TYPE_BOOLEAN
+    group_info {
+        group {
+            package: "com.android.settings"
+            name: "my_group"
+        }
+        is_group_activated: true
+    }
+}
+"#;
+        let parsed_flags: ProtoParsedFlags = try_from_text_proto(text_proto).unwrap();
+        let error = parsed_flags::verify_group_flags(&parsed_flags).unwrap_err();
+        assert!(
+            format!("{error:?}")
+                .contains("grouped flag com.first.first [vendor] is grouped by com.android.settings.my_group [system], but they belong to different containers")
+        );
+        // bad input: is_fixed_read_only mismatch between group flag and member flag
+        let text_proto = r#"
+parsed_flag {
+    package: "com.android.settings"
+    name: "my_group"
+    namespace: "settings_ns"
+    description: "This is a group flag."
+    bug: "SOME_BUG"
+    state: DISABLED
+    permission: READ_ONLY
+    is_fixed_read_only: true
+    trace {
+        source: "flags.declarations"
+        state: DISABLED
+        permission: READ_ONLY
+    }
+    container: "system"
+    metadata {
+        storage: NONE
+        purpose: PURPOSE_FLAG_GROUP
+    }
+    type: FLAG_TYPE_BOOLEAN
+}
+parsed_flag {
+    package: "com.first"
+    name: "first"
+    namespace: "first_ns"
+    description: "This is the description of the first flag."
+    bug: "SOME_BUG"
+    state: DISABLED
+    permission: READ_ONLY
+    is_fixed_read_only: false
+    trace {
+        source: "flags.declarations"
+        state: DISABLED
+        permission: READ_ONLY
+    }
+    container: "system"
+    metadata {
+        storage: NONE
+    }
+    type: FLAG_TYPE_BOOLEAN
+    group_info {
+        group {
+            package: "com.android.settings"
+            name: "my_group"
+        }
+        is_group_activated: true
+    }
+}
+"#;
+        let parsed_flags: ProtoParsedFlags = try_from_text_proto(text_proto).unwrap();
+        let error = parsed_flags::verify_group_flags(&parsed_flags).unwrap_err();
+        assert!(
+            format!("{error:?}")
+                .contains("grouped flag com.first.first [is_fixed_read_only=false] is grouped by com.android.settings.my_group [is_fixed_read_only=true], but their fixed read-only statuses differ")
+        );
+
+        // valid input: parsed flag with is_group_activated and the group flag exists
+        let text_proto = r#"
+parsed_flag {
+    package: "com.android.settings"
+    name: "my_group"
+    namespace: "settings_ns"
+    description: "This is a group flag."
+    bug: "SOME_BUG"
+    state: DISABLED
+    permission: READ_ONLY
+    trace {
+        source: "flags.declarations"
+        state: DISABLED
+        permission: READ_ONLY
+    }
+    container: "system"
+    metadata {
+        storage: NONE
+        purpose: PURPOSE_FLAG_GROUP
+    }
+    type: FLAG_TYPE_BOOLEAN
+}
+parsed_flag {
+    package: "com.first"
+    name: "first"
+    namespace: "first_ns"
+    description: "This is the description of the first flag."
+    bug: "SOME_BUG"
+    state: DISABLED
+    permission: READ_ONLY
+    trace {
+        source: "flags.declarations"
+        state: DISABLED
+        permission: READ_ONLY
+    }
+    container: "system"
+    metadata {
+        storage: NONE
+    }
+    type: FLAG_TYPE_BOOLEAN
+    group_info {
+        group {
+            package: "com.android.settings"
+            name: "my_group"
+        }
+        is_group_activated: true
+    }
+}
+"#;
+        let parsed_flags: ProtoParsedFlags = try_from_text_proto(text_proto).unwrap();
+        assert!(parsed_flags::verify_group_flags(&parsed_flags).is_ok());
     }
 
     #[test]
@@ -1258,19 +2231,28 @@ parsed_flag {
 
         // two of the same flag with dedup disabled
         let error = parsed_flags::merge(vec![first.clone(), first.clone()], false).unwrap_err();
-        assert_eq!(error.to_string(), "bad parsed flags: duplicate flag com.first.first (defined in flags.declarations and flags.declarations)");
+        assert_eq!(
+            error.to_string(),
+            "bad parsed flags: duplicate flag com.first.first (defined in flags.declarations and flags.declarations)"
+        );
         assert!(format!("{error:?}").contains("bad parsed flags: duplicate flag com.first.first (defined in flags.declarations and flags.declarations)"));
 
         // two conflicting flags with dedup disabled
         let error =
             parsed_flags::merge(vec![second.clone(), second_duplicate.clone()], false).unwrap_err();
-        assert_eq!(error.to_string(), "bad parsed flags: duplicate flag com.second.second (defined in flags.declarations and duplicate/flags.declarations)");
+        assert_eq!(
+            error.to_string(),
+            "bad parsed flags: duplicate flag com.second.second (defined in flags.declarations and duplicate/flags.declarations)"
+        );
         assert!(format!("{error:?}").contains("bad parsed flags: duplicate flag com.second.second (defined in flags.declarations and duplicate/flags.declarations)"));
 
         // two conflicting flags with dedup enabled
         let error =
             parsed_flags::merge(vec![second.clone(), second_duplicate.clone()], true).unwrap_err();
-        assert_eq!(error.to_string(), "bad parsed flags: duplicate flag com.second.second (defined in flags.declarations and duplicate/flags.declarations)");
+        assert_eq!(
+            error.to_string(),
+            "bad parsed flags: duplicate flag com.second.second (defined in flags.declarations and duplicate/flags.declarations)"
+        );
         assert!(format!("{error:?}").contains("bad parsed flags: duplicate flag com.second.second (defined in flags.declarations and duplicate/flags.declarations)"));
 
         // valid cases
@@ -1356,5 +2338,21 @@ parsed_flag {
         assert!(!is_valid_container_ident(".."));
         assert!(!is_valid_container_ident("foo..bar"));
         assert!(!is_valid_container_ident("foo.__bar"));
+    }
+
+    #[test]
+    fn test_is_valid_fully_qualified_name() {
+        assert!(is_valid_fully_qualified_name("foo.bar.baz"));
+        assert!(is_valid_fully_qualified_name("foo.bar_baz.flag123"));
+        assert!(is_valid_fully_qualified_name("com.android.foo.bar"));
+
+        assert!(!is_valid_fully_qualified_name("foo"));
+        assert!(!is_valid_fully_qualified_name("foo.bar"));
+        assert!(!is_valid_fully_qualified_name("foo.bar."));
+        assert!(!is_valid_fully_qualified_name(".foo.bar"));
+        assert!(!is_valid_fully_qualified_name("foo..bar"));
+        assert!(is_valid_fully_qualified_name("foo.bar.baz_"));
+        assert!(!is_valid_fully_qualified_name("foo.bar.123_baz"));
+        assert!(!is_valid_fully_qualified_name("foo.bar.baz-bar"));
     }
 }

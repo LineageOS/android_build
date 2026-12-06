@@ -236,8 +236,12 @@ else
       device/generic/goldfish/board/$(TARGET_DEVICE)/BoardConfig.mk \
       device/google/cuttlefish/board/$(TARGET_DEVICE)/BoardConfig.mk \
       vendor/google/products/cuttlefish/pixel_watch/board/$(TARGET_DEVICE)/BoardConfig.mk \
-      $(shell test -d device && find -L device -maxdepth 4 -path '*/$(TARGET_DEVICE)/BoardConfig.mk') \
-      $(shell test -d vendor && find -L vendor -maxdepth 4 -path '*/$(TARGET_DEVICE)/BoardConfig.mk') \
+      device/$(TARGET_DEVICE)/BoardConfig.mk \
+      device/*/$(TARGET_DEVICE)/BoardConfig.mk \
+      device/*/*/$(TARGET_DEVICE)/BoardConfig.mk \
+      vendor/$(TARGET_DEVICE)/BoardConfig.mk \
+      vendor/*/$(TARGET_DEVICE)/BoardConfig.mk \
+      vendor/*/*/$(TARGET_DEVICE)/BoardConfig.mk \
     ))
   ifeq ($(board_config_mk),)
     $(error No config file found for TARGET_DEVICE $(TARGET_DEVICE))
@@ -956,6 +960,12 @@ ifeq ($(PRODUCT_BUILD_RECOVERY_MEDIA),true)
 endif
 .KATI_READONLY := BOARD_USES_RECOVERY_MEDIA
 
+BOARD_USES_PROVISION_IMAGE :=
+ifeq ($(PRODUCT_BUILD_PROVISION_IMAGE),true)
+  BOARD_USES_PROVISION_IMAGE := true
+endif
+.KATI_READONLY := BOARD_USES_PROVISION_IMAGE
+
 BOARD_USES_DESKTOP_RECOVERY_IMAGE :=
 ifeq ($(PRODUCT_BUILD_DESKTOP_RECOVERY_IMAGE),true)
   BOARD_USES_DESKTOP_RECOVERY_IMAGE := true
@@ -1117,4 +1127,11 @@ ifeq (true,$(BOARD_MOVE_RECOVERY_RESOURCES_TO_VENDOR_BOOT))
     $(error BOARD_MOVE_RECOVERY_RESOURCES_TO_VENDOR_BOOT and BOARD_USES_RECOVERY_AS_BOOT cannot be \
       both true. Recovery resources should be installed to either boot or vendor_boot, but not both)
   endif
+endif
+
+# Default EROFS compressor
+ifeq ($(BOARD_EROFS_USE_LEGACY_COMPRESSION),true)
+  BOARD_EROFS_COMPRESSOR ?= lz4
+else
+  BOARD_EROFS_COMPRESSOR ?= lz4hc,9
 endif

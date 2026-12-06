@@ -1,0 +1,50 @@
+#include "com_android_aconfig_test.h"
+
+
+
+
+namespace com::android::aconfig::test {
+
+
+    class flag_provider : public flag_provider_interface {
+    public:
+        flag_provider() = default;
+        flag_provider(const std::string&) {}
+        virtual ~flag_provider() = default;
+        virtual bool disabled_fixed_ro() override {
+            return COM_ANDROID_ACONFIG_TEST_DISABLED_FIXED_RO;
+        }
+        virtual bool disabled_ro() override {
+            return false;
+        }
+        virtual bool enabled_fixed_ro() override {
+            return COM_ANDROID_ACONFIG_TEST_ENABLED_FIXED_RO;
+        }
+        virtual bool enabled_ro() override {
+            return true;
+        }
+    };
+
+    std::unique_ptr<flag_provider_interface> get_flag_provider_for_internal_testing(const std::string& storage_dir) {
+        return std::make_unique<flag_provider>(storage_dir);
+    }
+
+    static flag_provider_interface* get_provider_instance() {
+        static flag_provider* instance_ = new flag_provider();
+        return instance_;
+    }
+
+    std::unique_ptr<flag_provider_interface> provider_(get_provider_instance());
+}
+bool com_android_aconfig_test_disabled_fixed_ro() {
+    return COM_ANDROID_ACONFIG_TEST_DISABLED_FIXED_RO;
+}
+bool com_android_aconfig_test_disabled_ro() {
+    return false;
+}
+bool com_android_aconfig_test_enabled_fixed_ro() {
+    return COM_ANDROID_ACONFIG_TEST_ENABLED_FIXED_RO;
+}
+bool com_android_aconfig_test_enabled_ro() {
+    return true;
+}

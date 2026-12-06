@@ -25,7 +25,7 @@
 {{ for item in class_elements }}
 {{ -if item.is_fixed_read_only }}
 #ifndef {package_macro}_{item.flag_macro}
-#define {package_macro}_{item.flag_macro} {item.default_value}
+#define {package_macro}_{item.flag_macro} {{ if item.is_grouped -}}{item.group_default_value}{{ -else -}}{item.default_value}{{ -endif }}
 #endif
 {{ -endif }}
 {{ -endfor }}
@@ -35,6 +35,11 @@
 #ifdef __cplusplus
 
 #include <memory>
+#include <string>
+
+{{ if has_readwrite_int -}}
+#include <cstdint>
+{{ -endif }}
 
 namespace {cpp_namespace} \{
 
@@ -42,13 +47,13 @@ class flag_provider_interface \{
 public:
     virtual ~flag_provider_interface() = default;
     {{ -for item in class_elements}}
-    virtual bool {item.flag_name}() = 0;
+    virtual {item.type_info.cpp_type} {item.flag_name}() = 0;
 
     {{ -endfor }}
 
     {{ -if is_test_mode }}
     {{ -for item in class_elements}}
-    virtual void {item.flag_name}(bool val) = 0;
+    virtual void {item.flag_name}({item.type_info.cpp_type} val) = 0;
     {{ -endfor }}
 
     virtual void reset_flags() \{}
@@ -57,9 +62,25 @@ public:
 
 {{ if not is_test_mode }}{{ if readwrite }}ACONFIG_NO_DESTROY{{ endif }}{{ endif }} extern std::unique_ptr<flag_provider_interface> provider_;
 
+/**
+ * Creates a flag provider instance for internal testing purposes.
+ *
+ * This allows test suites and integration harnesses to instantiate a provider
+ * configured with a custom storage directory rather than the default system storage.
+ *
+ * Safety & Security Note:
+ * On Android devices, specifying a custom storage directory (different from "/metadata/aconfig")
+ * is strictly restricted to debuggable builds (ro.debuggable=1). On non-debuggable user builds,
+ * custom directory requests will log an error and fall back to "/metadata/aconfig".
+ *
+ * @param storage_dir The custom storage root path, or empty to use the default.
+ * @return A unique_ptr to the newly instantiated flag_provider_interface.
+ */
+std::unique_ptr<flag_provider_interface> get_flag_provider_for_internal_testing(const std::string& storage_dir = "");
+
 {{ for item in class_elements}}
 {{ if not is_test_mode }}{{ if item.is_fixed_read_only }}constexpr {{ endif }}{{ endif -}}
-inline bool {item.flag_name}() \{
+inline {item.type_info.cpp_type} {item.flag_name}() \{
     {{ -if is_test_mode }}
     return provider_->{item.flag_name}();
     {{ -else }}
@@ -69,14 +90,14 @@ inline bool {item.flag_name}() \{
     {{ -if item.is_fixed_read_only }}
     return {package_macro}_{item.flag_macro};
     {{ -else }}
-    return {item.default_value};
+    return {{ if item.is_grouped -}}{item.group_default_value}{{ -else -}}{item.default_value}{{ -endif }};
     {{ -endif }}
     {{ -endif }}
     {{ -endif }}
 }
 
 {{ -if is_test_mode }}
-inline void {item.flag_name}(bool val) \{
+inline void {item.flag_name}({item.type_info.cpp_type} val) \{
     provider_->{item.flag_name}(val);
 }
 {{ -endif }}
@@ -93,12 +114,13 @@ inline void reset_flags() \{
 extern "C" \{
 #endif // __cplusplus
 
-{{ for item in class_elements }}
-bool {header}_{item.flag_name}();
-
+{{ -for item in class_elements }}
+{item.type_info.cpp_type} {header}_{item.flag_name}();
 {{ -if is_test_mode }}
-void set_{header}_{item.flag_name}(bool val);
+
+void set_{header}_{item.flag_name}({item.type_info.cpp_type} val);
 {{ -endif }}
+
 {{ -endfor }}
 
 {{ -if is_test_mode }}

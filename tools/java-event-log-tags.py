@@ -59,9 +59,7 @@ buffer.write("package %s;\n\n" % (tagfile.options["java_package"][0].rstrip(";")
 basename, _ = os.path.splitext(os.path.basename(fn))
 
 if hide:
-  buffer.write("/**\n"
-               " * @hide\n"
-               " */\n")
+  buffer.write("@android.annotation.Hide\n")
 buffer.write("public class %s {\n" % (basename,))
 buffer.write("  private %s() { }  // don't instantiate\n" % (basename,))
 

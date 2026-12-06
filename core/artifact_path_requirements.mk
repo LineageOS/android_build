@@ -15,6 +15,9 @@ static_allowed_patterns += $(call product-installed-files,)
 # $(PRODUCT_OUT)/symbols/apex for debugging purpose. The /apex directory
 # is never compiled into a filesystem image.
 static_allowed_patterns += $(PRODUCT_OUT)/apex/%
+# $(PRODUCT_OUT)/symbols is where unstripped debug symbol files get installed. These files are
+# used for debugging and are not included in the final system image, so they are always allowed.
+static_allowed_patterns += $(PRODUCT_OUT)/symbols/%
 ifeq (true,$(BOARD_USES_SYSTEM_OTHER_ODEX))
   # Allow system_other odex space optimization.
   static_allowed_patterns += \

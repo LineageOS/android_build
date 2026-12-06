@@ -75,6 +75,11 @@ enum flag_type {
   FLAG_TYPE_INTEGER = 2;
 }
 
+message FlagReference {
+  optional string package = 1;
+  optional string name = 2;
+}
+
 // aconfig input messages: flag declarations and values
 
 message flag_declaration {
@@ -107,6 +112,14 @@ message flag_declaration {
   // Value type of the flag. Assume FLAG_TYPE_BOOLEAN if unspecified for backward compatibility.
   // Currently only boolean flags are supported.
   optional flag_type type = 8 [default = FLAG_TYPE_UNSPECIFIED];
+
+  // The fully qualified name of the group flag this flag belongs to (optional).
+  // Format: <package>.<flag> (e.g., "com.android.settings.my_group_flag").
+  //
+  // NOTE: This field serves as a source-of-truth declaration for tooling. It does
+  // not automatically group the flag at runtime; actual grouping and routing must
+  // be configured in the release configuration (e.g., release_config files).
+  optional FlagReference group = 9;
 };
 
 // Optional metadata about the flag, such as its purpose and its intended form factors.
@@ -116,6 +129,7 @@ message flag_metadata {
     PURPOSE_UNSPECIFIED = 0;
     PURPOSE_FEATURE = 1;
     PURPOSE_BUGFIX = 2;
+    PURPOSE_FLAG_GROUP = 3;
   }
 
   // storage backend for flag
@@ -129,8 +143,6 @@ message flag_metadata {
   optional flag_purpose purpose = 1;
 
   optional flag_storage_backend storage = 2;
-
-  // TODO(b/315025930): Add field to designate intended target device form factor(s), such as phone, watch or other.
 }
 
 message flag_declarations {
@@ -162,6 +174,10 @@ message flag_value {
   optional flag_permission permission = 4;
 
   optional int64 value_int = 5;
+
+  // The fully qualified name of the group flag this flag belongs to (optional).
+  // Format: <package>.<flag> (e.g., "com.android.settings.my_group_flag").
+  optional FlagReference grouped_by = 6;
 };
 
 message flag_values {
@@ -170,11 +186,25 @@ message flag_values {
 
 // aconfig output messages: parsed and verified flag declarations and values
 
+// Type of tracepoint is in sync with parent parsed_flag. For state and value_int, see the
+// corresponding comments in the parsed_flag
 message tracepoint {
   // path to declaration or value file relative to $TOP
   optional string source = 1;
   optional flag_state state = 2;
   optional flag_permission permission = 3;
+  optional int64 value_int = 4;
+}
+
+message group_info {
+  // The fully qualified flag name of the group this flag belongs to (optional).
+  // Converted from the flag_declaration's group field.
+  // Format: <package_name>.<flag_name>.
+  optional FlagReference group = 1;
+
+  // Indicates whether this flag's grouping is activated by a release configuration override (optional).
+  // Converted from whether flag_value's grouped_by field is set.
+  optional bool is_group_activated = 2;
 }
 
 // Type of this flag (boolean, int etc,.) is defined by flag_type, and fields required by each type
@@ -226,6 +256,9 @@ message parsed_flag {
 
   // Value for an integer flag. Required if type is INTEGER, null otherwise.
   optional int64 value_int = 14;
+
+  // Grouping information for this flag (optional).
+  optional group_info group_info = 15;
 }
 
 message parsed_flags {

@@ -23,6 +23,8 @@ PRODUCT_PACKAGES += \
     init_second_stage.recovery \
     ld.config.recovery.txt \
     linker.recovery \
+    modprobe_vendor \
+    modprobe.vendor_ramdisk \
     otacerts.recovery \
     recovery \
     servicemanager.recovery \
@@ -110,6 +112,10 @@ PRODUCT_PACKAGES_SHIPPING_API_LEVEL_29 += \
 # VINTF data for vendor image
 PRODUCT_PACKAGES += \
     vendor_compatibility_matrix.xml \
+
+# Supplemental security patches XML for vendor partition
+PRODUCT_PACKAGES += \
+    vendor_supplemental_security_patches.xml
 
 # Base modules and settings for the debug ramdisk, which is then packed
 # into a boot-debug.img and a vendor_boot-debug.img.

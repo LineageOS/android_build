@@ -16,6 +16,8 @@
 
 import datetime
 import logging
+import os
+import tempfile
 import unittest
 from unittest import mock
 
@@ -59,6 +61,7 @@ class ToolEventLoggerTest(unittest.TestCase):
         self.clearcut_client.get_last_sent_event().event_time_ms, 100101
     )
 
+  @mock.patch.dict(os.environ, {'INVOKER_INFO_NAME': ''})
   def test_log_event_basic_information(self):
     with self.logger:
       self.logger.log_invocation_started(TEST_EVENT_TIMESTAMP, 'test_command')
@@ -70,6 +73,109 @@ class ToolEventLoggerTest(unittest.TestCase):
     self.assertEqual(log_event.host_name, TEST_HOST_NAME)
     self.assertEqual(log_event.tool_tag, TEST_TOOL_TAG)
     self.assertEqual(log_event.source_root, TEST_SOURCE_ROOT)
+    self.assertEqual(log_event.caller, tool_event_pb2.ToolEvent.HUMAN)
+    self.assertEqual(
+        log_event.workspace_type,
+        tool_event_pb2.ToolEvent.WORKSPACE_TYPE_UNSPECIFIED,
+    )
+
+  @mock.patch.dict(
+      os.environ,
+      {
+          'INVOKER_INFO_NAME': 'jetski',
+          'INVOKER_INFO_SESSION_ID': 'deadbeef-1234-5678-90ab-cdef12345678',
+      },
+  )
+  def test_log_event_agent_caller(self):
+    with self.logger:
+      self.logger.log_invocation_started(TEST_EVENT_TIMESTAMP, 'test_command')
+
+    sent_event = self.clearcut_client.get_last_sent_event()
+    log_event = tool_event_pb2.ToolEvent.FromString(sent_event.source_extension)
+    self.assertEqual(
+        log_event.caller,
+        tool_event_pb2.ToolEvent.AGENT,
+    )
+    self.assertEqual(
+        log_event.session_id,
+        'deadbeef-1234-5678-90ab-cdef12345678',
+    )
+
+  def test_is_repo_workspace_true(self):
+    with tempfile.TemporaryDirectory() as tmp_dir:
+      os.makedirs(os.path.join(tmp_dir, '.repo'))
+      sub_dir = os.path.join(tmp_dir, 'sub', 'dir')
+      os.makedirs(sub_dir)
+      self.assertTrue(tool_event_logger.is_repo_workspace(sub_dir))
+
+  def test_is_repo_workspace_false(self):
+    with tempfile.TemporaryDirectory() as tmp_dir:
+      sub_dir = os.path.join(tmp_dir, 'sub', 'dir')
+      os.makedirs(sub_dir)
+      self.assertFalse(tool_event_logger.is_repo_workspace(sub_dir))
+
+  def test_is_abfs_workspace_true(self):
+    with tempfile.TemporaryDirectory() as tmp_dir:
+      open(os.path.join(tmp_dir, '.abfs.ws'), 'w').close()
+      sub_dir = os.path.join(tmp_dir, 'sub', 'dir')
+      os.makedirs(sub_dir)
+      self.assertTrue(tool_event_logger.is_abfs_workspace(sub_dir))
+
+  def test_is_abfs_workspace_false(self):
+    with tempfile.TemporaryDirectory() as tmp_dir:
+      sub_dir = os.path.join(tmp_dir, 'sub', 'dir')
+      os.makedirs(sub_dir)
+      self.assertFalse(tool_event_logger.is_abfs_workspace(sub_dir))
+
+  @mock.patch.object(tool_event_logger, 'is_abfs_workspace', return_value=True)
+  def test_get_workspace_type_abfs(self, mock_is_abfs):
+    self.assertEqual(
+        tool_event_logger.get_workspace_type(),
+        tool_event_pb2.ToolEvent.ABFS,
+    )
+
+  @mock.patch.object(tool_event_logger, 'is_abfs_workspace', return_value=False)
+  @mock.patch('os.getcwd', return_value='/google/cog/cloud/user/workspace')
+  def test_get_workspace_type_cog(self, mock_getcwd, mock_is_abfs):
+    self.assertEqual(
+        tool_event_logger.get_workspace_type(),
+        tool_event_pb2.ToolEvent.COG,
+    )
+
+  @mock.patch.object(tool_event_logger, 'is_repo_workspace', return_value=True)
+  @mock.patch.object(tool_event_logger, 'is_abfs_workspace', return_value=False)
+  @mock.patch('os.getcwd', return_value='/usr/local/google/home/user/workspace')
+  def test_get_workspace_type_local_git(
+      self, mock_getcwd, mock_is_abfs, mock_is_repo
+  ):
+    self.assertEqual(
+        tool_event_logger.get_workspace_type(),
+        tool_event_pb2.ToolEvent.LOCAL_GIT,
+    )
+
+  @mock.patch.object(tool_event_logger, 'is_repo_workspace', return_value=False)
+  @mock.patch.object(tool_event_logger, 'is_abfs_workspace', return_value=False)
+  @mock.patch('os.getcwd', return_value='/usr/local/google/home/user/workspace')
+  def test_get_workspace_type_unspecified_when_not_repo(
+      self, mock_getcwd, mock_is_abfs, mock_is_repo
+  ):
+    self.assertEqual(
+        tool_event_logger.get_workspace_type(),
+        tool_event_pb2.ToolEvent.WORKSPACE_TYPE_UNSPECIFIED,
+    )
+
+  @mock.patch('os.getcwd', side_effect=OSError('cwd not found'))
+  def test_get_workspace_type_unspecified_on_getcwd_exception(self, mock_getcwd):
+    self.assertEqual(
+        tool_event_logger.get_workspace_type(),
+        tool_event_pb2.ToolEvent.WORKSPACE_TYPE_UNSPECIFIED,
+    )
+
+  @mock.patch.object(tool_event_logger, 'is_abfs_workspace', return_value=True)
+  def test_create_populates_workspace_type(self, mock_is_abfs):
+    logger = tool_event_logger.ToolEventLogger.create('test_tool')
+    self.assertEqual(logger.workspace_type, tool_event_pb2.ToolEvent.ABFS)
+
 
   def test_log_invocation_started(self):
     expected_invocation_started = tool_event_pb2.ToolEvent.InvocationStarted(

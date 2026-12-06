@@ -32,15 +32,24 @@ public class FlagValueList {
     }
 
     public boolean getBoolean(int index) {
+        if (index < 0 || index >= mHeader.mNumBooleanFlags) {
+            throw new AconfigStorageException("Flag value offset goes beyond the end of the boolean section.");
+        }
         return mReader.readByte(mHeader.mBooleanValueOffset + index) == 1;
+    }
+
+    public long getInt64(int index) {
+        if (mHeader.mVersion < 4) {
+            throw new AconfigStorageException("Integer flags are not supported in storage files prior to version 4");
+        }
+        if (index < 0 || index >= mHeader.mNumInt64Flags) {
+            throw new AconfigStorageException("Flag value offset goes beyond the end of the int section.");
+        }
+        return mReader.readLong(mHeader.mInt64ValueOffset + index * 8);
     }
 
     public Header getHeader() {
         return mHeader;
-    }
-
-    public int size() {
-        return mHeader.mNumFlags;
     }
 
     public static class Header {
@@ -49,8 +58,10 @@ public class FlagValueList {
         private String mContainer;
         private FileType mFileType;
         private int mFileSize;
-        private int mNumFlags;
+        private int mNumBooleanFlags;
         private int mBooleanValueOffset;
+        private int mNumInt64Flags;
+        private int mInt64ValueOffset;
 
         public static Header fromBytes(ByteBufferReader reader) {
             Header header = new Header();
@@ -58,8 +69,13 @@ public class FlagValueList {
             header.mContainer = reader.readString();
             header.mFileType = FileType.fromInt(reader.readByte());
             header.mFileSize = reader.readInt();
-            header.mNumFlags = reader.readInt();
+            header.mNumBooleanFlags = reader.readInt();
             header.mBooleanValueOffset = reader.readInt();
+
+            if (header.mVersion >= 4) {
+                header.mNumInt64Flags = reader.readInt();
+                header.mInt64ValueOffset = reader.readInt();
+            }
 
             if (header.mFileType != FileType.FLAG_VAL) {
                 throw new AconfigStorageException("binary file is not a flag value file");
@@ -85,11 +101,23 @@ public class FlagValueList {
         }
 
         public int getNumFlags() {
-            return mNumFlags;
+            return mNumBooleanFlags + mNumInt64Flags;
+        }
+
+        public int getNumBooleanFlags() {
+            return mNumBooleanFlags;
+        }
+
+        public int getNumInt64Flags() {
+            return mNumInt64Flags;
         }
 
         public int getBooleanValueOffset() {
             return mBooleanValueOffset;
+        }
+
+        public int getInt64ValueOffset() {
+            return mInt64ValueOffset;
         }
     }
 }

@@ -11,6 +11,16 @@ members = [
     "convert_finalized_flags",
     "finalize_non_api_flags",
     "exported_flag_check",
+    "aconfig_flags",
+    "mainline_beta_namespace_config",
 ]
 
 resolver = "2"
+
+[workspace.dependencies]
+memmap2 = { path = "../../../../external/rust/android-crates-io/crates/memmap2" }
+anyhow = { path = "../../../../external/rust/android-crates-io/crates/anyhow" }
+clap = { path = "../../../../external/rust/android-crates-io/crates/clap", features = ["derive"] }
+serde = { path = "../../../../external/rust/android-crates-io/crates/serde", features = ["derive"] }
+serde_json = { path = "../../../../external/rust/android-crates-io/crates/serde_json" }
+tinytemplate = { path = "../../../../external/rust/android-crates-io/crates/tinytemplate" }

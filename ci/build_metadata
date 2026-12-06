@@ -47,7 +47,8 @@ build/soong/bin/m dist ${TARGETS[@]} || exit $?
   # Allow file location override.
   : ${BROKEN_PRODUCTS_FILE:=vendor/google/build/broken_products_allowlist.txt}
   : ${BROKEN_PROJECTS_FILE:=vendor/google/build/broken_projects_rw_dirs.txt}
-  args=(--dist --intermediate-dir=${OUT_DIR}/soong/.intermediates/build/soong/scripts/product-configs --json --textproto)
+  args=(--dist --intermediate-dir=${OUT_DIR}/soong/.intermediates/build/soong/scripts/product-configs)
+  args+=(--expect-aconfig-value-set --json --textproto)
   if [[ -r ${BROKEN_PRODUCTS_FILE} ]]; then
       args+=(--skip-file "${BROKEN_PRODUCTS_FILE}")
   fi

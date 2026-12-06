@@ -31,7 +31,6 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
-/** @hide */
 @android.ravenwood.annotation.RavenwoodKeepWholeClass
 public class StorageFileProvider {
     /**
@@ -62,18 +61,15 @@ public class StorageFileProvider {
     private final String mMapPath;
     private final String mBootPath;
 
-    /** @hide */
     public static StorageFileProvider getDefaultProvider() {
         return DEFAULT_INSTANCE;
     }
 
-    /** @hide */
     public StorageFileProvider(String mapPath, String bootPath) {
         mMapPath = mapPath;
         mBootPath = bootPath;
     }
 
-    /** @hide */
     public List<String> listContainers(String[] excludes) {
         List<String> result = new ArrayList<>();
         Set<String> set = new HashSet<>(Arrays.asList(excludes));
@@ -112,20 +108,17 @@ public class StorageFileProvider {
         return Paths.get(path, RAVENWOOD_STORAGE_FILE + extension);
     }
 
-    /** @hide */
     public PackageTable getPackageTable(String container) {
         return PackageTable.fromBytes(
                 mapStorageFile(
                         buildPath(mMapPath, container, PMAP_FILE_EXT), FileType.PACKAGE_MAP));
     }
 
-    /** @hide */
     public FlagTable getFlagTable(String container) {
         return FlagTable.fromBytes(
                 mapStorageFile(buildPath(mMapPath, container, FMAP_FILE_EXT), FileType.FLAG_MAP));
     }
 
-    /** @hide */
     public FlagValueList getFlagValueList(String container) {
         return FlagValueList.fromBytes(
                 mapStorageFile(buildPath(mBootPath, container, VAL_FILE_EXT), FileType.FLAG_VAL));

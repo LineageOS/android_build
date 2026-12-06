@@ -15,6 +15,7 @@
 package {
     default_applicable_licenses: ["Android-Apache-2.0"],
     default_team: "trendy_team_build",
+    default_visibility: ["//build/make/tools/soong_api:__subpackages__"],
 }
 
 python_binary_host {
@@ -26,6 +27,15 @@ python_binary_host {
     libs: [
         "soong_api_client_python_lib",
         "libprotobuf-python",
+    ],
+    embedded_launcher: true,
+}
+
+python_binary_host {
+    name: "soong_api_audit_dups",
+    main: "soong_api_audit_dups.py",
+    srcs: [
+        "soong_api_audit_dups.py",
     ],
     embedded_launcher: true,
 }

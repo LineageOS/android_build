@@ -32,8 +32,8 @@
 #                                          v
 #                                      (all done)
 set -ex
-source "$(dirname "$0")"/common.sh
 source "$(dirname "$0")"/config.sh
+source "$(dirname "$0")"/common.sh
 
 function require_arg() {
     local arg="$1"
@@ -53,7 +53,7 @@ shift
 
 patch_dir=""
 mainline_sdks_dir=""
-build_server_target=""
+build_server_target="finalize-release-configs"
 build_server_id=""
 while [[ $# -gt 0 ]]; do
     case "$1" in
@@ -112,6 +112,7 @@ case "$command" in
         ;;
     finalize-release-configs)
         source "$(dirname "$0")"/finalize-release-configs.sh
+        generate_report
         ;;
 
     # finalization steps, including any previous steps
@@ -135,16 +136,16 @@ case "$command" in
         source "$(dirname "$0")"/finalize-platform-sdk.sh
         source "$(dirname "$0")"/finalize-ndk.sh
         source "$(dirname "$0")"/finalize-release-configs.sh
+        generate_report
         ;;
-
-    re-finalize-platform-sdk-with-deps)
+    re-finalize-platform-sdk)
         source "$(dirname "$0")"/re-finalize-platform-sdk-with-deps.sh
+        generate_report
         ;;
 
     # special commands
     download-patches)
         require_arg "--patch-dir" "patch_dir"
-        require_arg "--build-server-target" "build_server_target"
         download_patches_to_patchdir "$patch_dir" "$build_server_target" "$build_server_id"
         ;;
     apply-patches)

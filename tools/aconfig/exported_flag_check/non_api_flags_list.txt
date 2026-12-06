@@ -20,8 +20,8 @@ android.app.supervision.flags.enable_web_content_filters_screen
 android.app.supervision.flags.supervision_api
 android.app.supervision.flags.supervision_api_on_wear
 android.appwidget.flags.use_smaller_app_widget_system_radius
-android.bluetooth.platform.flags.autonomous_repairing_initiation
 android.bluetooth.platform.flags.bluetooth_pairing_hardening
+android.bluetooth.platform.flags.manage_bonds_by_transport
 android.bluetooth.platform.flags.strict_configuration_in_system_server
 android.car.feature.always_send_initial_value_event
 android.car.feature.android_b_vehicle_properties
@@ -57,6 +57,7 @@ android.car.feature.switch_user_ignoring_uxr
 android.car.feature.variable_update_rate
 android.car.feature.visible_background_user_restrictions
 android.companion.expand_app_streaming_role_permissions
+android.companion.extend_trusted_roles
 android.companion.new_association_builder
 android.companion.ongoing_perm_sync
 android.companion.virtualdevice.flags.camera_multiple_input_streams
@@ -98,7 +99,6 @@ android.media.tv.flags.hdmi_control_enhanced_behavior
 android.media.tv.flags.tif_extension_standardization
 android.media.tv.flags.tif_unbind_inactive_tis
 android.multiuser.enable_biometrics_to_unlock_private_space
-android.net.platform.flags.autonomous_repairing_initiation
 android.net.platform.flags.bluetooth_pairing_hardening
 // TODO(b/411372618): remove after sdk version ramp up for 25Q4
 android.net.platform.flags.connectivity_service_destroy_socket
@@ -114,6 +114,7 @@ android.os.battery_saver_supported_check_api
 android.os.network_time_uses_shared_memory
 android.os.profiling.persist_queue
 android.os.profiling.redaction_enabled
+android.permission.flags.allowlist_test_provider_enabled
 android.permission.flags.allow_host_permission_dialogs_on_virtual_devices
 android.permission.flags.device_aware_permissions_enabled
 android.permission.flags.device_policy_management_role_split_create_managed_profile_enabled
@@ -121,16 +122,17 @@ android.permission.flags.enable_all_sqlite_appops_accesses
 android.permission.flags.enable_otp_in_text_classifiers
 android.permission.flags.enable_sqlite_appops_accesses
 android.permission.flags.grant_read_blocked_numbers_to_system_ui_intelligence
+android.permission.flags.grant_secure_video_output_to_nearby_streaming
 android.permission.flags.location_bypass_privacy_dashboard_enabled
 android.permission.flags.location_permission_new_radio_buttons_enabled
 android.permission.flags.manage_default_notes_role_package_enabled
 android.permission.flags.new_default_app_confirmation_dialog_enabled
 android.permission.flags.note_op_batching_enabled
 android.permission.flags.permission_request_short_circuit_enabled
+android.permission.flags.permission_settings_button_preference_enabled
 android.permission.flags.rate_limit_batched_note_op_async_callbacks_enabled
 android.permission.flags.record_all_runtime_appops_sqlite
 android.permission.flags.sensitive_notification_app_protection
-android.permission.flags.skin_temp_oxygen_saturation_health_services_pregrant_enabled
 android.permission.flags.supervision_role_permission_update_enabled
 android.permission.flags.unknown_call_package_install_blocking_enabled
 android.permission.flags.unknown_call_setting_blocked_logging_enabled
@@ -145,6 +147,7 @@ android.service.autofill.fill_dialog_improvements_impl
 android.service.chooser.fix_resolver_memory_leak
 android.service.notification.redact_sensitive_notifications_big_text_style
 android.service.notification.redact_sensitive_notifications_from_untrusted_listeners
+android.service.personalcontext.ace_api_hint_insight_wrappers
 android.view.accessibility.a11y_is_visited_api
 android.view.accessibility.motion_event_observing
 android.view.contentcapture.flags.flush_after_each_frame
@@ -195,7 +198,6 @@ com.android.gms.flags.enable_optional_gms
 com.android.graphics.flags.icon_load_drawable_return_null_when_uri_decode_fails
 com.android.graphics.hwui.flags.animated_image_drawable_filter_bitmap
 com.android.graphics.surfaceflinger.flags.disable_synthetic_vsync_for_performance
-com.android.hardware.input.key_event_activity_detection
 com.android.hardware.input.manage_key_gestures
 com.android.healthfitness.flags.activity_intensity_db
 com.android.healthfitness.flags.add_missing_access_logs
@@ -305,6 +307,7 @@ com.android.system.virtualmachine.flags.terminal_gui_support
 com.android.system.virtualmachine.flags.terminal_storage_balloon
 com.android.tradeinmode.flags.enable_trade_in_mode
 com.android.tradeinmode.flags.trade_in_mode_2025q4
+com.android.webapp.flags.enable_web_app_service_by_default
 com.android.wifi.flags.network_provider_battery_charging_status
 com.android.wifi.flags.p2p_dialog2
 com.android.wifi.flags.shared_connectivity_broadcast_receiver_test_api

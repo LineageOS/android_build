@@ -1,0 +1,9 @@
+package com.android.aconfig.test;
+@android.annotation.Hide
+public interface FeatureFlags {
+
+    boolean memberFlag();
+
+    boolean nonGroupedFlag();
+
+}

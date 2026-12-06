@@ -12,8 +12,16 @@ ANDROID_CLANG_PREBUILTS := prebuilts/clang/host/$(HOST_PREBUILT_TAG)
 # Input variables:
 #   DUMP_MANY_VARS: the list of variable names.
 #   DUMP_VAR_PREFIX: an optional prefix of the variable name added to the output.
+#   DUMPVARS_OUT: Path for variables output.
 # The value is printed in parts because large variables like PRODUCT_PACKAGES
 # can exceed the maximum linux command line size
+ifneq (,$(DUMPVARS_OUT))
+define dump-vars-helper
+$(if $1,$(DUMP_VAR_PREFIX)$(firstword $1)='$($(firstword $1))'$(newline)$(call dump-vars-helper,$(wordlist 2,$(words $1),$1)))
+endef
+$(KATI_file_no_rerun >$(DUMPVARS_OUT),$(call dump-vars-helper,$(DUMP_MANY_VARS)))
+endif
+
 .PHONY: dump-many-vars
 dump-many-vars :
 	@$(foreach v, $(DUMP_MANY_VARS),\

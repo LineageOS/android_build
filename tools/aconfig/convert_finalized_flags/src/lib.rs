@@ -20,9 +20,9 @@
 //! There are also some helper functions for local building using cargo. These
 //! functions are only invoked via cargo for quick local testing and will not
 //! be used during actual soong building. They are marked as such.
-use anyhow::{anyhow, Result};
+use anyhow::{Result, anyhow};
 use serde::{Deserialize, Serialize};
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::io::{self, BufRead};
 use std::str::FromStr;
@@ -36,7 +36,7 @@ const SDK_INT_MULTIPLIER: u32 = 100_000;
 const MIN_SDK_INT_FULL: u32 = SDK_INT_MULTIPLIER * 36;
 
 /// Just the fully qualified flag name (package_name.flag_name).
-#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq, Hash)]
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq, PartialOrd, Ord)]
 pub struct FinalizedFlag {
     /// Name of the flag.
     pub flag_name: String,
@@ -45,7 +45,7 @@ pub struct FinalizedFlag {
 }
 
 /// API level check for the flag.
-#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq, Hash)]
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq, PartialOrd, Ord)]
 pub struct ApiLevel(pub u32);
 
 impl ApiLevel {
@@ -68,19 +68,16 @@ impl ApiLevel {
         ApiLevel(level)
     }
 
-    /// Returns the annotation to signal that calling this method is equvialent to
-    /// doing an sdk level check vs when this flag was finalized.
-    pub fn annotation(&self) -> String {
-        format!("@androidx.annotation.ChecksSdkIntAtLeast(api={})", self.0)
-    }
-
     /// Returns the string condition to check if the flag is finalized on device
     /// in Java.
     pub fn conditional(&self) -> String {
         if self.0 < SDK_INT_MULTIPLIER {
             format!("Build.VERSION.SDK_INT >= {}", self.0)
         } else if self.0 < MIN_SDK_INT_FULL {
-            panic!("Invalid SDK level ({}) - greater than the multiplier but less than the supported level.", self.0);
+            panic!(
+                "Invalid SDK level ({}) - greater than the multiplier but less than the supported level.",
+                self.0
+            );
         } else {
             format!("Build.VERSION.SDK_INT >= 36 && Build.VERSION.SDK_INT_FULL >= {}", self.0)
         }
@@ -111,12 +108,12 @@ impl FromStr for ApiLevel {
 
 /// Contains all flags finalized for a given API level.
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq, Default)]
-pub struct FinalizedFlagMap(HashMap<ApiLevel, HashSet<FinalizedFlag>>);
+pub struct FinalizedFlagMap(BTreeMap<ApiLevel, BTreeSet<FinalizedFlag>>);
 
 impl FinalizedFlagMap {
     /// Creates a new, empty instance.
     pub fn new() -> Self {
-        Self(HashMap::new())
+        Self(BTreeMap::new())
     }
 
     /// Convenience method for is_empty on the underlying map.

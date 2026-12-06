@@ -18,13 +18,14 @@ import base64
 import io
 import os.path
 import zipfile
+from unittest.mock import patch
 
 import common
 import test_utils
 from sign_target_files_apks import (
-    CheckApkAndApexKeysAvailable, EditTags, GetApkFileInfo, ParseAvbInfo,
-    ReadApexKeysInfo, ReplaceCerts, RewriteAvbProps, RewriteProps,
-    WriteOtacerts)
+    BuildVendorPartitions, CheckApkAndApexKeysAvailable, EditTags,
+    GetApkFileInfo, ReadApexKeysInfo, ReplaceCerts,
+    RewriteAvbProps, RewriteProps, WriteOtacerts)
 
 
 class SignTargetFilesApksTest(test_utils.ReleaseToolsTestCase):
@@ -231,14 +232,12 @@ name="apex.apexd_test_different_app.apex" public_key="system/apex/apexd/apexd_te
         os.path.join(self.testdata_dir, 'testkey.x509.pem'),
     ]
     entry_name = 'SYSTEM/etc/security/otacerts.zip'
-    output_file = common.MakeTempFile(suffix='.zip')
-    with zipfile.ZipFile(output_file, 'w', allowZip64=True) as output_zip:
-      WriteOtacerts(output_zip, entry_name, certs)
-    with zipfile.ZipFile(output_file) as input_zip:
-      self.assertIn(entry_name, input_zip.namelist())
-      otacerts_file = io.BytesIO(input_zip.read(entry_name))
-      with zipfile.ZipFile(otacerts_file) as otacerts_zip:
-        self.assertEqual(3, len(otacerts_zip.namelist()))
+    output_dir = common.MakeTempDir()
+    WriteOtacerts(output_dir, entry_name, certs)
+    otacerts_path = os.path.join(output_dir, entry_name)
+    self.assertTrue(os.path.exists(otacerts_path))
+    with zipfile.ZipFile(otacerts_path) as otacerts_zip:
+      self.assertEqual(3, len(otacerts_zip.namelist()))
 
   def test_CheckApkAndApexKeysAvailable(self):
     input_file = common.MakeTempFile(suffix='.zip')
@@ -514,7 +513,7 @@ name="apex.apexd_test_different_app.apex" public_key="system/apex/apexd/apexd_te
             'build/make/target/product/security/testkey', None),
         }, keys_info)
 
-  def test_ReadApexKeysInfo_presignedKeys(self):
+  def test_ReadApexKeysInfo_presignedKeys_duplicate(self):
     apex_keys = self.APEX_KEYS_TXT + (
         'name="apex.apexd_test_different_app2.apex" '
         'private_key="PRESIGNED" '
@@ -537,3 +536,28 @@ name="apex.apexd_test_different_app.apex" public_key="system/apex/apexd/apexd_te
             'build/make/target/product/security/testkey', None),
         }, keys_info)
 
+  @patch('common.RunAndCheckOutput')
+  def test_BuildVendorPartitions(self, mock_run):
+    common.OPTIONS.vendor_partitions = {"vendor"}
+    common.OPTIONS.vendor_otatools = "some_path"
+    common.OPTIONS.rebuild_recovery = False
+    common.OPTIONS.key_map = {}
+
+    # Test with a directory (should succeed)
+    tf_dir = common.MakeTempDir()
+    os.makedirs(os.path.join(tf_dir, "META"))
+    os.makedirs(os.path.join(tf_dir, "VENDOR"))
+    with open(os.path.join(tf_dir, "META/misc_info.txt"), "w") as f:
+      f.write("some_key=some_value\n")
+
+    # We need to mock WriteOutputFile as well to avoid more FileNotFoundError
+    with patch('sign_target_files_apks.WriteOutputFile'):
+      BuildVendorPartitions(tf_dir)
+    self.assertTrue(mock_run.called)
+
+    # Test with a file (should fail)
+    dummy_zip = common.MakeTempFile(suffix=".zip")
+    with open(dummy_zip, "w") as f:
+      f.write("dummy")
+    with self.assertRaises(FileNotFoundError):
+      BuildVendorPartitions(dummy_zip)

@@ -87,10 +87,7 @@ class TestDiscoveryAgent:
           and data[self._TRADEFED_NO_POSSIBLE_TEST_DISCOVERY_KEY]
       ):
         raise TestDiscoveryError("No possible test discovery")
-      if (
-          data[self._TRADEFED_TEST_ZIP_REGEXES_LIST_KEY] is None
-          or data[self._TRADEFED_TEST_ZIP_REGEXES_LIST_KEY] is []
-      ):
+      if data.get(self._TRADEFED_TEST_ZIP_REGEXES_LIST_KEY) is None:
         raise TestDiscoveryError("No test zip regexes returned")
       return data[self._TRADEFED_TEST_ZIP_REGEXES_LIST_KEY]
 
@@ -140,10 +137,7 @@ class TestDiscoveryAgent:
           and data[self._TRADEFED_NO_POSSIBLE_TEST_DISCOVERY_KEY]
       ):
         raise TestDiscoveryError("No possible test discovery")
-      if (
-          data[self._TRADEFED_TEST_MODULES_LIST_KEY] is None
-          or data[self._TRADEFED_TEST_MODULES_LIST_KEY] is []
-      ):
+      if data.get(self._TRADEFED_TEST_MODULES_LIST_KEY) is None:
         raise TestDiscoveryError("No test modules returned")
       return (
           data[self._TRADEFED_TEST_MODULES_LIST_KEY],

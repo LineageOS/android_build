@@ -30,6 +30,46 @@ from proto import tool_event_pb2
 LOG_SOURCE = 2395
 
 
+def is_abfs_workspace(cwd: str) -> bool:
+  """Returns True if cwd or any parent directory contains a .abfs.ws marker."""
+  cur = os.path.abspath(cwd)
+  while True:
+    if os.path.exists(os.path.join(cur, '.abfs.ws')):
+      return True
+    parent = os.path.dirname(cur)
+    if parent == cur:
+      return False
+    cur = parent
+
+
+def is_repo_workspace(cwd: str) -> bool:
+  """Returns True if cwd or any parent directory contains a .repo folder."""
+  cur = os.path.abspath(cwd)
+  while True:
+    if os.path.isdir(os.path.join(cur, '.repo')):
+      return True
+    parent = os.path.dirname(cur)
+    if parent == cur:
+      return False
+    cur = parent
+
+
+def get_workspace_type() -> int:
+  """Determines the workspace type of the current environment."""
+  try:
+    cwd = os.getcwd()
+    if is_abfs_workspace(cwd):
+      return tool_event_pb2.ToolEvent.ABFS
+    if cwd.startswith('/google/cog/'):
+      return tool_event_pb2.ToolEvent.COG
+    if is_repo_workspace(cwd):
+      return tool_event_pb2.ToolEvent.LOCAL_GIT
+  except Exception:
+    pass
+
+  return tool_event_pb2.ToolEvent.WORKSPACE_TYPE_UNSPECIFIED
+
+
 class ToolEventLogger:
   """Logs tool events to Sawmill through Clearcut."""
 
@@ -43,6 +83,7 @@ class ToolEventLogger:
       platform_version: str,
       python_version: str,
       client: clearcut_client.Clearcut,
+      workspace_type: int = tool_event_pb2.ToolEvent.WORKSPACE_TYPE_UNSPECIFIED,
   ):
     self.tool_tag = tool_tag
     self.invocation_id = invocation_id
@@ -51,6 +92,7 @@ class ToolEventLogger:
     self.source_root = source_root
     self.platform_version = platform_version
     self.python_version = python_version
+    self.workspace_type = workspace_type
     self._clearcut_client = client
 
   @classmethod
@@ -64,6 +106,7 @@ class ToolEventLogger:
         platform_version=platform.platform(),
         python_version=platform.python_version(),
         client=clearcut_client.Clearcut(LOG_SOURCE),
+        workspace_type=get_workspace_type(),
     )
 
   def __enter__(self):
@@ -108,13 +151,28 @@ class ToolEventLogger:
     logging.debug('Sending events to Clearcut.')
     self._clearcut_client.flush_events()
 
+  # Checks if caller is agent (jetski, gemini-cli) or human.
+  # go/invoker-info is used as a heuristic for case when alint is invoked by an agent.
+  def _is_agent_invocation(self) -> tuple[tool_event_pb2.ToolEvent.Caller, str]:
+    invoker_name = os.environ.get('INVOKER_INFO_NAME')
+    trajectory_id = os.environ.get('INVOKER_INFO_SESSION_ID')
+    if invoker_name is not None and (
+        'jetski' in invoker_name or 'gemini' in invoker_name
+    ):
+      return tool_event_pb2.ToolEvent.AGENT, trajectory_id
+    return tool_event_pb2.ToolEvent.HUMAN, None
+
   def _create_tool_event(self):
+    caller, session_id = self._is_agent_invocation()
     return tool_event_pb2.ToolEvent(
         tool_tag=self.tool_tag,
         invocation_id=self.invocation_id,
         user_name=self.user_name,
         host_name=self.host_name,
         source_root=self.source_root,
+        caller=caller,
+        session_id=session_id,
+        workspace_type=self.workspace_type,
     )
 
   def _log_clearcut_event(
@@ -195,6 +253,12 @@ def create_arg_parser():
       help='Dry run the tool event logger if set.',
   )
 
+  parser.add_argument(
+      '--debug',
+      action='store_true',
+      help='Enable debug logging to a temp file.',
+  )
+
   return parser
 
 
@@ -213,6 +277,9 @@ def configure_logging():
 def main(argv: list[str]):
   args = create_arg_parser().parse_args(argv[1:])
 
+  if args.debug:
+    configure_logging()
+
   if args.dry_run:
     logging.debug('This is a dry run.')
     return
@@ -229,5 +296,4 @@ def main(argv: list[str]):
 
 
 if __name__ == '__main__':
-  configure_logging()
   main(sys.argv)

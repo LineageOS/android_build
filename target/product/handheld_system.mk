@@ -17,14 +17,14 @@
 # This makefile contains the system partition contents for
 # a generic phone or tablet device. Only add something here if
 # it definitely doesn't belong on other types of devices (if it
-# does, use base_vendor.mk).
+# does, use base_system.mk).
 $(call inherit-product, $(SRC_TARGET_DIR)/product/media_system.mk)
 $(call inherit-product-if-exists, frameworks/base/data/fonts/fonts.mk)
-$(call inherit-product-if-exists, external/google-fonts/dancing-script/fonts.mk)
-$(call inherit-product-if-exists, external/google-fonts/carrois-gothic-sc/fonts.mk)
-$(call inherit-product-if-exists, external/google-fonts/coming-soon/fonts.mk)
-$(call inherit-product-if-exists, external/google-fonts/cutive-mono/fonts.mk)
-$(call inherit-product-if-exists, external/google-fonts/source-sans-pro/fonts.mk)
+$(call inherit-product-if-exists, external/gf-fonts/dancingscript/fonts.mk)
+$(call inherit-product-if-exists, external/gf-fonts/carroisgothicsc/fonts.mk)
+$(call inherit-product-if-exists, external/gf-fonts/comingsoon/fonts.mk)
+$(call inherit-product-if-exists, external/gf-fonts/cutivemono/fonts.mk)
+$(call inherit-product-if-exists, external/gf-fonts/sourcesanspro/fonts.mk)
 $(call inherit-product-if-exists, external/noto-fonts/fonts.mk)
 $(call inherit-product-if-exists, external/roboto-fonts/fonts.mk)
 $(call inherit-product-if-exists, external/roboto-flex-fonts/fonts.mk)
@@ -33,6 +33,11 @@ $(call inherit-product-if-exists, external/hyphenation-patterns/patterns.mk)
 $(call inherit-product-if-exists, frameworks/base/data/keyboards/keyboards.mk)
 $(call inherit-product-if-exists, frameworks/webview/chromium/chromium.mk)
 
+# When adding a module to this block, you must also add it to the deps of the
+# `system_image_defaults` module in target/product/generic/Android.bp.
+# See tools/filelistdiff/README.md for more details.
+#
+# LINT.IfChange
 PRODUCT_PACKAGES += \
     android.software.window_magnification.prebuilt.xml \
     BasicDreams \
@@ -48,7 +53,6 @@ PRODUCT_PACKAGES += \
     CredentialManager \
     DeviceAsWebcam \
     DeviceDiagnostics \
-    DocumentsUI \
     DownloadProviderUi \
     EasterEgg \
     ExternalStorageProvider \
@@ -67,7 +71,6 @@ PRODUCT_PACKAGES += \
     PrivateSpace \
     ProxyHandler \
     screenrecord \
-    SecureElement \
     SharedStorageBackup \
     SimAppDialog \
     TeleService \
@@ -75,12 +78,25 @@ PRODUCT_PACKAGES += \
     VpnDialogs \
     vr \
 
+ifneq ($(RELEASE_NATIVE_OMAPI),true)
+ifneq ($(RELEASE_NATIVE_OMAPI_CUTTLEFISH),true)
+PRODUCT_PACKAGES += SecureElement
+endif
+endif
+
 ifeq ($(RELEASE_ACONFIG_INCLUDE_CONTACTS_PICKER_APP),true)
   PRODUCT_PACKAGES += ContactsPicker
 endif
 
 ifeq ($(RELEASE_ACONFIG_INCLUDE_EYE_DROPPER_APP),true)
   PRODUCT_PACKAGES += EyeDropper
+endif
+
+# DocumentsUI is the legacy file manager, but it should not be added
+# if the Files apex is part of this release.
+# Its either com.android.files apex, or DocumentsUI, never both.
+ifneq ($(RELEASE_FILES_MODULE),true)
+ PRODUCT_PACKAGES += DocumentsUI
 endif
 
 # Choose the correct products based on HSUM status
@@ -123,11 +139,8 @@ endif
 
 PRODUCT_PACKAGES += framework-audio_effects.xml
 
-PRODUCT_VENDOR_PROPERTIES += \
-    ro.carrier?=unknown \
-    ro.config.notification_sound?=OnTheHunt.ogg \
-    ro.config.alarm_alert?=Alarm_Classic.ogg
-
 # Traceur for debug only
 PRODUCT_PACKAGES_ENG += \
     Traceur
+
+# LINT.ThenChange(/target/product/generic/Android.bp)

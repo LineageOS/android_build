@@ -25,7 +25,7 @@ mod storage;
 use commands::Input;
 use convert_finalized_flags::FinalizedFlagMap;
 
-use anyhow::{anyhow, Context, Result};
+use anyhow::{Context, Result, anyhow};
 use std::env;
 use std::fs;
 use std::fs::File;
@@ -120,6 +120,7 @@ fn main() -> Result<()> {
             cache_out_path,
             mainline_beta_namespace_config,
             force_read_only,
+            group_caches,
         } => {
             let extended_permissions_options = commands::ExtendedPermissionsOptions {
                 default_permission,
@@ -136,7 +137,9 @@ fn main() -> Result<()> {
                 open_zero_or_more_files(&declarations)?, // declarations
                 open_zero_or_more_files(&values)?,       // values
                 config_input,
+                open_zero_or_more_files(&group_caches)?, // group_caches
                 extended_permissions_options,
+                cfg!(enable_int_flag),
             )
             .context("failed to create cache")?;
             write_output_to_file_or_stdout(&cache_out_path, &output)?;
@@ -147,6 +150,7 @@ fn main() -> Result<()> {
             mode,
             single_exported_file,
             allow_impl_interface_removal,
+            package,
         } => {
             let finalized_flags = load_finalized_flags()?;
             let generated_files = commands::create_java_lib(
@@ -154,33 +158,44 @@ fn main() -> Result<()> {
                 mode,
                 single_exported_file,
                 allow_impl_interface_removal,
+                &package,
                 finalized_flags,
             )
             .context("failed to create java lib")?;
             write_output_files_relative_to_dir(&out_dir, &generated_files)?;
         }
-        cli_parser::ParsedCommand::CreateCppLib { cache_path, out_dir, mode } => {
+        cli_parser::ParsedCommand::CreateCppLib { cache_path, out_dir, mode, package } => {
             let generated_files = commands::create_cpp_lib(
                 open_single_file(&cache_path)?, // cache,
                 mode,
+                &package,
             )
             .context("failed to create cpp lib")?;
             write_output_files_relative_to_dir(&out_dir, &generated_files)?;
         }
-        cli_parser::ParsedCommand::CreateRustLib { cache_path, out_dir, mode } => {
+        cli_parser::ParsedCommand::CreateRustLib { cache_path, out_dir, mode, package } => {
             let generated_file = commands::create_rust_lib(
-                open_single_file(&cache_path)?, // cach
+                open_single_file(&cache_path)?, // cache
                 mode,
+                &package,
             )
             .context("failed to create rust lib")?;
             write_output_files_relative_to_dir(&out_dir, &[generated_file])?;
         }
-        cli_parser::ParsedCommand::DumpCache { cache_paths, format, filters, dedup, out_path } => {
+        cli_parser::ParsedCommand::DumpCache {
+            cache_paths,
+            format,
+            filters,
+            dedup,
+            verify_groups,
+            out_path,
+        } => {
             let output = commands::dump_parsed_flags(
                 open_zero_or_more_files(&cache_paths)?,
                 format,
                 &filters,
                 dedup,
+                verify_groups,
             )?;
             write_output_to_file_or_stdout(&out_path, &output)?;
         }

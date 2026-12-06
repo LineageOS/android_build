@@ -401,11 +401,6 @@ android_filesystem_defaults {
         ///////////////////////////////////////////
         "androidx.window.extensions",
         "androidx.window.sidecar",
-
-        ///////////////////////////////////////////
-        // base_system
-        ///////////////////////////////////////////
-        "charger",
     ] + select(release_flag("RELEASE_REMOVE_APPFUNCTION_SIDECAR"), {
         true: [],
         default: [
@@ -417,6 +412,17 @@ android_filesystem_defaults {
         default: [
             "wificond",
         ],
+    }) + select(release_flag("RELEASE_SAFETY_EVALUATOR_EXTENSION"), {
+        true: [
+            "com.android.extensions.safetyevaluator",
+            "safetyevaluator.extension.xml",
+        ],
+        default: [],
+    }) + select(release_flag("RELEASE_PACKAGE_COMPUTER_CONTROL"), {
+        true: [
+            "com.android.extensions.computercontrol",
+        ],
+        default: [],
     }),
 }
 
@@ -424,15 +430,8 @@ android_filesystem_defaults {
     name: "product_image_defaults",
     deps: [
         ///////////////////////////////////////////
-        // media_product
-        ///////////////////////////////////////////
-        "webview",
-        "preinstalled-packages-media-product.xml",
-        ///////////////////////////////////////////
         // base_product
         ///////////////////////////////////////////
-
-        // Base modules and settings for the product partition.
         "build_flag_product",
         "fs_config_dirs_product",
         "fs_config_files_product",
@@ -444,6 +443,13 @@ android_filesystem_defaults {
         "selinux_policy_product",
         "product-build.prop",
         "com.android.hardware.biometrics.fingerprint.virtual",
+        "preinstalled-packages-base-product.xml",
+
+        ///////////////////////////////////////////
+        // media_product
+        ///////////////////////////////////////////
+        "webview",
+        "preinstalled-packages-media-product.xml",
 
         // AUDIO
         "frameworks_sounds",
@@ -573,12 +579,12 @@ system_image_defaults {
         "cmd",
         "content",
         "cppreopts.sh", // generic_system
+        "cpustatsd",
         "credstore",
         "debuggerd",
         "device_config",
         "dirty-image-objects",
         "dmctl",
-        "dmesgd",
         "dnsmasq",
         "dpm",
         "dump.erofs",
@@ -633,6 +639,7 @@ system_image_defaults {
         "keystore2",
         "ld.mc",
         "llkd", // base_system
+        "llndk.libraries.txt",
         "lmkd", // base_system
         "locksettings", // base_system
         "logcat", // base_system
@@ -640,7 +647,6 @@ system_image_defaults {
         "lpdump", // base_system
         "lshal", // base_system
         "make_f2fs", // media_system
-        "mdnsd", // base_system
         "media_profiles_V1_0.dtd", // base_system
         "mediacodec.policy", // base_system
         "mediacodeclist_generator", // base_system
@@ -678,6 +684,9 @@ system_image_defaults {
         "preloaded-classes", // ok
         "privapp-permissions-platform.xml", // base_system
         "prng_seeder", // base_system
+        "profcollectctl", // base_system
+        "profcollectd", // base_system
+        "openxr_active_runtime.json",
         "public.libraries.android.txt",
         "recovery-persist", // base_system
         "recovery-refresh", // generic_system
@@ -728,6 +737,14 @@ system_image_defaults {
             "omapi",
         ],
         default: [],
+    }) +
+    // Include omapi daemon in system_image_defaults when any target-isolated
+    // flag (e.g. RELEASE_NATIVE_OMAPI_{SOMETHING}) is enabled.
+    select(release_flag("RELEASE_NATIVE_OMAPI_CUTTLEFISH"), {
+        true: [
+            "omapi",
+        ],
+        default: [],
     }) + select(release_flag("RELEASE_PLATFORM_VERSION_CODENAME"), {
         "REL": [],
         default: [
@@ -760,8 +777,6 @@ system_image_defaults {
             "ot-ctl",
             "overlay_remounter",
             "procrank",
-            "profcollectctl",
-            "profcollectd",
             "record_binder",
             "sanitizer-status",
             "servicedispatcher",
@@ -818,6 +833,9 @@ system_image_defaults {
         ],
         default: [
         ],
+    }) + select(release_flag("RELEASE_DMESGD_RUST_BACKEND"), {
+        true: ["dmesgd_rust"],
+        default: ["dmesgd"],
     }),
     multilib: {
         common: {
@@ -840,7 +858,6 @@ system_image_defaults {
                 "CredentialManager", // handheld_system
                 "DeviceAsWebcam", // handheld_system
                 "DeviceDiagnostics", // handheld_system - internal
-                "DocumentsUI", // handheld_system
                 "DownloadProvider", // base_system
                 "DownloadProviderUi", // handheld_system
                 "DynamicSystemInstallationService", // base_system
@@ -899,6 +916,7 @@ system_image_defaults {
                 "com.android.mediadrm.signer", // media_system
                 "com.android.nfc_extras", // ok
                 "com.android.nfcservices", // base_system (RELEASE_PACKAGE_NFC_STACK != NfcNci)
+                "com.android.telephonycore", // base_system
                 "dex_bootjars",
                 "ext", // from runtime_libart
                 "framework-graphics", // base_system
@@ -911,7 +929,6 @@ system_image_defaults {
                 "ims-common", // base_system
                 "init_system", // base_system
                 "javax.obex", // base_system
-                "llndk.libraries.txt", //ok
                 "org.apache.http.legacy", // base_system
                 "perfetto-extras", // system
                 "sanitizer.libraries.txt", // base_system
@@ -923,9 +940,14 @@ system_image_defaults {
                 "telephony-common", // libs from TeleService
                 "voip-common", // base_system
                 "wificond_compat_symlink_module", // base_system
-            ] + select(release_flag("RELEASE_NATIVE_OMAPI"), {
-                true: [],
-                default: [
+                "framework-conscrypt-nsc",
+            ] + select((
+                release_flag("RELEASE_NATIVE_OMAPI"),
+                release_flag("RELEASE_NATIVE_OMAPI_CUTTLEFISH"),
+            ), {
+                (true, default): [],
+                (default, true): [],
+                (default, default): [
                     "SecureElement", // handheld_system
                 ],
             }) + select(release_flag("RELEASE_ONDEVICE_INTELLIGENCE_MODULE"), {
@@ -945,13 +967,6 @@ system_image_defaults {
                     "com.android.uprobestats", // base_system (RELEASE_UPROBESTATS_MODULE)
                 ],
                 default: [],
-            }) + select(release_flag("RELEASE_TELEPHONY_MODULE"), {
-                true: [
-                    "com.android.telephonycore", // base_system (RELEASE_TELEPHONY_MODULE)
-                ],
-                default: [
-                    "framework-platformtelephony",
-                ],
             }) + select(release_flag("RELEASE_ACONFIG_INCLUDE_CONTACTS_PICKER_APP"), {
                 true: [
                     "ContactsPicker", // handheld_system (RELEASE_ACONFIG_INCLUDE_CONTACTS_PICKER_APP)
@@ -972,13 +987,6 @@ system_image_defaults {
                     "EyeDropper", // handheld_system (RELEASE_ACONFIG_INCLUDE_EYE_DROPPER_APP)
                 ],
                 default: [],
-            }) + select(release_flag("RELEASE_CONSCRYPT_NSC"), {
-                true: [
-                    "framework-conscrypt-nsc",
-                ],
-                default: [
-                    "framework-network-security-config", // base_system
-                ],
             }) + select(release_flag("RELEASE_TELECOM_MAINLINE_MODULE"), {
                 true: [
                     "TelecomShim", // handheld_system
@@ -1011,6 +1019,13 @@ system_image_defaults {
                 ],
                 default: [
                     "com.android.runtime", // base_system
+                ],
+            }) + select(release_flag("RELEASE_FILES_MODULE"), {
+                true: [
+                    "com.android.files", // base_system
+                ],
+                default: [
+                    "DocumentsUI", // handheld_system
                 ],
             }),
         },
@@ -1045,6 +1060,7 @@ system_image_defaults {
                 "libGLESv3", // base_system
                 "libOpenMAXAL", // base_system
                 "libOpenSLES", // base_system
+                "libopenxr", // base_system
                 "libaaudio", // base_system
                 "libalarm_jni", // base_system
                 "libamidi", // base_system
@@ -1077,6 +1093,7 @@ system_image_defaults {
                 "libgui", // base_system
                 "libhardware", // base_system
                 "libhardware_legacy", // base_system
+                "libhid_jni", // base_system
                 "libhidltransport", // generic_system
                 "libhwbinder", // generic_system
                 "libinput", // base_system
@@ -1108,7 +1125,6 @@ system_image_defaults {
                 "librtp_jni", // base_system
                 "libsensorservice", // base_system
                 "libsfplugin_ccodec", // base_system
-                "libskia", // base_system
                 "libsonic", // base_system
                 "libsonivox", // base_system
                 "libsoundpool", // base_system
@@ -1128,6 +1144,7 @@ system_image_defaults {
                 "libwebviewchromium_loader", // media_system
                 "libwebviewchromium_plat_support", // media_system
                 "libwilhelm", // base_system
+                "libwrapfd", // base_system
                 "linker", // base_system
             ] + select(soong_config_variable("ANDROID", "TARGET_DYNAMIC_64_32_DRMSERVER"), {
                 "true": ["drmserver"],
@@ -1154,6 +1171,11 @@ system_image_defaults {
             }) + select(release_flag("RELEASE_NPUMANAGER_MODULE"), {
                 true: [
                     "libnpumanager", // base_system (RELEASE_NPUMANAGER_MODULE)
+                ],
+                default: [],
+            }) + select(release_flag("RELEASE_ZYGOTE_AWARE_PAGE_TABLE_SHARING"), {
+                true: [
+                    "libzygote_bundle",
                 ],
                 default: [],
             }),

@@ -23,6 +23,7 @@ package {
 java_library {
     name: "statslog_aconfig_java_stubs",
     srcs: ["stubs/**/*.java"],
+    visibility: ["//visibility:private"],
     sdk_version: "core_current",
     system_modules: "none",
     host_supported: true,
@@ -30,33 +31,79 @@ java_library {
 }
 
 genrule {
-    name: "statslog-aconfig-java-gen-platform",
+    name: "statslog_aconfig_header.rs",
     tools: ["stats-log-api-gen"],
-    cmd: "$(location stats-log-api-gen) --java $(out) --module aconfig " +
-        "--javaPackage android.aconfig.statslog --javaClass AconfigStatsLog",
-    out: ["android/aconfig/statslog/AconfigStatsLog.java"],
+    cmd: "$(location stats-log-api-gen) --module aconfig --rustHeaderCrate statslog_aconfig_rust_header --rustHeader $(genDir)/statslog_aconfig_header.rs",
+    out: ["statslog_aconfig_header.rs"],
 }
 
-java_library {
+rust_library {
+    name: "libstatslog_aconfig_rust_header",
+    crate_name: "statslog_aconfig_rust_header",
+    srcs: [
+        "statslog_header_wrapper.rs",
+        ":statslog_aconfig_header.rs",
+    ],
+    rustlibs: [
+        "libstatspull_bindgen",
+        "libthiserror",
+    ],
+    flags: [
+        "-A clippy::needless-lifetimes",
+    ],
+    apex_available: [
+        "//apex_available:platform",
+        "//apex_available:anyapex",
+    ],
+    min_sdk_version: "29",
+}
+
+genrule {
+    name: "statslog_aconfig.rs",
+    tools: ["stats-log-api-gen"],
+    cmd: "$(location stats-log-api-gen) --module aconfig --rustHeaderCrate statslog_aconfig_rust_header --rust $(genDir)/statslog_aconfig.rs",
+    out: [
+        "statslog_aconfig.rs",
+    ],
+}
+
+rust_library {
+    name: "libstatslog_aconfig_rust",
+    crate_name: "statslog_aconfig_rust",
+    srcs: [
+        "statslog_wrapper.rs",
+        ":statslog_aconfig.rs",
+    ],
+    rustlibs: [
+        "libstatslog_aconfig_rust_header",
+        "libstatspull_bindgen",
+    ],
+    flags: [
+        "-A clippy::needless-lifetimes",
+    ],
+    apex_available: [
+        "//apex_available:platform",
+        "//apex_available:anyapex",
+    ],
+    min_sdk_version: "29",
+}
+
+java_stats_log_library {
     name: "libstatslog_aconfig_java_platform",
-    srcs: [":statslog-aconfig-java-gen-platform"],
+    module_name: "aconfig",
+    package_name: "android.aconfig.statslog",
+    class_name: "AconfigStatsLog",
     libs: ["statslog_aconfig_java_stubs"],
     sdk_version: "core_current",
     system_modules: "none",
     host_supported: true,
 }
 
-genrule {
-    name: "statslog-aconfig-java-gen-mainline",
-    tools: ["stats-log-api-gen"],
-    cmd: "$(location stats-log-api-gen) --java $(out) --module aconfig " +
-        "--javaPackage android.os.flagging.statslog --javaClass AconfigStatsLog",
-    out: ["android/os/flagging/statslog/AconfigStatsLog.java"],
-}
-
-java_library {
+java_stats_log_library {
     name: "libstatslog_aconfig_java_mainline",
-    srcs: [":statslog-aconfig-java-gen-mainline"],
+    module_name: "aconfig",
+    package_name: "android.os.flagging.statslog",
+    class_name: "AconfigStatsLog",
     libs: ["statslog_aconfig_java_stubs"],
     sdk_version: "core_current",
     system_modules: "none",

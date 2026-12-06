@@ -12,8 +12,9 @@ rust_defaults {
     srcs: [
         ":finalized_flags_record.json",
         "templates/*.template",
-
+        "src/**/*.rs",
     ],
+    use_expansive_default_srcs: false,
     rustlibs: [
         "libaconfig_protos",
         "libanyhow",
@@ -27,28 +28,16 @@ rust_defaults {
         "libconvert_finalized_flags",
         "libwalkdir",
     ],
-    cfgs: select(release_flag("RELEASE_ACONFIG_FINGERPRINT_RUST"), {
-        true: ["enable_fingerprint_rust"],
+    cfgs: select(release_flag("RELEASE_ACONFIG_FINGERPRINT_CPP"), {
+        true: ["enable_fingerprint_cpp"],
         default: [],
     }) +
-        select(release_flag("RELEASE_ACONFIG_FINGERPRINT_CPP"), {
-            true: ["enable_fingerprint_cpp"],
-            default: [],
-        }) +
-        select(release_flag("RELEASE_JARJAR_FLAGS_IN_FRAMEWORK"), {
-            true: ["enable_jarjar_flags_in_framwork"],
-            default: [],
-        }) +
-        select(release_flag("RELEASE_ACONFIG_OPTIMIZE_READ_ONLY_JAVA"), {
-            true: ["optimize_read_only_java"],
-            default: [],
-        }) +
         select(release_flag("RELEASE_ACONFIG_PARSE_V4"), {
             true: ["enable_parse_v4"],
             default: [],
         }) +
-        select(release_flag("RELEASE_ACONFIG_DEFAULT_ALLOW_JAVA_IMPL_INTERFACE_REMOVAL"), {
-            true: ["default_allow_java_impl_interface_removal"],
+        select(release_flag("RELEASE_ACONFIG_FINALIZE_INTERNAL_MODE"), {
+            true: ["finalize_internal_mode"],
             default: [],
         }) +
         select(release_flag("RELEASE_ACONFIG_ENABLE_INT_FLAG"), {
@@ -58,11 +47,7 @@ rust_defaults {
     features: select(release_flag("RELEASE_ACONFIG_DEFAULT_EXPORTED_READS_TO_DISABLED"), {
         true: ["default_exported_reads_to_disabled"],
         default: [],
-    }) +
-        select(release_flag("RELEASE_ACONFIG_GENERATE_CHECKS_SDK_ANNOTATION"), {
-            true: ["generate_checks_sdk_annotation"],
-            default: [],
-        }),
+    }),
 }
 
 rust_binary_host {
@@ -87,6 +72,8 @@ rust_test_host {
     test_suites: ["general-tests"],
     data: [
         "tests/golden/java/**/*.java.golden",
+        "tests/golden/cpp/**/*.golden",
+        "tests/golden/rust/**/*.golden",
     ],
 }
 
@@ -102,7 +89,10 @@ aconfig_declarations {
     name: "aconfig.test.flags",
     package: "com.android.aconfig.test",
     container: "system",
-    srcs: ["tests/test.aconfig"],
+    srcs: ["tests/test.aconfig"] + select(release_flag("RELEASE_ACONFIG_ENABLE_INT_FLAG"), {
+        true: ["tests/test_int.aconfig"],
+        default: [],
+    }),
 }
 
 aconfig_declarations {
@@ -385,4 +375,320 @@ rust_test {
         "libaconfig_test_rust_library_with_force_read_only_mode",
     ],
     test_suites: ["general-tests"],
+}
+
+// E2E Grouping Integration Tests
+
+aconfig_declarations {
+    name: "aconfig.test.group.declarations",
+    package: "com.android.aconfig.test.group",
+    container: "system",
+    srcs: ["tests/group_test.aconfig"],
+}
+
+aconfig_declarations {
+    name: "aconfig.test.group2.declarations",
+    package: "com.android.aconfig.test.group2",
+    container: "system",
+    srcs: ["tests/group2_test.aconfig"],
+}
+
+aconfig_declarations {
+    name: "aconfig.test.member1.declarations",
+    package: "com.android.aconfig.test.member1",
+    container: "system",
+    srcs: ["tests/member1_test.aconfig"],
+    values: ["tests/member1_values.textproto"],
+    group_declarations: ["aconfig.test.group.declarations"],
+}
+
+aconfig_declarations {
+    name: "aconfig.test.member2.declarations",
+    package: "com.android.aconfig.test.member2",
+    container: "system",
+    srcs: ["tests/member2_test.aconfig"],
+    values: ["tests/member2_values.textproto"],
+    group_declarations: [
+        "aconfig.test.group.declarations",
+        "aconfig.test.group2.declarations",
+    ],
+}
+
+rust_test_host {
+    name: "aconfig.grouping.integration.test",
+    srcs: ["tests/grouping_integration_test.rs"],
+    rustlibs: [
+        "libaconfig_protos",
+        "libanyhow",
+        "libprotobuf",
+    ],
+    data: [
+        ":aconfig.test.member1.declarations",
+        ":aconfig.test.member2.declarations",
+    ],
+    test_suites: ["general-tests"],
+}
+
+aconfig_declarations {
+    name: "aconfig.test.cpp.group_a.declarations",
+    package: "com.android.aconfig.test.group_a",
+    container: "system",
+    srcs: ["tests/cpp_group_a.aconfig"],
+    values: ["tests/cpp_group_a_values.textproto"],
+    exportable: true,
+}
+
+aconfig_declarations {
+    name: "aconfig.test.cpp.group_b.declarations",
+    package: "com.android.aconfig.test.group_b",
+    container: "system",
+    srcs: ["tests/cpp_group_b.aconfig"],
+    values: ["tests/cpp_group_b_values.textproto"],
+    exportable: true,
+}
+
+aconfig_declarations {
+    name: "aconfig.test.cpp.grouping.member.declarations",
+    package: "com.android.aconfig.test.cpp.member",
+    container: "system",
+    srcs: ["tests/cpp_grouping_member.aconfig"],
+    values: ["tests/cpp_grouping_member_values.textproto"],
+    group_declarations: [
+        "aconfig.test.cpp.group_a.declarations",
+        "aconfig.test.cpp.group_b.declarations",
+    ],
+    exportable: true,
+}
+
+genrule {
+    name: "aconfig_test_cpp_grouping_storage_files",
+    tools: ["aconfig"],
+    srcs: [
+        ":aconfig.test.cpp.group_a.declarations",
+        ":aconfig.test.cpp.group_b.declarations",
+        ":aconfig.test.cpp.grouping.member.declarations",
+    ],
+    cmd: "mkdir -p $(genDir)/maps $(genDir)/boot && " +
+        "CACHES=\"\" && for f in $(in); do CACHES=\"$${CACHES} --cache $${f}\"; done && " +
+        "$(location aconfig) create-storage --container system --file package_map $${CACHES} --out $(genDir)/maps/system.package.map && " +
+        "$(location aconfig) create-storage --container system --file flag_map $${CACHES} --out $(genDir)/maps/system.flag.map && " +
+        "$(location aconfig) create-storage --container system --file flag_val $${CACHES} --out $(genDir)/boot/system.val",
+    out: [
+        "maps/system.package.map",
+        "maps/system.flag.map",
+        "boot/system.val",
+    ],
+}
+
+cc_aconfig_library {
+    name: "aconfig_test_cpp_grouping_library",
+    aconfig_declarations: "aconfig.test.cpp.grouping.member.declarations",
+    host_supported: true,
+}
+
+cc_aconfig_library {
+    name: "aconfig_test_cpp_grouping_library_test_variant",
+    aconfig_declarations: "aconfig.test.cpp.grouping.member.declarations",
+    mode: "test",
+    host_supported: true,
+}
+
+cc_test {
+    name: "aconfig.cpp_grouping.prod.test",
+    srcs: [
+        "tests/aconfig_cpp_grouping_prod_test.cpp",
+    ],
+    static_libs: [
+        "aconfig_test_cpp_grouping_library",
+        "libgmock",
+        "libbase",
+    ],
+    shared_libs: [
+        "server_configurable_flags",
+    ],
+    defaults: [
+        "aconfig_lib_cc_static_link.defaults",
+    ],
+    data: [
+        ":aconfig_test_cpp_grouping_storage_files",
+    ],
+    host_supported: true,
+    test_suites: ["general-tests"],
+}
+
+cc_test {
+    name: "aconfig.cpp_grouping.test_mode.test",
+    srcs: [
+        "tests/aconfig_cpp_grouping_test_mode_test.cpp",
+    ],
+    static_libs: [
+        "aconfig_test_cpp_grouping_library_test_variant",
+        "libgmock",
+        "libbase",
+    ],
+    shared_libs: [
+        "server_configurable_flags",
+    ],
+    defaults: [
+        "aconfig_lib_cc_static_link.defaults",
+    ],
+    data: [
+        ":aconfig_test_cpp_grouping_storage_files",
+    ],
+    host_supported: true,
+    test_suites: ["general-tests"],
+}
+
+// integration tests: Rust grouping
+
+aconfig_declarations {
+    name: "aconfig.test.rust.group_a.declarations",
+    package: "com.android.aconfig.test.rust.group_a",
+    container: "system",
+    srcs: ["tests/rust_group_a.aconfig"],
+    values: ["tests/rust_group_a_values.textproto"],
+    exportable: true,
+}
+
+aconfig_values {
+    name: "aconfig.test.rust.group_a.values",
+    package: "com.android.aconfig.test.rust.group_a",
+    srcs: ["tests/rust_group_a_values.textproto"],
+}
+
+aconfig_value_set {
+    name: "aconfig.test.rust.group_a.value_set",
+    values: ["aconfig.test.rust.group_a.values"],
+}
+
+aconfig_declarations {
+    name: "aconfig.test.rust.group_b.declarations",
+    package: "com.android.aconfig.test.rust.group_b",
+    container: "system",
+    srcs: ["tests/rust_group_b.aconfig"],
+    values: ["tests/rust_group_b_values.textproto"],
+    exportable: true,
+}
+
+aconfig_values {
+    name: "aconfig.test.rust.group_b.values",
+    package: "com.android.aconfig.test.rust.group_b",
+    srcs: ["tests/rust_group_b_values.textproto"],
+}
+
+aconfig_value_set {
+    name: "aconfig.test.rust.group_b.value_set",
+    values: ["aconfig.test.rust.group_b.values"],
+}
+
+aconfig_declarations {
+    name: "aconfig.test.rust.grouping.member.declarations",
+    package: "com.android.aconfig.test.rust.member",
+    container: "system",
+    srcs: ["tests/rust_grouping_member.aconfig"],
+    values: ["tests/rust_grouping_member_values.textproto"],
+    group_declarations: [
+        "aconfig.test.rust.group_a.declarations",
+        "aconfig.test.rust.group_b.declarations",
+    ],
+    exportable: true,
+}
+
+aconfig_values {
+    name: "aconfig.test.rust.grouping.member.values",
+    package: "com.android.aconfig.test.rust.member",
+    srcs: ["tests/rust_grouping_member_values.textproto"],
+}
+
+aconfig_value_set {
+    name: "aconfig.test.rust.grouping.member.value_set",
+    values: ["aconfig.test.rust.grouping.member.values"],
+}
+
+genrule {
+    name: "aconfig_test_rust_grouping_storage_files",
+    tools: ["aconfig"],
+    srcs: [
+        ":aconfig.test.rust.group_a.declarations",
+        ":aconfig.test.rust.group_b.declarations",
+        ":aconfig.test.rust.grouping.member.declarations",
+    ],
+    cmd: "mkdir -p $(genDir)/maps $(genDir)/boot && " +
+         "CACHES=\"\" && for f in $(in); do CACHES=\"$${CACHES} --cache $${f}\"; done && " +
+         "$(location aconfig) create-storage --container system --file package_map $${CACHES} --out $(genDir)/maps/system.package.map && " +
+         "$(location aconfig) create-storage --container system --file flag_map $${CACHES} --out $(genDir)/maps/system.flag.map && " +
+         "$(location aconfig) create-storage --container system --file flag_val $${CACHES} --out $(genDir)/boot/system.val",
+    out: [
+        "maps/system.package.map",
+        "maps/system.flag.map",
+        "boot/system.val",
+    ],
+}
+
+rust_aconfig_library {
+    name: "libcom_android_aconfig_test_rust_member",
+    crate_name: "com_android_aconfig_test_rust_member",
+    aconfig_declarations: "aconfig.test.rust.grouping.member.declarations",
+    host_supported: true,
+}
+
+rust_aconfig_library {
+    name: "libcom_android_aconfig_test_rust_member_test_mode",
+    crate_name: "com_android_aconfig_test_rust_member",
+    aconfig_declarations: "aconfig.test.rust.grouping.member.declarations",
+    mode: "test",
+    host_supported: true,
+}
+
+rust_test_host {
+    name: "aconfig.rust_grouping.prod.test",
+    srcs: ["tests/aconfig_rust_grouping_test.rs"],
+    rustlibs: [
+        "libcom_android_aconfig_test_rust_member",
+        "libtempfile",
+    ],
+    data: [
+        ":aconfig_test_rust_grouping_storage_files",
+    ],
+    test_suites: ["general-tests"],
+}
+
+rust_test_host {
+    name: "aconfig.rust_grouping.test_mode.test",
+    srcs: ["tests/aconfig_rust_grouping_test_mode_test.rs"],
+    rustlibs: [
+        "libcom_android_aconfig_test_rust_member_test_mode",
+        "libtempfile",
+    ],
+    data: [
+        ":aconfig_test_rust_grouping_storage_files",
+    ],
+    test_suites: ["general-tests"],
+}
+
+java_aconfig_library {
+    name: "com_android_aconfig_test_java_group_member_lib",
+    aconfig_declarations: "aconfig.test.rust.grouping.member.declarations",
+    libs: ["fake_device_config"],
+    host_supported: true,
+}
+
+android_ravenwood_test {
+    name: "aconfig.java_grouping.prod.test",
+    srcs: ["tests/AconfigJavaGroupingTest.java"],
+    static_libs: [
+        "com_android_aconfig_test_java_group_member_lib",
+        "aconfig_storage_test_utils",
+        "aconfig_storage_file_java",
+        "junit",
+        "androidx.test.rules",
+        "ravenwood-junit",
+    ],
+    libs: [
+        "framework-configinfrastructure.impl",
+    ],
+    data: [
+        ":aconfig_test_rust_grouping_storage_files",
+    ],
+    auto_gen_config: true,
 }

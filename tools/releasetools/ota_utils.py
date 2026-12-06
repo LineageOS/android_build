@@ -305,8 +305,19 @@ def GetPackageMetadata(target_info, source_info=None):
 
   is_incremental = source_info is not None
   if is_incremental:
+    source_boot_variable_values = {}
+    source_partition_props = source_info.info_dict.get("system.build.prop", None)
+    if source_partition_props and hasattr(source_partition_props, "input_file"):
+      source_input_file = source_partition_props.input_file
+      if DoesInputFileContain(source_input_file, "RADIO/boot_variable.props"):
+        lines = common.ReadFromInputFile(source_input_file, "RADIO/boot_variable.props").splitlines()
+        d = common.LoadDictionaryFromLines(lines)
+        for key, values in d.items():
+          source_boot_variable_values[key] = [val.strip() for val in values.split(',')]
+    if not source_boot_variable_values:
+      source_boot_variable_values = boot_variable_values
     UpdateDeviceState(metadata_proto.precondition, source_info,
-                      boot_variable_values, False)
+                      source_boot_variable_values, False)
   else:
     metadata_proto.precondition.device.extend(
         metadata_proto.postcondition.device)
@@ -851,7 +862,7 @@ class PayloadGenerator(object):
 
   def _Run(self, cmd, **kwargs):  # pylint: disable=no-self-use
     # Don't pipe (buffer) the output if verbose is set. Let
-    # brillo_update_payload write to stdout/stderr directly, so its progress can
+    # delta_generator write to stdout/stderr directly, so its progress can
     # be monitored.
     if OPTIONS.verbose:
       common.RunAndCheckOutput(cmd, stdout=None, stderr=None, **kwargs)
@@ -935,7 +946,7 @@ class PayloadGenerator(object):
       payload_signer: A PayloadSigner() instance that serves the signing work.
 
     Raises:
-      AssertionError: On any failure when calling brillo_update_payload script.
+      AssertionError: On any failure when calling delta_generator.
     """
     assert isinstance(payload_signer, PayloadSigner)
 

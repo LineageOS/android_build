@@ -1,8 +1,4 @@
 package {package_name}; {#- CODEGEN FOR INTERNAL MODE FOR NEW STORAGE #}
-{{ if support_uau_annotation- }}
-// TODO(b/303773055): Remove the annotation after access issue is resolved.
-import android.compat.annotation.UnsupportedAppUsage;
-{{ -endif }}
 {{ -if runtime_lookup_required }}
 {{ if is_platform_container }}
 import android.os.flagging.PlatformAconfigPackageInternal;
@@ -11,55 +7,110 @@ import android.os.flagging.AconfigPackageInternal;
 {{ -endif }} {#- end of is_platform_container#}
 import android.util.Log;
 {{ -endif }} {#- end of runtime_lookup_required#}
-/** @hide */
+@android.annotation.Hide
 {{ if preserve_impl_interface }}public {{ endif }}final class FeatureFlagsImpl implements FeatureFlags \{
 {{ -if runtime_lookup_required }}
     private static final String TAG = "FeatureFlagsImpl";
     private static volatile boolean isCached = false;
 {{ for flag in flag_elements }}
 {{ -if flag.is_read_write }}
-    private static boolean {flag.method_name} = {flag.default_value};
+    private static {flag.type_info.type_name} {flag.method_name} = {{ if flag.is_grouped -}}{flag.group_default_value}{{ -else -}}{flag.default_value}{{ -endif }};
 {{ -endif }} {#- end of is_read_write#}
 {{ -endfor }} {#- else flag_elements #}
 
     private void init() \{
+{{ if has_group_packages }}
+        {{ if is_platform_container -}}
+        PlatformAconfigPackageInternal reader = null;
+        {{- else -}}
+        AconfigPackageInternal reader = null;
+        {{- endif }}
         try \{
 {{ if is_platform_container }}
+            reader = PlatformAconfigPackageInternal.load("{package_name}", {package_fingerprint});
+{{ -else }}
+            reader = AconfigPackageInternal.load("{package_name}", {package_fingerprint});
+{{ -endif }}
+        } catch (Exception e) \{
+            Log.e(TAG, e.toString());
+        } catch (LinkageError e) \{
+            Log.e(TAG, e.toString());
+        }
+
+        {{ -for gp in group_packages }}
+        {{ if is_platform_container -}}
+        PlatformAconfigPackageInternal {gp.package_ident}Reader = null;
+        {{- else -}}
+        AconfigPackageInternal {gp.package_ident}Reader = null;
+        {{- endif }}
+        try \{
+{{ if is_platform_container }}
+            {gp.package_ident}Reader = PlatformAconfigPackageInternal.load("{gp.package}", {gp.fingerprint});
+{{ -else }}
+            {gp.package_ident}Reader = AconfigPackageInternal.load("{gp.package}", {gp.fingerprint});
+{{ -endif }}
+        } catch (Exception e) \{
+            Log.e(TAG, "failed to load group package {gp.package}: " + e.toString());
+        } catch (LinkageError e) \{
+            Log.e(TAG, "failed to load group package {gp.package}: " + e.toString());
+        }
+        {{ -endfor }}
+
+        try \{
+            {{ -for namespace_with_flags in namespace_flags }}
+            {{ -for flag in namespace_with_flags.flags }}
+            {{ -if flag.is_read_write }}
+            {{ -if flag.is_grouped }}
+            if ({flag.group_package_ident}Reader != null) \{
+                {flag.method_name} = {flag.group_package_ident}Reader.{flag.type_info.get_value_method}({flag.group_offset});
+            }
+            {{ -else }}
+            if (reader != null) \{
+                {flag.method_name} = reader.{flag.type_info.get_value_method}({flag.flag_offset});
+            }
+            {{ -endif }}
+            {{ -endif }}
+            {{ -endfor }}
+            {{ -endfor }}
+        } catch (Exception e) \{
+            Log.e(TAG, e.toString());
+        } catch (LinkageError e) \{
+            Log.e(TAG, e.toString());
+        }
+{{ else }}        try \{
+{{ if is_platform_container }}
             PlatformAconfigPackageInternal reader = PlatformAconfigPackageInternal.load("{package_name}", {package_fingerprint});
-{{ -else }} {#- else is_platform_container #}
+{{ -else }}
             AconfigPackageInternal reader = AconfigPackageInternal.load("{package_name}", {package_fingerprint});
-{{ -endif }} {#- end of is_platform_container#}
-        {{ -for namespace_with_flags in namespace_flags }}
-        {{ -for flag in namespace_with_flags.flags }}
-        {{ -if flag.is_read_write }}
-            {flag.method_name} = reader.getBooleanFlagValue({flag.flag_offset});
-        {{ -endif }} {#- is_read_write#}
-        {{ -endfor }} {#- else namespace_with_flags.flags #}
-        {{ -endfor }}  {#- else namespace_flags #}
+{{ -endif }}
+            {{ -for namespace_with_flags in namespace_flags }}
+            {{ -for flag in namespace_with_flags.flags }}
+            {{ -if flag.is_read_write }}
+            {flag.method_name} = reader.{flag.type_info.get_value_method}({flag.flag_offset});
+            {{ -endif }}
+            {{ -endfor }}
+            {{ -endfor }}
         } catch (Exception e) \{
             Log.e(TAG, e.toString());
         } catch (LinkageError e) \{
             // for mainline module running on older devices.
-            // This should be replaces to version check, after the version bump.
+            // This should be replaced to version check, after the version bump.
             Log.e(TAG, e.toString());
         }
+{{ -endif }}
         isCached = true;
     }
 {{ -endif }}{#- end of runtime_lookup_required #}
 {{ for flag in overridable_flag_elements }}
     @Override
-    @com.android.aconfig.annotations.AconfigFlagAccessor
-{{ -if support_uau_annotation }}
-    @UnsupportedAppUsage
-{{ -endif }}
-    public boolean {flag.method_name}() \{
+    public {flag.type_info.type_name} {flag.method_name}() \{
 {{ -if flag.is_read_write }}
         if (!isCached) \{
             init();
         }
         return {flag.method_name};
 {{ -else }}{#- else is_read_write #}
-        return {flag.default_value};
+        return {{ if flag.is_grouped -}}{flag.group_default_value}{{ -else -}}{flag.default_value}{{ -endif }};
 {{ -endif }}  {#- end of is_read_write#}
     }
 {{ endfor- }} {#- else overridable_flag_elements #}

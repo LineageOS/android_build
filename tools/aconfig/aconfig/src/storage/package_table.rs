@@ -17,7 +17,7 @@
 use anyhow::Result;
 
 use aconfig_storage_file::{
-    get_table_size, PackageTable, PackageTableHeader, PackageTableNode, StorageFileType,
+    PackageTable, PackageTableHeader, PackageTableNode, StorageFileType, get_table_size,
 };
 
 use crate::storage::FlagPackage;
@@ -50,9 +50,7 @@ impl PackageTableNodeWrapper {
             fingerprint: package.fingerprint,
             redact_exported_reads: package.redact_exported_reads,
             boolean_start_index: package.boolean_start_index,
-            // TODO(b/439864800): Introduce int_start_index in FlagPackage
-            // and use it here.
-            int_start_index: 0,
+            int_start_index: package.int_start_index,
             next_offset: None,
         };
         let bucket_index = PackageTableNode::find_bucket_index(package.package_name, num_buckets);
@@ -82,7 +80,7 @@ pub fn create_package_table(
         + node_wrappers.iter().map(|x| x.node.as_bytes(version).len()).sum::<usize>() as u32;
 
     // sort node_wrappers by bucket index for efficiency
-    node_wrappers.sort_by(|a, b| a.bucket_index.cmp(&b.bucket_index));
+    node_wrappers.sort_by_key(|a| a.bucket_index);
 
     // fill all node offset
     let mut offset = header.node_offset;

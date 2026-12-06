@@ -18,7 +18,7 @@
 
 use crate::AconfigStorageError;
 use aconfig_storage_file::{
-    flag_info::FlagInfoHeader, read_u8_from_bytes, FlagValueType, MAX_SUPPORTED_FILE_VERSION,
+    FlagInfoHeader, FlagValueType, MAX_SUPPORTED_FILE_VERSION, read_u8_from_bytes,
 };
 use anyhow::anyhow;
 
@@ -39,17 +39,9 @@ pub fn find_flag_attribute(
 
     // get byte offset to the flag info
     let mut head = match flag_type {
-        FlagValueType::Boolean => (interpreted_header.boolean_flag_offset + flag_index) as usize,
-        // TODO(b/439864800): Support Int64 flag type to flag info files, behind
-        // enable_parse_v4 flag.
-        FlagValueType::Int64 => unimplemented!("Int64 not supported for flag info files yet."),
+        FlagValueType::Boolean => interpreted_header.get_offset_for_boolean_flag(flag_index)?,
+        FlagValueType::Int64 => interpreted_header.get_offset_for_int_flag(flag_index)?,
     };
-
-    if head >= interpreted_header.file_size as usize {
-        return Err(AconfigStorageError::InvalidStorageFileOffset(anyhow!(
-            "Flag info offset goes beyond the end of the file."
-        )));
-    }
 
     let val = read_u8_from_bytes(buf, &mut head)?;
     Ok(val)
@@ -58,7 +50,10 @@ pub fn find_flag_attribute(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use aconfig_storage_file::{test_utils::create_test_flag_info_list, FlagInfoBit};
+    use aconfig_storage_file::{
+        FlagInfoBit, INT_FLAG_MIN_VERSION, MAX_SUPPORTED_FILE_VERSION,
+        test_utils::create_test_flag_info_list,
+    };
 
     #[test]
     // this test point locks down query if flag has server override
@@ -106,9 +101,6 @@ mod tests {
         }
     }
 
-    // TODO(b/439864800): Enable this test after v4 info query is properly
-    // supported.
-    #[cfg(not(enable_parse_v4))]
     #[test]
     // this test point locks down query beyond the end of boolean section
     fn test_boolean_out_of_range() {
@@ -116,10 +108,24 @@ mod tests {
             let flag_info_list = create_test_flag_info_list(version).into_bytes();
             let error =
                 find_flag_attribute(&flag_info_list[..], FlagValueType::Boolean, 8).unwrap_err();
-            assert!(format!("{:?}", error).starts_with(
+            let expected_error = if version < INT_FLAG_MIN_VERSION {
                 "InvalidStorageFileOffset(Flag info offset goes beyond the end of the file."
-            ));
+            } else {
+                "InvalidStorageFileOffset(Flag info offset goes beyond the end of the boolean section."
+            };
+            assert!(format!("{:?}", error).starts_with(expected_error));
         }
+    }
+
+    #[test]
+    #[cfg(enable_parse_v4)]
+    // this test point locks down query beyond the end of int section
+    fn test_int_out_of_range() {
+        let flag_info_list = create_test_flag_info_list(INT_FLAG_MIN_VERSION).into_bytes();
+        let error = find_flag_attribute(&flag_info_list[..], FlagValueType::Int64, 8).unwrap_err();
+        assert!(format!("{:?}", error).starts_with(
+            "InvalidStorageFileOffset(Flag info offset goes beyond the end of the file."
+        ));
     }
 
     #[test]
@@ -139,5 +145,30 @@ mod tests {
                 ))
             );
         }
+    }
+
+    #[test]
+    #[cfg(enable_parse_v4)]
+    fn test_int64_flag_info_query() {
+        let flag_info_list = create_test_flag_info_list(INT_FLAG_MIN_VERSION).into_bytes();
+        let baseline: Vec<bool> = vec![true, false, false, true];
+        for offset in 0..4 {
+            let attribute =
+                find_flag_attribute(&flag_info_list[..], FlagValueType::Int64, offset).unwrap();
+            assert_eq!(
+                (attribute & FlagInfoBit::IsReadWrite as u8) != 0u8,
+                baseline[offset as usize]
+            );
+        }
+    }
+
+    #[test]
+    #[cfg(not(enable_parse_v4))]
+    fn test_int64_disabled() {
+        let flag_info_list = create_test_flag_info_list(1).into_bytes();
+        let error = find_flag_attribute(&flag_info_list[..], FlagValueType::Int64, 3).unwrap_err();
+        assert!(format!("{:?}", error).starts_with(
+            "HigherStorageFileVersion(enable_parse_v4 flag is not enabled in this build"
+        ));
     }
 }

@@ -51,6 +51,7 @@ parsed_flag {
     purpose: PURPOSE_UNSPECIFIED
     storage: NONE
   }
+  type: FLAG_TYPE_BOOLEAN
 }
 parsed_flag {
   package: "com.android.aconfig.test"
@@ -72,6 +73,7 @@ parsed_flag {
     purpose: PURPOSE_UNSPECIFIED
     storage: ACONFIGD
   }
+  type: FLAG_TYPE_BOOLEAN
 }
 parsed_flag {
   package: "com.android.aconfig.test"
@@ -98,6 +100,7 @@ parsed_flag {
     purpose: PURPOSE_UNSPECIFIED
     storage: ACONFIGD
   }
+  type: FLAG_TYPE_BOOLEAN
 }
 parsed_flag {
   package: "com.android.aconfig.test"
@@ -124,6 +127,7 @@ parsed_flag {
     purpose: PURPOSE_UNSPECIFIED
     storage: ACONFIGD
   }
+  type: FLAG_TYPE_BOOLEAN
 }
 parsed_flag {
   package: "com.android.aconfig.test"
@@ -150,6 +154,7 @@ parsed_flag {
     purpose: PURPOSE_UNSPECIFIED
     storage: NONE
   }
+  type: FLAG_TYPE_BOOLEAN
 }
 parsed_flag {
   package: "com.android.aconfig.test"
@@ -176,6 +181,7 @@ parsed_flag {
     purpose: PURPOSE_UNSPECIFIED
     storage: NONE
   }
+  type: FLAG_TYPE_BOOLEAN
 }
 parsed_flag {
   package: "com.android.aconfig.test"
@@ -207,6 +213,7 @@ parsed_flag {
     purpose: PURPOSE_BUGFIX
     storage: NONE
   }
+  type: FLAG_TYPE_BOOLEAN
 }
 parsed_flag {
   package: "com.android.aconfig.test"
@@ -233,6 +240,7 @@ parsed_flag {
     purpose: PURPOSE_UNSPECIFIED
     storage: NONE
   }
+  type: FLAG_TYPE_BOOLEAN
 }
 parsed_flag {
   package: "com.android.aconfig.test"
@@ -259,6 +267,67 @@ parsed_flag {
     purpose: PURPOSE_UNSPECIFIED
     storage: ACONFIGD
   }
+  type: FLAG_TYPE_BOOLEAN
+}
+parsed_flag {
+  package: "com.android.aconfig.test"
+  name: "ro_int_flag"
+  namespace: "aconfig_test"
+  description: "This is an READ_ONLY int flag"
+  bug: "123"
+  state: DISABLED
+  permission: READ_ONLY
+  trace {
+    source: "tests/test_int.aconfig"
+    state: DISABLED
+    permission: READ_WRITE
+    value_int: 9223372036854775807
+  }
+  trace {
+    source: "tests/first_int.values"
+    state: DISABLED
+    permission: READ_ONLY
+    value_int: -11
+  }
+  is_fixed_read_only: false
+  is_exported: false
+  container: "system"
+  metadata {
+    purpose: PURPOSE_UNSPECIFIED
+    storage: NONE
+  }
+  type: FLAG_TYPE_INTEGER
+  value_int: -11
+}
+parsed_flag {
+  package: "com.android.aconfig.test"
+  name: "rw_int_flag"
+  namespace: "aconfig_test"
+  description: "This is an READ_WRITE int flag"
+  bug: "123"
+  state: DISABLED
+  permission: READ_WRITE
+  trace {
+    source: "tests/test_int.aconfig"
+    state: DISABLED
+    permission: READ_WRITE
+    value_int: 9223372036854775807
+  }
+  trace {
+    source: "tests/first_int.values"
+    state: DISABLED
+    permission: READ_WRITE
+    value_int: 44
+  }
+  is_fixed_read_only: false
+  is_exported: false
+  container: "system"
+  metadata {
+    purpose: PURPOSE_UNSPECIFIED
+    storage: ACONFIGD
+  }
+  type: FLAG_TYPE_INTEGER
+  value_int: 44
 }
 "#;
 
@@ -280,7 +349,9 @@ parsed_flag {
                 reader: Box::new(include_bytes!("../tests/read_only_test.values").as_slice()),
             }],
             None,
+            vec![],
             extended_permissions_options,
+            /*allow_int= */ true,
         )
         .unwrap();
         aconfig_protos::parsed_flags::try_from_binary_proto(&bytes).unwrap()
@@ -295,10 +366,16 @@ parsed_flag {
         let bytes = crate::commands::parse_flags(
             "com.android.aconfig.test",
             "system",
-            vec![Input {
-                source: "tests/test.aconfig".to_string(),
-                reader: Box::new(include_bytes!("../tests/test.aconfig").as_slice()),
-            }],
+            vec![
+                Input {
+                    source: "tests/test.aconfig".to_string(),
+                    reader: Box::new(include_bytes!("../tests/test.aconfig").as_slice()),
+                },
+                Input {
+                    source: "tests/test_int.aconfig".to_string(),
+                    reader: Box::new(include_bytes!("../tests/test_int.aconfig").as_slice()),
+                },
+            ],
             vec![
                 Input {
                     source: "tests/first.values".to_string(),
@@ -308,9 +385,15 @@ parsed_flag {
                     source: "tests/second.values".to_string(),
                     reader: Box::new(include_bytes!("../tests/second.values").as_slice()),
                 },
+                Input {
+                    source: "tests/first_int.values".to_string(),
+                    reader: Box::new(include_bytes!("../tests/first_int.values").as_slice()),
+                },
             ],
             None,
+            vec![],
             extended_permissions_options,
+            /*allow_int= */ true,
         )
         .unwrap();
         aconfig_protos::parsed_flags::try_from_binary_proto(&bytes).unwrap()
@@ -334,7 +417,9 @@ parsed_flag {
                 reader: Box::new(include_bytes!("../tests/third.values").as_slice()),
             }],
             None,
+            vec![],
             extended_permissions_options,
+            /*allow_int= */ true,
         )
         .unwrap();
         aconfig_protos::parsed_flags::try_from_binary_proto(&bytes).unwrap()
@@ -360,22 +445,28 @@ parsed_flag {
     /// Asserts that the two strings are equivalent. For use in tests. Fails
     /// with formatted error message for easier debugging.
     pub fn assert_no_significant_code_diff(expected: &str, actual: &str) {
-        let expected =
+        let expected_lines =
             expected.lines().map(|line| line.trim_start()).filter(|line| !line.is_empty());
-        let actual = actual.lines().map(|line| line.trim_start()).filter(|line| !line.is_empty());
+        let actual_lines =
+            actual.lines().map(|line| line.trim_start()).filter(|line| !line.is_empty());
         let fail_message: Option<String> =
-            match itertools::diff_with(expected, actual, |left, right| left == right) {
+            match itertools::diff_with(expected_lines, actual_lines, |left, right| left == right) {
                 Some(itertools::Diff::FirstMismatch(_, mut left, mut right)) => Some(format!(
-                    "DOES NOT MATCH: 1) expected, 2) actual:\n{}\n{}",
+                    "DOES NOT MATCH: 1) expected, 2) actual:\n{}\n{}\n\nACTUAL:\n{}",
                     left.next().unwrap(),
-                    right.next().unwrap()
+                    right.next().unwrap(),
+                    actual
                 )),
-                Some(itertools::Diff::Shorter(_, mut left)) => {
-                    Some(format!("LHS trailing data: '{}'", left.next().unwrap()))
-                }
-                Some(itertools::Diff::Longer(_, mut right)) => {
-                    Some(format!("RHS trailing data: '{}'", right.next().unwrap()))
-                }
+                Some(itertools::Diff::Shorter(_, mut left)) => Some(format!(
+                    "LHS trailing data: '{}'\n\nACTUAL:\n{}",
+                    left.next().unwrap(),
+                    actual
+                )),
+                Some(itertools::Diff::Longer(_, mut right)) => Some(format!(
+                    "RHS trailing data: '{}'\n\nACTUAL:\n{}",
+                    right.next().unwrap(),
+                    actual
+                )),
                 None => None,
             };
         assert!(fail_message.is_none(), "{}", fail_message.unwrap());

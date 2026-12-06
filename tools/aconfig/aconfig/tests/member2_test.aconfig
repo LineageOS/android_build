@@ -1,0 +1,24 @@
+package: "com.android.aconfig.test.member2"
+container: "system"
+flag {
+    name: "member_flag_two"
+    namespace: "core_experiments"
+    description: "Member flag two (grouped by group 1)"
+    bug: "123"
+    is_fixed_read_only: true
+    group {
+        package: "com.android.aconfig.test.group"
+        name: "the_group_flag"
+    }
+}
+flag {
+    name: "member_flag_three"
+    namespace: "core_experiments"
+    description: "Member flag three (grouped by group 2)"
+    bug: "123"
+    is_fixed_read_only: true
+    group {
+        package: "com.android.aconfig.test.group2"
+        name: "another_group_flag"
+    }
+}

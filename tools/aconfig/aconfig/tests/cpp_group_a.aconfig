@@ -1,0 +1,30 @@
+package: "com.android.aconfig.test.group_a"
+container: "system"
+flag {
+    name: "rw_group_flag_a"
+    namespace: "core_experiments"
+    description: "RW group flag in group A"
+    bug: "123"
+    metadata {
+        purpose: PURPOSE_FLAG_GROUP
+    }
+}
+flag {
+    name: "ro_group_flag_a"
+    namespace: "core_experiments"
+    description: "RO group flag in group A"
+    bug: "123"
+    is_fixed_read_only: true
+    metadata {
+        purpose: PURPOSE_FLAG_GROUP
+    }
+}
+flag {
+    name: "inactive_group_flag_a"
+    namespace: "core_experiments"
+    description: "Inactive group flag in group A"
+    bug: "123"
+    metadata {
+        purpose: PURPOSE_FLAG_GROUP
+    }
+}

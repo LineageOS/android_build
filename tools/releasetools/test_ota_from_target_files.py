@@ -74,12 +74,12 @@ def construct_target_files(secondary=False, compressedApex=False):
     for path, partition in ab_partitions:
       target_files_zip.writestr(
           '{}/{}.img'.format(path, partition),
-          os.urandom(len(partition)))
+          os.urandom(4096 * len(partition)))
 
     # system_other shouldn't appear in META/ab_partitions.txt.
     if secondary:
       target_files_zip.writestr('IMAGES/system_other.img',
-                                os.urandom(len("system_other")))
+                                os.urandom(4096 * len("system_other")))
 
     if compressedApex:
       apex_file_name = 'com.android.apex.compressed.v1.capex'
@@ -305,7 +305,7 @@ class OtaFromTargetFilesTest(test_utils.ReleaseToolsTestCase):
     self.assertEqual(apex_infos[0].version, 1)
     self.assertEqual(apex_infos[0].is_compressed, True)
     # Compare the decompressed APEX size with the original uncompressed APEX
-    original_apex_name = 'com.android.apex.compressed.v1_original.apex'
+    original_apex_name = 'com.android.apex.compressed.v1.apex'
     original_apex_filepath = os.path.join(
         test_utils.get_current_dir(), original_apex_name)
     uncompressed_apex_size = os.path.getsize(original_apex_filepath)
@@ -488,7 +488,8 @@ class OtaFromTargetFilesTest(test_utils.ReleaseToolsTestCase):
   @test_utils.SkipIfExternalToolsUnavailable()
   def test_GetTargetFilesZipForSecondaryImages(self):
     input_file = construct_target_files(secondary=True)
-    target_file = GetTargetFilesZipForSecondaryImages(input_file)
+    extract_dir = common.UnzipTemp(input_file)
+    target_file = GetTargetFilesZipForSecondaryImages(extract_dir)
 
     with zipfile.ZipFile(target_file) as verify_zip:
       namelist = verify_zip.namelist()
@@ -510,8 +511,9 @@ class OtaFromTargetFilesTest(test_utils.ReleaseToolsTestCase):
   @test_utils.SkipIfExternalToolsUnavailable()
   def test_GetTargetFilesZipForSecondaryImages_skipPostinstall(self):
     input_file = construct_target_files(secondary=True)
+    extract_dir = common.UnzipTemp(input_file)
     target_file = GetTargetFilesZipForSecondaryImages(
-        input_file, skip_postinstall=True)
+        extract_dir, skip_postinstall=True)
 
     with zipfile.ZipFile(target_file) as verify_zip:
       namelist = verify_zip.namelist()
@@ -531,7 +533,8 @@ class OtaFromTargetFilesTest(test_utils.ReleaseToolsTestCase):
     input_file = construct_target_files(secondary=True)
     common.ZipDelete(input_file, 'RADIO/bootloader.img')
     common.ZipDelete(input_file, 'RADIO/modem.img')
-    target_file = GetTargetFilesZipForSecondaryImages(input_file)
+    extract_dir = common.UnzipTemp(input_file)
+    target_file = GetTargetFilesZipForSecondaryImages(extract_dir)
 
     with zipfile.ZipFile(target_file) as verify_zip:
       namelist = verify_zip.namelist()
@@ -568,7 +571,8 @@ class OtaFromTargetFilesTest(test_utils.ReleaseToolsTestCase):
       common.ZipWriteStr(append_zip, 'META/dynamic_partitions_info.txt',
                          dynamic_partitions_info)
 
-    target_file = GetTargetFilesZipForSecondaryImages(input_file)
+    extract_dir = common.UnzipTemp(input_file)
+    target_file = GetTargetFilesZipForSecondaryImages(extract_dir)
 
     with zipfile.ZipFile(target_file) as verify_zip:
       namelist = verify_zip.namelist()
@@ -601,28 +605,33 @@ class OtaFromTargetFilesTest(test_utils.ReleaseToolsTestCase):
     with zipfile.ZipFile(input_file, 'a', allowZip64=True) as append_zip:
       common.ZipWriteStr(append_zip, 'IMAGES/system.map', 'fake map')
 
-    target_file = GetTargetFilesZipForPartialUpdates(input_file, ['system'])
-    with zipfile.ZipFile(target_file) as verify_zip:
-      namelist = verify_zip.namelist()
-      ab_partitions = verify_zip.read('META/ab_partitions.txt').decode()
+    extract_dir = common.UnzipTemp(input_file)
+    target_file = GetTargetFilesZipForPartialUpdates(extract_dir, ['system'])
 
-    self.assertIn('META/ab_partitions.txt', namelist)
-    self.assertIn('META/update_engine_config.txt', namelist)
-    self.assertIn('IMAGES/system.img', namelist)
-    self.assertIn('IMAGES/system.map', namelist)
+    self.assertTrue(os.path.isdir(target_file))
 
-    self.assertNotIn('IMAGES/boot.img', namelist)
-    self.assertNotIn('IMAGES/system_other.img', namelist)
-    self.assertNotIn('RADIO/bootloader.img', namelist)
-    self.assertNotIn('RADIO/modem.img', namelist)
+    ab_partitions_path = os.path.join(target_file, 'META/ab_partitions.txt')
+    self.assertTrue(os.path.exists(ab_partitions_path))
+    with open(ab_partitions_path, 'r') as f:
+      ab_partitions = f.read()
+
+    self.assertTrue(os.path.exists(os.path.join(target_file, 'META/update_engine_config.txt')))
+    self.assertTrue(os.path.exists(os.path.join(target_file, 'IMAGES/system.img')))
+    self.assertTrue(os.path.exists(os.path.join(target_file, 'IMAGES/system.map')))
+
+    self.assertFalse(os.path.exists(os.path.join(target_file, 'IMAGES/boot.img')))
+    self.assertFalse(os.path.exists(os.path.join(target_file, 'IMAGES/system_other.img')))
+    self.assertFalse(os.path.exists(os.path.join(target_file, 'RADIO/bootloader.img')))
+    self.assertFalse(os.path.exists(os.path.join(target_file, 'RADIO/modem.img')))
 
     self.assertEqual('system', ab_partitions)
 
   @test_utils.SkipIfExternalToolsUnavailable()
   def test_GetTargetFilesZipForPartialUpdates_unrecognizedPartition(self):
     input_file = construct_target_files()
+    extract_dir = common.UnzipTemp(input_file)
     self.assertRaises(ValueError, GetTargetFilesZipForPartialUpdates,
-                      input_file, ['product'])
+                      extract_dir, ['product'])
 
   @test_utils.SkipIfExternalToolsUnavailable()
   def test_GetTargetFilesZipForPartialUpdates_dynamicPartitions(self):
@@ -646,24 +655,33 @@ class OtaFromTargetFilesTest(test_utils.ReleaseToolsTestCase):
       common.ZipWriteStr(append_zip, 'META/dynamic_partitions_info.txt',
                          dynamic_partitions_info)
 
-    target_file = GetTargetFilesZipForPartialUpdates(input_file,
+    extract_dir = common.UnzipTemp(input_file)
+    target_file = GetTargetFilesZipForPartialUpdates(extract_dir,
                                                      ['boot', 'system'])
-    with zipfile.ZipFile(target_file) as verify_zip:
-      namelist = verify_zip.namelist()
-      ab_partitions = verify_zip.read('META/ab_partitions.txt').decode()
-      updated_misc_info = verify_zip.read('META/misc_info.txt').decode()
-      updated_dynamic_partitions_info = verify_zip.read(
-          'META/dynamic_partitions_info.txt').decode()
 
-    self.assertIn('META/ab_partitions.txt', namelist)
-    self.assertIn('IMAGES/boot.img', namelist)
-    self.assertIn('IMAGES/system.img', namelist)
-    self.assertIn('META/misc_info.txt', namelist)
-    self.assertIn('META/dynamic_partitions_info.txt', namelist)
+    self.assertTrue(os.path.isdir(target_file))
 
-    self.assertNotIn('IMAGES/system_other.img', namelist)
-    self.assertNotIn('RADIO/bootloader.img', namelist)
-    self.assertNotIn('RADIO/modem.img', namelist)
+    ab_partitions_path = os.path.join(target_file, 'META/ab_partitions.txt')
+    self.assertTrue(os.path.exists(ab_partitions_path))
+    with open(ab_partitions_path, 'r') as f:
+      ab_partitions = f.read()
+
+    misc_info_path = os.path.join(target_file, 'META/misc_info.txt')
+    self.assertTrue(os.path.exists(misc_info_path))
+    with open(misc_info_path, 'r') as f:
+      updated_misc_info = f.read()
+
+    dynamic_partitions_info_path = os.path.join(target_file, 'META/dynamic_partitions_info.txt')
+    self.assertTrue(os.path.exists(dynamic_partitions_info_path))
+    with open(dynamic_partitions_info_path, 'r') as f:
+      updated_dynamic_partitions_info = f.read()
+
+    self.assertTrue(os.path.exists(os.path.join(target_file, 'IMAGES/boot.img')))
+    self.assertTrue(os.path.exists(os.path.join(target_file, 'IMAGES/system.img')))
+
+    self.assertFalse(os.path.exists(os.path.join(target_file, 'IMAGES/system_other.img')))
+    self.assertFalse(os.path.exists(os.path.join(target_file, 'RADIO/bootloader.img')))
+    self.assertFalse(os.path.exists(os.path.join(target_file, 'RADIO/modem.img')))
 
     # Check the vendor & product are removed from the partitions list.
     expected_misc_info = misc_info.replace('system vendor product',
@@ -678,17 +696,17 @@ class OtaFromTargetFilesTest(test_utils.ReleaseToolsTestCase):
   @test_utils.SkipIfExternalToolsUnavailable()
   def test_GetTargetFilesZipWithoutPostinstallConfig(self):
     input_file = construct_target_files()
-    target_file = GetTargetFilesZipWithoutPostinstallConfig(input_file)
-    with zipfile.ZipFile(target_file) as verify_zip:
-      self.assertNotIn(POSTINSTALL_CONFIG, verify_zip.namelist())
+    extract_dir = common.UnzipTemp(input_file)
+    target_file = GetTargetFilesZipWithoutPostinstallConfig(extract_dir)
+    self.assertFalse(os.path.exists(os.path.join(target_file, POSTINSTALL_CONFIG)))
 
   @test_utils.SkipIfExternalToolsUnavailable()
   def test_GetTargetFilesZipWithoutPostinstallConfig_missingEntry(self):
     input_file = construct_target_files()
     common.ZipDelete(input_file, POSTINSTALL_CONFIG)
-    target_file = GetTargetFilesZipWithoutPostinstallConfig(input_file)
-    with zipfile.ZipFile(target_file) as verify_zip:
-      self.assertNotIn(POSTINSTALL_CONFIG, verify_zip.namelist())
+    extract_dir = common.UnzipTemp(input_file)
+    target_file = GetTargetFilesZipWithoutPostinstallConfig(extract_dir)
+    self.assertFalse(os.path.exists(os.path.join(target_file, POSTINSTALL_CONFIG)))
 
   @test_utils.SkipIfExternalToolsUnavailable()
   def test_GetTargetFilesZipForCustomImagesUpdates_oemDefaultImage(self):
@@ -697,17 +715,23 @@ class OtaFromTargetFilesTest(test_utils.ReleaseToolsTestCase):
       common.ZipWriteStr(append_zip, 'IMAGES/oem.img', 'oem')
       common.ZipWriteStr(append_zip, 'IMAGES/oem_test.img', 'oem_test')
 
+    extract_dir = common.UnzipTemp(input_file)
     target_file = GetTargetFilesZipForCustomImagesUpdates(
-        input_file, {'oem': 'oem.img'})
+        extract_dir, {'oem': 'oem.img'})
 
-    with zipfile.ZipFile(target_file) as verify_zip:
-      namelist = verify_zip.namelist()
-      ab_partitions = verify_zip.read('META/ab_partitions.txt').decode()
-      oem_image = verify_zip.read('IMAGES/oem.img').decode()
+    self.assertTrue(os.path.isdir(target_file))
 
-    self.assertIn('META/ab_partitions.txt', namelist)
+    ab_partitions_path = os.path.join(target_file, 'META/ab_partitions.txt')
+    self.assertTrue(os.path.exists(ab_partitions_path))
+    with open(ab_partitions_path, 'r') as f:
+      ab_partitions = f.read()
+
+    oem_img_path = os.path.join(target_file, 'IMAGES/oem.img')
+    self.assertTrue(os.path.exists(oem_img_path))
+    with open(oem_img_path, 'r') as f:
+      oem_image = f.read()
+
     self.assertEqual('boot\nsystem\nvendor\nbootloader\nmodem', ab_partitions)
-    self.assertIn('IMAGES/oem.img', namelist)
     self.assertEqual('oem', oem_image)
 
   @test_utils.SkipIfExternalToolsUnavailable()
@@ -717,17 +741,23 @@ class OtaFromTargetFilesTest(test_utils.ReleaseToolsTestCase):
       common.ZipWriteStr(append_zip, 'IMAGES/oem.img', 'oem')
       common.ZipWriteStr(append_zip, 'IMAGES/oem_test.img', 'oem_test')
 
+    extract_dir = common.UnzipTemp(input_file)
     target_file = GetTargetFilesZipForCustomImagesUpdates(
-        input_file, {'oem': 'oem_test.img'})
+        extract_dir, {'oem': 'oem_test.img'})
 
-    with zipfile.ZipFile(target_file) as verify_zip:
-      namelist = verify_zip.namelist()
-      ab_partitions = verify_zip.read('META/ab_partitions.txt').decode()
-      oem_image = verify_zip.read('IMAGES/oem.img').decode()
+    self.assertTrue(os.path.isdir(target_file))
 
-    self.assertIn('META/ab_partitions.txt', namelist)
+    ab_partitions_path = os.path.join(target_file, 'META/ab_partitions.txt')
+    self.assertTrue(os.path.exists(ab_partitions_path))
+    with open(ab_partitions_path, 'r') as f:
+      ab_partitions = f.read()
+
+    oem_img_path = os.path.join(target_file, 'IMAGES/oem.img')
+    self.assertTrue(os.path.exists(oem_img_path))
+    with open(oem_img_path, 'r') as f:
+      oem_image = f.read()
+
     self.assertEqual('boot\nsystem\nvendor\nbootloader\nmodem', ab_partitions)
-    self.assertIn('IMAGES/oem.img', namelist)
     self.assertEqual('oem_test', oem_image)
 
   def _test_FinalizeMetadata(self, large_entry=False):
@@ -1103,20 +1133,20 @@ class AbOtaPropertyFilesTest(PropertyFilesTestCase):
                      metadata_signature_proto_tail[-5:])
     metadata_signature = metadata_signature_proto_tail[:-5]
 
-    # Now we extract the metadata hash via brillo_update_payload script, which
+    # Now we extract the metadata hash via delta_generator, which
     # will serve as the oracle result.
     payload_sig_file = common.MakeTempFile(prefix="sig-", suffix=".bin")
     metadata_sig_file = common.MakeTempFile(prefix="sig-", suffix=".bin")
-    cmd = ['brillo_update_payload', 'hash',
-           '--unsigned_payload', payload.payload_file,
-           '--signature_size', str(self.SIGNATURE_SIZE),
-           '--metadata_hash_file', metadata_sig_file,
-           '--payload_hash_file', payload_sig_file]
+    cmd = ["delta_generator",
+           "--in_file=" + payload.payload_file,
+           "--signature_size=" + str(self.SIGNATURE_SIZE),
+           "--out_metadata_hash_file=" + metadata_sig_file,
+           "--out_hash_file=" + payload_sig_file]
     proc = common.Run(cmd)
     stdoutdata, _ = proc.communicate()
     self.assertEqual(
         0, proc.returncode,
-        'Failed to run brillo_update_payload:\n{}'.format(stdoutdata))
+        'Failed to run delta_generator:\n{}'.format(stdoutdata))
 
     signed_metadata_sig_file = payload_signer.SignHashFile(metadata_sig_file)
 
@@ -1335,12 +1365,9 @@ class PayloadTest(test_utils.ReleaseToolsTestCase):
   @test_utils.SkipIfExternalToolsUnavailable()
   def test_Generate_additionalArgs(self):
     target_file = construct_target_files()
-    source_file = construct_target_files()
     payload = PayloadGenerator()
-    # This should work the same as calling payload.Generate(target_file,
-    # source_file).
     payload.Generate(
-        target_file, additional_args=["--source_image", source_file])
+        target_file, additional_args=["--max_threads", "1"])
     self.assertTrue(os.path.exists(payload.payload_file))
 
   @test_utils.SkipIfExternalToolsUnavailable()

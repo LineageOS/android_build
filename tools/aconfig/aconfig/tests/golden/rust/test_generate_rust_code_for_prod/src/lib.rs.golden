@@ -1,0 +1,314 @@
+//! codegenerated rust flag lib
+use aconfig_storage_read_api::{Mmap, AconfigStorageError, StorageFileType, PackageReadContext, get_boolean_flag_value, get_int64_flag_value, get_package_read_context};
+use aconfig_storage_read_api::mapped_file::get_mapped_file;
+use std::path::Path;
+use std::io::Write;
+use std::sync::{LazyLock, OnceLock};
+use log::{log, LevelFilter, Level};
+
+/// flag provider
+pub struct FlagProvider {
+    pub storage_dir: String,
+    flag_val_map: OnceLock<Result<Mmap, AconfigStorageError>>,
+    package_context: OnceLock<Result<Option<PackageReadContext>, AconfigStorageError>>,
+    cache_disabled_rw: OnceLock<bool>,
+    cache_disabled_rw_exported: OnceLock<bool>,
+    cache_disabled_rw_in_other_namespace: OnceLock<bool>,
+    cache_enabled_rw: OnceLock<bool>,
+    cache_rw_int_flag: OnceLock<i64>,
+}
+
+impl FlagProvider {
+    /// create flag provider
+    pub fn new() -> Self {
+        Self::new_with_storage_dir("/metadata/aconfig")
+    }
+
+    /// create flag provider with custom storage directory for internal testing
+    pub fn new_with_storage_dir(storage_dir: &str) -> Self {
+        Self {
+            storage_dir: storage_dir.to_string(),
+            flag_val_map: OnceLock::new(),
+            package_context: OnceLock::new(),
+            cache_disabled_rw: OnceLock::new(),
+            cache_disabled_rw_exported: OnceLock::new(),
+            cache_disabled_rw_in_other_namespace: OnceLock::new(),
+            cache_enabled_rw: OnceLock::new(),
+            cache_rw_int_flag: OnceLock::new(),
+        }
+    }
+
+
+    /// query flag disabled_ro
+    pub fn disabled_ro(&self) -> bool {
+        false
+    }
+
+    /// query flag disabled_rw
+    pub fn disabled_rw(&self) -> bool {
+        *self.cache_disabled_rw.get_or_init(|| {
+            unsafe {
+                let package_context = self.package_context.get_or_init(|| {
+                    let package_map = get_mapped_file(&self.storage_dir, "system", StorageFileType::PackageMap)?;
+                    get_package_read_context(&package_map, "com.android.aconfig.test")
+                });
+
+                let flag_val_map = match self.flag_val_map.get_or_init(|| {
+                    get_mapped_file(&self.storage_dir, "system", StorageFileType::FlagVal)
+                }) {
+                    Ok(m) => m,
+                    Err(err) => {
+                        log!(Level::Error, "aconfig_rust_codegen: error: {err}");
+                        return false;
+                    }
+                };
+
+                let context = match package_context {
+                    Ok(Some(c)) => c,
+                    _ => {
+                        log!(Level::Error, "no context found for package com.android.aconfig.test");
+                        return false;
+                    }
+                };
+
+                get_boolean_flag_value(flag_val_map, context.boolean_start_index + 0)
+                    .unwrap_or(false)
+            }
+        })
+    }
+
+    /// query flag disabled_rw_exported
+    pub fn disabled_rw_exported(&self) -> bool {
+        *self.cache_disabled_rw_exported.get_or_init(|| {
+            unsafe {
+                let package_context = self.package_context.get_or_init(|| {
+                    let package_map = get_mapped_file(&self.storage_dir, "system", StorageFileType::PackageMap)?;
+                    get_package_read_context(&package_map, "com.android.aconfig.test")
+                });
+
+                let flag_val_map = match self.flag_val_map.get_or_init(|| {
+                    get_mapped_file(&self.storage_dir, "system", StorageFileType::FlagVal)
+                }) {
+                    Ok(m) => m,
+                    Err(err) => {
+                        log!(Level::Error, "aconfig_rust_codegen: error: {err}");
+                        return false;
+                    }
+                };
+
+                let context = match package_context {
+                    Ok(Some(c)) => c,
+                    _ => {
+                        log!(Level::Error, "no context found for package com.android.aconfig.test");
+                        return false;
+                    }
+                };
+
+                get_boolean_flag_value(flag_val_map, context.boolean_start_index + 1)
+                    .unwrap_or(false)
+            }
+        })
+    }
+
+    /// query flag disabled_rw_in_other_namespace
+    pub fn disabled_rw_in_other_namespace(&self) -> bool {
+        *self.cache_disabled_rw_in_other_namespace.get_or_init(|| {
+            unsafe {
+                let package_context = self.package_context.get_or_init(|| {
+                    let package_map = get_mapped_file(&self.storage_dir, "system", StorageFileType::PackageMap)?;
+                    get_package_read_context(&package_map, "com.android.aconfig.test")
+                });
+
+                let flag_val_map = match self.flag_val_map.get_or_init(|| {
+                    get_mapped_file(&self.storage_dir, "system", StorageFileType::FlagVal)
+                }) {
+                    Ok(m) => m,
+                    Err(err) => {
+                        log!(Level::Error, "aconfig_rust_codegen: error: {err}");
+                        return false;
+                    }
+                };
+
+                let context = match package_context {
+                    Ok(Some(c)) => c,
+                    _ => {
+                        log!(Level::Error, "no context found for package com.android.aconfig.test");
+                        return false;
+                    }
+                };
+
+                get_boolean_flag_value(flag_val_map, context.boolean_start_index + 2)
+                    .unwrap_or(false)
+            }
+        })
+    }
+
+    /// query flag enabled_fixed_ro
+    pub fn enabled_fixed_ro(&self) -> bool {
+        true
+    }
+
+    /// query flag enabled_fixed_ro_exported
+    pub fn enabled_fixed_ro_exported(&self) -> bool {
+        true
+    }
+
+    /// query flag enabled_ro
+    pub fn enabled_ro(&self) -> bool {
+        true
+    }
+
+    /// query flag enabled_ro_exported
+    pub fn enabled_ro_exported(&self) -> bool {
+        true
+    }
+
+    /// query flag enabled_rw
+    pub fn enabled_rw(&self) -> bool {
+        *self.cache_enabled_rw.get_or_init(|| {
+            unsafe {
+                let package_context = self.package_context.get_or_init(|| {
+                    let package_map = get_mapped_file(&self.storage_dir, "system", StorageFileType::PackageMap)?;
+                    get_package_read_context(&package_map, "com.android.aconfig.test")
+                });
+
+                let flag_val_map = match self.flag_val_map.get_or_init(|| {
+                    get_mapped_file(&self.storage_dir, "system", StorageFileType::FlagVal)
+                }) {
+                    Ok(m) => m,
+                    Err(err) => {
+                        log!(Level::Error, "aconfig_rust_codegen: error: {err}");
+                        return true;
+                    }
+                };
+
+                let context = match package_context {
+                    Ok(Some(c)) => c,
+                    _ => {
+                        log!(Level::Error, "no context found for package com.android.aconfig.test");
+                        return true;
+                    }
+                };
+
+                get_boolean_flag_value(flag_val_map, context.boolean_start_index + 7)
+                    .unwrap_or(true)
+            }
+        })
+    }
+
+    /// query flag ro_int_flag
+    pub fn ro_int_flag(&self) -> i64 {
+        -11
+    }
+
+    /// query flag rw_int_flag
+    pub fn rw_int_flag(&self) -> i64 {
+        *self.cache_rw_int_flag.get_or_init(|| {
+            unsafe {
+                let package_context = self.package_context.get_or_init(|| {
+                    let package_map = get_mapped_file(&self.storage_dir, "system", StorageFileType::PackageMap)?;
+                    get_package_read_context(&package_map, "com.android.aconfig.test")
+                });
+
+                let flag_val_map = match self.flag_val_map.get_or_init(|| {
+                    get_mapped_file(&self.storage_dir, "system", StorageFileType::FlagVal)
+                }) {
+                    Ok(m) => m,
+                    Err(err) => {
+                        log!(Level::Error, "aconfig_rust_codegen: error: {err}");
+                        return 44;
+                    }
+                };
+
+                let context = match package_context {
+                    Ok(Some(c)) => c,
+                    _ => {
+                        log!(Level::Error, "no context found for package com.android.aconfig.test");
+                        return 44;
+                    }
+                };
+
+                get_int64_flag_value(flag_val_map, context.int_start_index + 9)
+                    .unwrap_or(44)
+            }
+        })
+    }
+
+
+}
+
+/// flag provider
+pub static PROVIDER: LazyLock<FlagProvider> = LazyLock::new(|| FlagProvider::new());
+
+/// internal testing factory
+pub fn get_flag_provider_for_internal_testing(storage_dir: &str) -> FlagProvider {
+    FlagProvider::new_with_storage_dir(storage_dir)
+}
+
+
+/// query flag disabled_ro
+#[inline(always)]
+pub fn disabled_ro() -> bool {
+    false
+}
+
+/// query flag disabled_rw
+#[inline(always)]
+pub fn disabled_rw() -> bool {
+    PROVIDER.disabled_rw()
+}
+
+/// query flag disabled_rw_exported
+#[inline(always)]
+pub fn disabled_rw_exported() -> bool {
+    PROVIDER.disabled_rw_exported()
+}
+
+/// query flag disabled_rw_in_other_namespace
+#[inline(always)]
+pub fn disabled_rw_in_other_namespace() -> bool {
+    PROVIDER.disabled_rw_in_other_namespace()
+}
+
+/// query flag enabled_fixed_ro
+#[inline(always)]
+pub fn enabled_fixed_ro() -> bool {
+    true
+}
+
+/// query flag enabled_fixed_ro_exported
+#[inline(always)]
+pub fn enabled_fixed_ro_exported() -> bool {
+    true
+}
+
+/// query flag enabled_ro
+#[inline(always)]
+pub fn enabled_ro() -> bool {
+    true
+}
+
+/// query flag enabled_ro_exported
+#[inline(always)]
+pub fn enabled_ro_exported() -> bool {
+    true
+}
+
+/// query flag enabled_rw
+#[inline(always)]
+pub fn enabled_rw() -> bool {
+    PROVIDER.enabled_rw()
+}
+
+/// query flag ro_int_flag
+#[inline(always)]
+pub fn ro_int_flag() -> i64 {
+    -11
+}
+
+/// query flag rw_int_flag
+#[inline(always)]
+pub fn rw_int_flag() -> i64 {
+    PROVIDER.rw_int_flag()
+}
+

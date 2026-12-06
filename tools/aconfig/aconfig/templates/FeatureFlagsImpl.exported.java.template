@@ -11,39 +11,91 @@ import android.util.Log;
 @Deprecated {#- PREFER ExportedFlags #}
 {{ -endif }}
 {{ -else }}
-/** @hide */
+@android.annotation.Hide
 {{ -endif }}
 {{ if preserve_impl_interface }}public {{ endif }}final class FeatureFlagsImpl implements FeatureFlags \{
     private static final String TAG = "FeatureFlagsImplExport";
     private static volatile boolean isCached = false;
 {{ for flag in flag_elements }}
-    private static boolean {flag.method_name} = false;
+    private static {flag.type_info.type_name} {flag.method_name} = {{ if flag.is_grouped -}}{flag.group_default_value}{{ -else -}}{flag.default_value}{{ -endif }};
 {{ -endfor }} {#- end flag_elements #}
     private void init() \{
+{{ if has_group_packages }}
+        AconfigPackage reader = null;
         try \{
+            reader = AconfigPackage.load("{package_name}");
+        } catch (Exception e) \{
+            Log.e(TAG, e.toString());
+        } catch (LinkageError e) \{
+            Log.w(TAG, e.toString());
+        }
+
+        {{ -for gp in group_packages }}
+        AconfigPackage {gp.package_ident}Reader = null;
+        try \{
+            {gp.package_ident}Reader = AconfigPackage.load("{gp.package}");
+        } catch (Exception e) \{
+            Log.e(TAG, "failed to load group package {gp.package}: " + e.toString());
+        } catch (LinkageError e) \{
+            Log.w(TAG, "failed to load group package {gp.package}: " + e.toString());
+        }
+        {{ -endfor }}
+
+        try \{
+            {{ -for namespace_with_flags in namespace_flags }}
+            {{ -for flag in namespace_with_flags.flags }}
+            {{ -if flag.is_grouped }}
+            if ({flag.group_package_ident}Reader != null) \{
+                {{ -if flag.finalized_sdk_present }}
+                {{ -if flag.type_info.is_boolean }}
+                {flag.method_name} = {flag.finalized_sdk_check|unescaped} ? true : {flag.group_package_ident}Reader.{flag.type_info.get_value_method}("{flag.group_name}", {flag.group_default_value});
+                {{ -endif }}
+                {{ - else }}
+                {flag.method_name} = {flag.group_package_ident}Reader.{flag.type_info.get_value_method}("{flag.group_name}", {flag.group_default_value});
+                {{ -endif}}
+            }
+            {{ -else }}
+            if (reader != null) \{
+                {{ -if flag.finalized_sdk_present }}
+                {{ -if flag.type_info.is_boolean }}
+                {flag.method_name} = {flag.finalized_sdk_check|unescaped} ? true : reader.{flag.type_info.get_value_method}("{flag.flag_name}", {flag.default_value});
+                {{ -endif }}
+                {{ - else }}
+                {flag.method_name} = reader.{flag.type_info.get_value_method}("{flag.flag_name}", {flag.default_value});
+                {{ -endif}}
+            }
+            {{ -endif }}
+            {{ -endfor }}
+            {{ -endfor }}
+        } catch (Exception e) \{
+            Log.e(TAG, e.toString());
+        } catch (LinkageError e) \{
+            Log.w(TAG, e.toString());
+        }
+{{ else }}        try \{
             AconfigPackage reader = AconfigPackage.load("{package_name}");
             {{ -for namespace_with_flags in namespace_flags }}
             {{ -for flag in namespace_with_flags.flags }}
             {{ -if flag.finalized_sdk_present }}
-            {flag.method_name} = {flag.finalized_sdk_check|unescaped} ? true : reader.getBooleanFlagValue("{flag.flag_name}", {flag.default_value});
-            {{ - else }} {#- else finalized_sdk_present #}
-            {flag.method_name} = reader.getBooleanFlagValue("{flag.flag_name}", {flag.default_value});
-            {{ -endif}}  {#- end finalized_sdk_present#}
-            {{ -endfor }} {#- end namespace_with_flags.flags #}
-            {{ -endfor }} {#- end namespace_flags #}
+            {{ -if flag.type_info.is_boolean }}
+            {flag.method_name} = {flag.finalized_sdk_check|unescaped} ? true : reader.{flag.type_info.get_value_method}("{flag.flag_name}", {flag.default_value});
+            {{ -endif }}
+            {{ - else }}
+            {flag.method_name} = reader.{flag.type_info.get_value_method}("{flag.flag_name}", {flag.default_value});
+            {{ -endif}}
+            {{ -endfor }}
+            {{ -endfor }}
         } catch (Exception e) \{
-            // pass
             Log.e(TAG, e.toString());
         } catch (LinkageError e) \{
-            // for mainline module running on older devices.
-            // This should be replaces to version check, after the version bump.
             Log.w(TAG, e.toString());
         }
+{{ -endif }}
         isCached = true;
     }
 {{ for flag in overridable_flag_elements }}
     @Override
-    public boolean {flag.method_name}() \{
+    public {flag.type_info.type_name} {flag.method_name}() \{
         if (!isCached) \{
             init();
         }

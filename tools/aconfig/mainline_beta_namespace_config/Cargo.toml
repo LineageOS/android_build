@@ -1,0 +1,14 @@
+[package]
+name = "mainline_beta_namespace_config"
+version = "0.1.0"
+edition = "2021"
+build = "build.rs"
+
+[dependencies]
+
+[build-dependencies]
+serde = { workspace = true }
+serde_json = { workspace = true }
+tinytemplate = { workspace = true }
+anyhow = { workspace = true }
+clap = { workspace = true }

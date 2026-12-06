@@ -25,6 +25,9 @@ blueprint_go_binary {
         "projectmetadata-module",
         "soong-response",
     ],
+    testData: [
+        "cmd/testdata/**/*",
+    ],
     testSrcs: ["cmd/checkmetadata/checkmetadata_test.go"],
 }
 
@@ -34,6 +37,9 @@ blueprint_go_binary {
     deps: [
         "compliance-module",
         "soong-response",
+    ],
+    testData: [
+        "cmd/testdata/**/*",
     ],
     testSrcs: ["cmd/checkshare/checkshare_test.go"],
 }
@@ -45,6 +51,9 @@ blueprint_go_binary {
         "compliance-module",
         "soong-response",
     ],
+    testData: [
+        "cmd/testdata/**/*",
+    ],
     testSrcs: ["cmd/shippedlibs/shippedlibs_test.go"],
 }
 
@@ -54,6 +63,9 @@ blueprint_go_binary {
     deps: [
         "compliance-module",
         "soong-response",
+    ],
+    testData: [
+        "cmd/testdata/**/*",
     ],
     testSrcs: ["cmd/listshare/listshare_test.go"],
 }
@@ -65,6 +77,9 @@ blueprint_go_binary {
         "compliance-module",
         "soong-response",
     ],
+    testData: [
+        "cmd/testdata/**/*",
+    ],
     testSrcs: ["cmd/dumpgraph/dumpgraph_test.go"],
 }
 
@@ -74,6 +89,9 @@ blueprint_go_binary {
     deps: [
         "compliance-module",
         "soong-response",
+    ],
+    testData: [
+        "cmd/testdata/**/*",
     ],
     testSrcs: ["cmd/dumpresolutions/dumpresolutions_test.go"],
 }
@@ -86,6 +104,9 @@ blueprint_go_binary {
         "blueprint-deptools",
         "soong-response",
     ],
+    testData: [
+        "cmd/testdata/**/*",
+    ],
     testSrcs: ["cmd/htmlnotice/htmlnotice_test.go"],
 }
 
@@ -95,6 +116,9 @@ blueprint_go_binary {
     deps: [
         "compliance-module",
         "soong-response",
+    ],
+    testData: [
+        "cmd/testdata/**/*",
     ],
     testSrcs: ["cmd/rtrace/rtrace_test.go"],
 }
@@ -107,6 +131,9 @@ blueprint_go_binary {
         "blueprint-deptools",
         "soong-response",
     ],
+    testData: [
+        "cmd/testdata/**/*",
+    ],
     testSrcs: ["cmd/textnotice/textnotice_test.go"],
 }
 
@@ -118,11 +145,17 @@ blueprint_go_binary {
         "blueprint-deptools",
         "soong-response",
     ],
+    testData: [
+        "cmd/testdata/**/*",
+    ],
     testSrcs: ["cmd/xmlnotice/xmlnotice_test.go"],
 }
 
 bootstrap_go_package {
     name: "compliance-module",
+    testData: [
+        "cmd/**/*",
+    ],
     srcs: [
         "condition.go",
         "conditionset.go",
