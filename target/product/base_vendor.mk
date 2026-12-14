@@ -113,10 +113,6 @@ PRODUCT_PACKAGES_SHIPPING_API_LEVEL_29 += \
 PRODUCT_PACKAGES += \
     vendor_compatibility_matrix.xml \
 
-# Supplemental security patches XML for vendor partition
-PRODUCT_PACKAGES += \
-    vendor_supplemental_security_patches.xml
-
 # Base modules and settings for the debug ramdisk, which is then packed
 # into a boot-debug.img and a vendor_boot-debug.img.
 PRODUCT_PACKAGES += \
