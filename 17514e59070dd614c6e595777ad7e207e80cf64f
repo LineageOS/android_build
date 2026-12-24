@@ -1,0 +1,21 @@
+{
+  "comments": [
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "bd63c5ea_6c152990",
+        "filename": "/PATCHSET_LEVEL",
+        "patchSetId": 1
+      },
+      "lineNbr": 0,
+      "author": {
+        "id": 22176
+      },
+      "writtenOn": "2026-12-24T03:42:24Z",
+      "side": 1,
+      "message": "Thank you so much for this fix! It saved me from a lot of unnecessary Soong rebuilds",
+      "revId": "17514e59070dd614c6e595777ad7e207e80cf64f",
+      "serverId": "1ec6b3db-b2c1-4fa4-84a2-4c7efe89ba71"
+    }
+  ]
+}
