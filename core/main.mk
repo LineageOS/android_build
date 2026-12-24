@@ -1969,7 +1969,7 @@ _update_soong_api_zip := $(shell \
        zip -1 -qj $(_SOONG_API_ZIP) $(_MAKE_MODULES_JSON) $(dir $(_CONFIG_2_JSON))/config-*.json; \
        STATUS=$$?; \
   fi; \
-  rm -rf $(_MAKE_MODULES_JSON) $(_CONFIG_1_JSON) $(_CONFIG_2_JSON) $(_SOONG_API_TMP_DIR); \
+  rm -rf $(_MAKE_MODULES_JSON) $(_CONFIG_2_JSON) $(_SOONG_API_TMP_DIR); \
   exit $$STATUS \
 )
 
