@@ -16,6 +16,24 @@
       "message": "Just keep the first part of the check?",
       "revId": "81260d3f7c307607eec2eb2a7e2332a09edc6914",
       "serverId": "1ec6b3db-b2c1-4fa4-84a2-4c7efe89ba71"
+    },
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "86df16e0_4f9ef2b6",
+        "filename": "core/sysprop.mk",
+        "patchSetId": 2
+      },
+      "lineNbr": 71,
+      "author": {
+        "id": 13648
+      },
+      "writtenOn": "2026-12-28T22:50:55Z",
+      "side": 1,
+      "message": "Makes sense. I\u0027ll push a new patchset in a bit.",
+      "parentUuid": "8bbbac85_b961581f",
+      "revId": "81260d3f7c307607eec2eb2a7e2332a09edc6914",
+      "serverId": "1ec6b3db-b2c1-4fa4-84a2-4c7efe89ba71"
     }
   ]
 }
